@@ -2,9 +2,9 @@ package handler
 
 import (
 	"context"
+	"crypto/rand"
 	"fmt"
 	"os"
-	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -53,7 +53,7 @@ func newRedisTestClientWithoutMulti(t *testing.T) *redis.Client {
 	admin := newRedisTestClient(t)
 	ctx := context.Background()
 	username := fmt.Sprintf("runtime-no-multi-%d", redisACLTestUserSequence.Add(1))
-	phrase := strings.Join([]string{"runtime", "no-multi", "test", "phrase"}, "-")
+	phrase := rand.Text()
 
 	if err := admin.Do(
 		ctx,
