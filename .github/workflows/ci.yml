@@ -429,7 +429,7 @@ jobs:
         env:
           POSTGRES_DB: multica
           POSTGRES_USER: multica
-          POSTGRES_PASSWORD: multica
+          POSTGRES_PASSWORD: ${{ github.run_id }}-${{ github.run_attempt }}
         ports:
           - 5432:5432
         options: >-

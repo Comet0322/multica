@@ -130,6 +130,7 @@ backend:
   # (set MULTICA_ALLOW_PROCESS_DUMP=true to debug with a core dump).
   securityContext:
     allowPrivilegeEscalation: false
+    readOnlyRootFilesystem: true
     capabilities:
       drop:
         - ALL
