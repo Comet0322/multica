@@ -80,3 +80,7 @@ catalog:
   yjs: ^13.6.33
   zod: ^4.1.5
   zustand: ^5.0.0
+
+minimumReleaseAge: 10080
+blockExoticSubdeps: true
+trustPolicy: no-downgrade
