@@ -1,3 +1,4 @@
+import type { Attachment } from "./attachment";
 import type { AgentTask } from "./agent";
 
 /** A user's pinned "quick agent" for the Chat list top bar. */
@@ -179,7 +180,7 @@ export interface ChatMessage {
    * `content` may have an expiring signature, while attachment metadata
    * here is stable and the source of truth for click-time download.
    */
-  attachments?: import("./attachment").Attachment[];
+  attachments?: Attachment[];
   /** Set on a user message that replies to an earlier message. */
   quoted_message?: ChatQuotedMessage;
   /**
@@ -286,7 +287,7 @@ export interface CancelledChatMessage {
    * Attachments detached from the deleted message so a restored draft can
    * re-bind them on re-send. Absent on servers that predate the field.
    */
-  attachments?: import("./attachment").Attachment[];
+  attachments?: Attachment[];
   /** The message the restored draft replies to. */
   quoted_message?: ChatQuotedMessage;
 }
@@ -313,7 +314,7 @@ export interface ChatDraftRestore {
    * Attachments detached from the deleted message so a restored draft can
    * re-bind them on re-send.
    */
-  attachments?: import("./attachment").Attachment[];
+  attachments?: Attachment[];
   /** The message the restored draft replies to. */
   quoted_message?: ChatQuotedMessage;
   created_at?: string;

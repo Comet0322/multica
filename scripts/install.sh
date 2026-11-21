@@ -126,7 +126,7 @@ compose_configured_port() {
 # tool (lsof / ss / netstat) is needed; where that is unavailable the port is
 # simply treated as free.
 host_port_in_use() {
-  (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null
+  (: <"/dev/tcp/127.0.0.1/$1") 2>/dev/null
 }
 
 # Fail early, with a fix the user can act on, when this machine's Docker Compose

@@ -53,7 +53,7 @@ export function looksLikeLongComment(markdown: string): boolean {
 export function estimateCommentMetrics(markdown: string): CommentBodyMetrics {
   const stripped = markdown
     // Remove fenced code block delimiters (keep inner text lightly) and HTML comments
-    .replace(/<!--[\s\S]*?-->/g, " ")
+    .replace(/<[!]--[\s\S]*?-->/g, " ")
     .replace(/^```[^\n]*$/gm, " ")
     // Replace images entirely; keep link labels without URLs
     .replace(/!\[[^\]]*\]\([^)]*\)/g, " ")

@@ -1,5 +1,6 @@
 "use client";
 
+
 import {
   memo,
   use,
@@ -2392,7 +2393,7 @@ function TimelineView({
   availability?: AgentAvailability | undefined;
   stageLabelOverrides?: TaskStatusPillStageOverrides;
   isStreaming?: boolean;
-  attachments?: import("@multica/core/types").Attachment[];
+  attachments?: Attachment[];
   phase?: "streaming" | "settled";
   settledContent?: string;
   elapsedMs?: number | null;

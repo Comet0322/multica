@@ -135,8 +135,10 @@ jobs:
     runs-on: ${{ matrix.runs-on }}
     steps:
       - name: Prepare
+        env:
+          IMAGE_PLATFORM: ${{ matrix.platform }}
         run: |
-          platform=${{ matrix.platform }}
+          platform="${IMAGE_PLATFORM}"
           echo "PLATFORM_PAIR=${platform//\//-}" >> "$GITHUB_ENV"
 
       - name: Checkout
@@ -180,9 +182,11 @@ jobs:
           outputs: type=image,name=ghcr.io/${{ github.repository_owner }}/multica-backend,push-by-digest=true,name-canonical=true,push=true
 
       - name: Export digest
+        env:
+          BUILT_IMAGE_DIGEST: ${{ steps.build.outputs.digest }}
         run: |
           mkdir -p /tmp/digests
-          digest="${{ steps.build.outputs.digest }}"
+          digest="${BUILT_IMAGE_DIGEST}"
           touch "/tmp/digests/${digest#sha256:}"
 
       - name: Upload digest
@@ -237,9 +241,12 @@ jobs:
             $(printf 'ghcr.io/${{ github.repository_owner }}/multica-backend@sha256:%s ' *)
 
       - name: Inspect image
+        env:
+          IMAGE_OWNER: ${{ github.repository_owner }}
+          IMAGE_VERSION: ${{ steps.meta.outputs.version }}
         run: |
           docker buildx imagetools inspect \
-            ghcr.io/${{ github.repository_owner }}/multica-backend:${{ steps.meta.outputs.version }}
+            "ghcr.io/${IMAGE_OWNER}/multica-backend:${IMAGE_VERSION}"
 
   docker-web-build:
     needs: verify
@@ -254,8 +261,10 @@ jobs:
     runs-on: ${{ matrix.runs-on }}
     steps:
       - name: Prepare
+        env:
+          IMAGE_PLATFORM: ${{ matrix.platform }}
         run: |
-          platform=${{ matrix.platform }}
+          platform="${IMAGE_PLATFORM}"
           echo "PLATFORM_PAIR=${platform//\//-}" >> "$GITHUB_ENV"
 
       - name: Checkout
@@ -299,9 +308,11 @@ jobs:
           outputs: type=image,name=ghcr.io/${{ github.repository_owner }}/multica-web,push-by-digest=true,name-canonical=true,push=true
 
       - name: Export digest
+        env:
+          BUILT_IMAGE_DIGEST: ${{ steps.build.outputs.digest }}
         run: |
           mkdir -p /tmp/digests
-          digest="${{ steps.build.outputs.digest }}"
+          digest="${BUILT_IMAGE_DIGEST}"
           touch "/tmp/digests/${digest#sha256:}"
 
       - name: Upload digest
@@ -356,9 +367,12 @@ jobs:
             $(printf 'ghcr.io/${{ github.repository_owner }}/multica-web@sha256:%s ' *)
 
       - name: Inspect image
+        env:
+          IMAGE_OWNER: ${{ github.repository_owner }}
+          IMAGE_VERSION: ${{ steps.meta.outputs.version }}
         run: |
           docker buildx imagetools inspect \
-            ghcr.io/${{ github.repository_owner }}/multica-web:${{ steps.meta.outputs.version }}
+            "ghcr.io/${IMAGE_OWNER}/multica-web:${IMAGE_VERSION}"
 
   docker-collab-build:
     needs: verify
@@ -373,8 +387,10 @@ jobs:
     runs-on: ${{ matrix.runs-on }}
     steps:
       - name: Prepare
+        env:
+          IMAGE_PLATFORM: ${{ matrix.platform }}
         run: |
-          platform=${{ matrix.platform }}
+          platform="${IMAGE_PLATFORM}"
           echo "PLATFORM_PAIR=${platform//\//-}" >> "$GITHUB_ENV"
 
       - name: Checkout
@@ -415,9 +431,11 @@ jobs:
           outputs: type=image,name=ghcr.io/${{ github.repository_owner }}/multica-collab,push-by-digest=true,name-canonical=true,push=true
 
       - name: Export digest
+        env:
+          BUILT_IMAGE_DIGEST: ${{ steps.build.outputs.digest }}
         run: |
           mkdir -p /tmp/digests
-          digest="${{ steps.build.outputs.digest }}"
+          digest="${BUILT_IMAGE_DIGEST}"
           touch "/tmp/digests/${digest#sha256:}"
 
       - name: Upload digest
@@ -472,9 +490,12 @@ jobs:
             $(printf 'ghcr.io/${{ github.repository_owner }}/multica-collab@sha256:%s ' *)
 
       - name: Inspect image
+        env:
+          IMAGE_OWNER: ${{ github.repository_owner }}
+          IMAGE_VERSION: ${{ steps.meta.outputs.version }}
         run: |
           docker buildx imagetools inspect \
-            ghcr.io/${{ github.repository_owner }}/multica-collab:${{ steps.meta.outputs.version }}
+            "ghcr.io/${IMAGE_OWNER}/multica-collab:${IMAGE_VERSION}"
 
   helm-chart:
     # The chart's collab image defaults to the same tag, so it waits for it too.
@@ -512,7 +533,10 @@ jobs:
         run: helm package "$CHART_DIR" --destination .chart-packages
 
       - name: Login to GHCR
-        run: echo "${{ secrets.GITHUB_TOKEN }}" | helm registry login ghcr.io --username "${{ github.actor }}" --password-stdin
+        env:
+          HELM_REGISTRY_USER: ${{ github.actor }}
+          HELM_REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: printf "%s\n" "${HELM_REGISTRY_TOKEN}" | helm registry login ghcr.io --username "${HELM_REGISTRY_USER}" --password-stdin
 
       - name: Push chart to GHCR
         run: helm push ".chart-packages/multica-${CHART_VERSION}.tgz" "$OCI_REGISTRY"
@@ -574,6 +598,7 @@ jobs:
       - name: Package Desktop installers (${{ matrix.target }})
         working-directory: apps/desktop
         env:
+          PACKAGE_TARGET: ${{ matrix.target }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           # electron-builder's GitHub publisher reads this:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -585,7 +610,8 @@ jobs:
           # trust boundary. Set CSC_LINK in repo secrets to enable
           # Windows signing later.
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
-        run: node scripts/package.mjs --${{ matrix.target }} --x64 --arm64 --publish always
+        shell: bash
+        run: node scripts/package.mjs "--${PACKAGE_TARGET}" --x64 --arm64 --publish always
 
   promote:
     needs: [verify, desktop]

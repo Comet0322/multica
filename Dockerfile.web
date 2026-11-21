@@ -105,6 +105,8 @@ USER nextjs
 EXPOSE 3000
 ENV PORT=3000
 ENV HOSTNAME=0.0.0.0
+HEALTHCHECK --interval=30s --timeout=5s --start-period=15s \
+    CMD wget -q -T 3 -O /dev/null "http://127.0.0.1:${PORT}/robots.txt" || exit 1
 
 ENTRYPOINT ["docker-entrypoint.sh"]
 CMD ["node", "apps/web/server.js"]

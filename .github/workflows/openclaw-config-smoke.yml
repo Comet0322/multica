@@ -48,7 +48,9 @@ jobs:
           check-latest: true
 
       - name: Install OpenClaw (${{ matrix.channel }})
-        run: npm install --global "openclaw@${{ matrix.channel }}"
+        env:
+          OPENCLAW_CHANNEL: ${{ matrix.channel }}
+        run: npm install --global "openclaw@${OPENCLAW_CHANNEL}"
 
       - name: Record resolved OpenClaw version
         run: openclaw --version
@@ -62,6 +64,7 @@ jobs:
       - name: Verify managed MCP isolation through the real loader
         working-directory: server
         env:
+          OPENCLAW_CHANNEL: ${{ matrix.channel }}
           MULTICA_RUN_REAL_AGENT_SMOKE: "1"
         run: |
           set -o pipefail
@@ -69,10 +72,10 @@ jobs:
             -run '^TestPrepareOpenclawConfigRealCLI$' -count=1 -v \
             2>&1 | tee smoke.log
           if grep -q -- '--- SKIP: TestPrepareOpenclawConfigRealCLI' smoke.log; then
-            echo "::error::the real-loader test skipped; nothing was verified for ${{ matrix.channel }}"
+            echo "::error::the real-loader test skipped; nothing was verified for ${OPENCLAW_CHANNEL}"
             exit 1
           fi
           if ! grep -q -- '--- PASS: TestPrepareOpenclawConfigRealCLI' smoke.log; then
-            echo "::error::no PASS line for the real-loader test on ${{ matrix.channel }}"
+            echo "::error::no PASS line for the real-loader test on ${OPENCLAW_CHANNEL}"
             exit 1
           fi

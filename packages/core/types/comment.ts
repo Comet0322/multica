@@ -1,3 +1,4 @@
+import type { Attachment } from "./attachment";
 export type CommentType = "comment" | "status_change" | "progress_update" | "system";
 
 // `system` is used by platform-generated rows (e.g. the parent-issue
@@ -105,7 +106,7 @@ export interface Comment extends AgentQuestionFields, CommentReplyActionFields {
   type: CommentType;
   parent_id: string | null;
   reactions: Reaction[];
-  attachments: import("./attachment").Attachment[];
+  attachments: Attachment[];
   created_at: string;
   updated_at: string;
   /** Monotonic server revision; absent when connected to an older backend. */

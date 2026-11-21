@@ -1,7 +1,7 @@
 import type { Issue, IssueMetadata, IssueReaction } from "./issue";
 import type { IssueProperty, IssuePropertyValues } from "./property";
 import type { Agent } from "./agent";
-import type { ChatQuotedMessage } from "./chat";
+import type { ChatQuickAction, ChatQuotedMessage } from "./chat";
 import type { InboxItem } from "./inbox";
 import type { Comment, Reaction } from "./comment";
 import type { TimelineEntry } from "./activity";
@@ -594,7 +594,7 @@ export interface ChatDonePayload {
    */
   message_kind?: import("./chat").ChatMessageKind;
   /** Server-validated follow-ups attached to the persisted assistant reply. */
-  quick_actions?: import("./chat").ChatQuickAction[];
+  quick_actions?: ChatQuickAction[];
   /**
    * The daemon will follow up with a chat:quick_actions supplement for this
    * turn — render a placeholder. Never true alongside populated
@@ -612,7 +612,7 @@ export interface ChatQuickActionsPayload {
   chat_session_id: string;
   task_id: string;
   message_id: string;
-  quick_actions?: import("./chat").ChatQuickAction[];
+  quick_actions?: ChatQuickAction[];
   /**
    * The regeneration behind an explicit refresh failed: the actions carried
    * here are the turn's UNCHANGED prior pills, sent only to resolve the pending

@@ -30,7 +30,7 @@ function parseFixture() {
   const html = read("scripts/theme-preview/fixture.html");
   const elements = [];
   const stack = [];
-  const tag = /<!--[\s\S]*?-->|<(\/?)([a-zA-Z][\w-]*)((?:\s+[^\s=>/]+(?:\s*=\s*(?:"[^"]*"|'[^']*'))?)*)\s*(\/?)>/g;
+  const tag = /<[!]--[\s\S]*?-->|<(\/?)([a-zA-Z][\w-]*)((?:\s+[^\s=>/]+(?:\s*=\s*(?:"[^"]*"|'[^']*'))?)*)\s*(\/?)>/g;
   let last = 0;
   for (const match of html.matchAll(tag)) {
     const [token, closing, name, rawAttrs, selfClosing] = match;

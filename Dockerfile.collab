@@ -68,6 +68,8 @@ USER node
 WORKDIR /app/apps/collab
 
 EXPOSE 8095
+HEALTHCHECK --interval=30s --timeout=5s --start-period=15s \
+    CMD wget -q -T 3 -O /dev/null "http://127.0.0.1:${COLLAB_PORT}/health" || exit 1
 
 ENTRYPOINT ["docker-entrypoint.sh"]
 # One process, so SIGTERM reaches the handler that stores open docs.

@@ -472,7 +472,11 @@ jobs:
       # own small non-race build cache published only from main after pruning.
       - name: Resolve Go build cache key
         id: gocache
-        run: echo "prefix=go-build-e2e-${{ runner.os }}-${{ runner.arch }}-$ImageOS-${{ steps.go.outputs.go-version }}-" >> "$GITHUB_OUTPUT"
+        env:
+          CACHE_ARCH: ${{ runner.arch }}
+          CACHE_OS: ${{ runner.os }}
+          CACHE_GO_VERSION: ${{ steps.go.outputs.go-version }}
+        run: echo "prefix=go-build-e2e-${CACHE_OS}-${CACHE_ARCH}-$ImageOS-${CACHE_GO_VERSION}-" >> "$GITHUB_OUTPUT"
 
       - name: Restore Go build cache
         id: gobuildcache
@@ -721,7 +725,11 @@ jobs:
       # shell step spells the build-cache key prefix once for restore and save.
       - name: Resolve Go build cache key
         id: gocache
-        run: echo "prefix=go-build-race-${{ runner.os }}-${{ runner.arch }}-$ImageOS-${{ steps.go.outputs.go-version }}-" >> "$GITHUB_OUTPUT"
+        env:
+          CACHE_ARCH: ${{ runner.arch }}
+          CACHE_OS: ${{ runner.os }}
+          CACHE_GO_VERSION: ${{ steps.go.outputs.go-version }}
+        run: echo "prefix=go-build-race-${CACHE_OS}-${CACHE_ARCH}-$ImageOS-${CACHE_GO_VERSION}-" >> "$GITHUB_OUTPUT"
 
       - name: Restore Go build cache
         uses: actions/cache/restore@v6.1.0
@@ -833,7 +841,11 @@ jobs:
       # Must match backend-tests' key step exactly.
       - name: Resolve Go build cache key
         id: gocache
-        run: echo "prefix=go-build-race-${{ runner.os }}-${{ runner.arch }}-$ImageOS-${{ steps.go.outputs.go-version }}-" >> "$GITHUB_OUTPUT"
+        env:
+          CACHE_ARCH: ${{ runner.arch }}
+          CACHE_OS: ${{ runner.os }}
+          CACHE_GO_VERSION: ${{ steps.go.outputs.go-version }}
+        run: echo "prefix=go-build-race-${CACHE_OS}-${CACHE_ARCH}-$ImageOS-${CACHE_GO_VERSION}-" >> "$GITHUB_OUTPUT"
 
       - name: Restore Go build cache
         uses: actions/cache/restore@v6.1.0
@@ -927,7 +939,11 @@ jobs:
       # Must match backend-tests' key step exactly.
       - name: Resolve Go build cache key
         id: gocache
-        run: echo "prefix=go-build-race-${{ runner.os }}-${{ runner.arch }}-$ImageOS-${{ steps.go.outputs.go-version }}-" >> "$GITHUB_OUTPUT"
+        env:
+          CACHE_ARCH: ${{ runner.arch }}
+          CACHE_OS: ${{ runner.os }}
+          CACHE_GO_VERSION: ${{ steps.go.outputs.go-version }}
+        run: echo "prefix=go-build-race-${CACHE_OS}-${CACHE_ARCH}-$ImageOS-${CACHE_GO_VERSION}-" >> "$GITHUB_OUTPUT"
 
       - name: Restore Go build cache
         uses: actions/cache/restore@v6.1.0
@@ -944,11 +960,14 @@ jobs:
         run: cd server && go run ./cmd/migrate up
 
       - name: Test handler package shard ${{ matrix.index }}/${{ matrix.total }}
+        env:
+          SHARD_INDEX: ${{ matrix.index }}
+          SHARD_TOTAL: ${{ matrix.total }}
         run: |
           if [ -f "$RUNNER_TEMP/affected-go-packages.txt" ]; then
-            node scripts/test-go-handler-shard.mjs --race --shard "${{ matrix.index }}/${{ matrix.total }}" --packages-file "$RUNNER_TEMP/affected-go-packages.txt"
+            node scripts/test-go-handler-shard.mjs --race --shard "${SHARD_INDEX}/${SHARD_TOTAL}" --packages-file "$RUNNER_TEMP/affected-go-packages.txt"
           else
-            node scripts/test-go-handler-shard.mjs --race --shard "${{ matrix.index }}/${{ matrix.total }}"
+            node scripts/test-go-handler-shard.mjs --race --shard "${SHARD_INDEX}/${SHARD_TOTAL}"
           fi
 
   # cmd/migrate ran after every other package in backend-tests, because its
@@ -1000,7 +1019,11 @@ jobs:
       # Must match backend-tests' key step exactly.
       - name: Resolve Go build cache key
         id: gocache
-        run: echo "prefix=go-build-race-${{ runner.os }}-${{ runner.arch }}-$ImageOS-${{ steps.go.outputs.go-version }}-" >> "$GITHUB_OUTPUT"
+        env:
+          CACHE_ARCH: ${{ runner.arch }}
+          CACHE_OS: ${{ runner.os }}
+          CACHE_GO_VERSION: ${{ steps.go.outputs.go-version }}
+        run: echo "prefix=go-build-race-${CACHE_OS}-${CACHE_ARCH}-$ImageOS-${CACHE_GO_VERSION}-" >> "$GITHUB_OUTPUT"
 
       - name: Restore Go build cache
         uses: actions/cache/restore@v6.1.0
@@ -1701,6 +1724,23 @@ jobs:
           cache: pnpm
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
+
+      - name: Resolve runtime for cache key
+        id: runtime
+        run: echo "node=$(node --version)" >> "$GITHUB_OUTPUT"
+
+      - name: Restore turbo cache
+        id: turbocache
+        uses: actions/cache/restore@v6.1.0
+        with:
+          path: .turbo/cache
+          key: turbo-build-${{ runner.os }}-${{ runner.arch }}-${{ steps.runtime.outputs.node }}-${{ github.sha }}
+          restore-keys: |
+            turbo-build-${{ runner.os }}-${{ runner.arch }}-${{ steps.runtime.outputs.node }}-
+
+      - name: Enable Turbo run summary for main cache pruning
+        if: ${{ github.event_name == 'push' && steps.turbocache.outputs.cache-hit != 'true' }}
+        run: echo "TURBO_RUN_SUMMARY=true" >> "$GITHUB_ENV"
 
       - name: Check frontend quality
         uses: ./.github/actions/frontend-quality

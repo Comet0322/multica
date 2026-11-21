@@ -72,5 +72,7 @@ RUN addgroup -S -g 10001 multica && adduser -S -u 10001 -G multica multica \
 USER multica
 
 EXPOSE 8080
+HEALTHCHECK --interval=30s --timeout=5s --start-period=30s \
+    CMD wget -q -T 3 -O /dev/null "http://127.0.0.1:${PORT:-8080}/health" || exit 1
 
 ENTRYPOINT ["./entrypoint.sh"]

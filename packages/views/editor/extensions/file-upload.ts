@@ -376,10 +376,10 @@ export function createFileUploadExtension(
               // advances the caret past the new node so subsequent files
               // insert right after it in order without replacing it.
               const dropPos = view.posAtCoords({ left: dragEvent.clientX, top: dragEvent.clientY });
-              const unique = dedupFiles(files);
-              for (let i = 0; i < unique.length; i++) {
+              const uniqueFiles = dedupFiles(files);
+              for (let i = 0; i < uniqueFiles.length; i++) {
                 const insertPos = i === 0 ? dropPos?.pos : undefined;
-                uploadAndInsertFile(editor, unique[i]!, handler, insertPos);
+                uploadAndInsertFile(editor, uniqueFiles[i]!, handler, insertPos);
               }
               return true;
             },

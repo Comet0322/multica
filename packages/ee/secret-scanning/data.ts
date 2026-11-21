@@ -149,9 +149,9 @@ const EMPTY_ISSUE_RESULT: IssueFindingsResult = { findings: [], redactions: [] }
 const json = (method: string, body: unknown): RequestInit => ({ method, body: JSON.stringify(body) });
 
 async function postBatched(path: string, findingIds: string[]): Promise<void> {
-  const unique = [...new Set(findingIds)];
-  for (let i = 0; i < unique.length; i += MAX_ACTION_TARGET) {
-    const batch = unique.slice(i, i + MAX_ACTION_TARGET);
+  const uniqueFindingIds = [...new Set(findingIds)];
+  for (let i = 0; i < uniqueFindingIds.length; i += MAX_ACTION_TARGET) {
+    const batch = uniqueFindingIds.slice(i, i + MAX_ACTION_TARGET);
     await api.request(path, json("POST", { finding_ids: batch }));
   }
 }
