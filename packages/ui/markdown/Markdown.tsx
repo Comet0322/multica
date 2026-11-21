@@ -1,11 +1,11 @@
 import * as React from 'react'
 import ReactMarkdown, { type Components } from 'react-markdown'
-import rehypeKatex from 'rehype-katex'
+import { rehypeMath } from './rehype-math'
 import rehypeRaw from 'rehype-raw'
 import rehypeSanitize from 'rehype-sanitize'
 import remarkBreaks from 'remark-breaks'
 import remarkGfm from 'remark-gfm'
-import remarkMath from 'remark-math'
+import { remarkMath } from "./remark-math"
 import { FileText, Download } from '@multica/ui/icons'
 import { Checkbox } from '@multica/ui/components/ui/checkbox'
 import { cn } from '@multica/ui/lib/utils'
@@ -470,7 +470,7 @@ export function Markdown({
           remarkBreaks,
           [remarkGfm, { singleTilde: false }],
         ]}
-        rehypePlugins={[rehypeRaw, [rehypeSanitize, markdownSanitizeSchema], rehypeKatex]}
+        rehypePlugins={[rehypeRaw, [rehypeSanitize, markdownSanitizeSchema], rehypeMath]}
         urlTransform={markdownUrlTransform}
         components={components}
       >

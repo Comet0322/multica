@@ -4,7 +4,7 @@ import { fromMarkdown } from "mdast-util-from-markdown";
 import { gfmTableFromMarkdown } from "mdast-util-gfm-table";
 import { mathFromMarkdown } from "mdast-util-math";
 import { gfmTable } from "micromark-extension-gfm-table";
-import { math } from "micromark-extension-math";
+import { mathSyntax } from "@multica/ui/markdown/remark-math";
 
 type ElementWithChildren = ReactElement<{ children?: ReactNode }>;
 
@@ -73,7 +73,7 @@ function collectTables(node: MdastNodes, out: Span[]): void {
 // both find the same tables: a `|` line inside `$$` is not one.
 function tableSpans(markdown: string): Span[] {
   const tree = fromMarkdown(markdown, {
-    extensions: [gfmTable(), math()],
+    extensions: [gfmTable(), mathSyntax()],
     mdastExtensions: [gfmTableFromMarkdown(), mathFromMarkdown()],
   });
   const spans: Span[] = [];

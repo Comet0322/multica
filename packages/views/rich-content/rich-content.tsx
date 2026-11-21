@@ -33,11 +33,11 @@ import ReactMarkdown, {
   type Options as ReactMarkdownOptions,
 } from "react-markdown";
 import type { ComponentPropsWithoutRef, ReactNode } from "react";
-import rehypeKatex from "rehype-katex";
+import { rehypeMath } from "@multica/ui/markdown/rehype-math";
 import remarkBreaks from "remark-breaks";
 import remarkCjkFriendly from "remark-cjk-friendly/parseOnly";
 import remarkGfm from "remark-gfm";
-import remarkMath from "remark-math";
+import { remarkMath } from "@multica/ui/markdown/remark-math";
 import rehypeRaw from "rehype-raw";
 import rehypeSanitize from "rehype-sanitize";
 import { cn } from "@multica/ui/lib/utils";
@@ -739,7 +739,7 @@ const REHYPE_PLUGINS = [
   rehypeRaw,
   [rehypeSanitize, markdownSanitizeSchema],
   rehypeHeadingSlugs,
-  rehypeKatex,
+  rehypeMath,
 ] satisfies NonNullable<ReactMarkdownOptions["rehypePlugins"]>;
 
 /**

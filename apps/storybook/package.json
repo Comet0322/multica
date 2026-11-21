@@ -20,13 +20,14 @@
   "devDependencies": {
     "@multica/eslint-config": "workspace:*",
     "@multica/tsconfig": "workspace:*",
-    "@storybook/react-vite": "^10.6.7",
+    "@storybook/react-vite": "11.0.2",
     "@tailwindcss/vite": "catalog:",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
     "@typescript/native": "catalog:",
     "@vitejs/plugin-react": "catalog:",
-    "storybook": "^10.6.7",
+    "react-docgen": "8.0.4",
+    "storybook": "11.0.2",
     "tailwindcss": "catalog:",
     "typescript": "catalog:",
     "vite": "^8.1.7"
