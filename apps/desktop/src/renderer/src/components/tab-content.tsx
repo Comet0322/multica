@@ -50,7 +50,7 @@ function ActiveTabHost() {
   // flex layout.
   return (
     <div ref={hostRef} style={{ display: "contents" }}>
-      <RouterProvider router={router} unstable_useTransitions={false} />
+      <RouterProvider router={router} useTransitions={false} />
     </div>
   );
 }
