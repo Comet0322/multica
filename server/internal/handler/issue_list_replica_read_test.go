@@ -107,7 +107,7 @@ func TestIssueListFacetsAndSearchReadFromReplica(t *testing.T) {
 	}
 	dbfx.Exec(t, `INSERT INTO issue_to_label (issue_id, label_id) VALUES ($1, $2)`, issueIDs[0], labelID)
 
-	unreachable, err := pgxpool.New(context.Background(), "postgres://multica:multica@127.0.0.1:1/multica?sslmode=disable&connect_timeout=1")
+	unreachable, err := pgxpool.New(context.Background(), "postgres://127.0.0.1:1/multica?sslmode=disable&connect_timeout=1")
 	if err != nil {
 		t.Fatalf("create unreachable pool: %v", err)
 	}

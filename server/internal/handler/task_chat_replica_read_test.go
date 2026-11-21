@@ -90,7 +90,7 @@ func TestTaskAndChatHistoryListsReadFromReplica(t *testing.T) {
 	dbfx.Cleanup(t, `DELETE FROM task_supplement_capability WHERE task_id = $1`, taskID)
 	sessionID := createHandlerTestChatSession(t, agentID)
 
-	unreachable, err := pgxpool.New(context.Background(), "postgres://multica:multica@127.0.0.1:1/multica?sslmode=disable&connect_timeout=1")
+	unreachable, err := pgxpool.New(context.Background(), "postgres://127.0.0.1:1/multica?sslmode=disable&connect_timeout=1")
 	if err != nil {
 		t.Fatalf("create unreachable pool: %v", err)
 	}
@@ -334,7 +334,7 @@ func TestTaskTranscriptsReadFromReplica(t *testing.T) {
 		}},
 	}
 
-	unreachable, err := pgxpool.New(context.Background(), "postgres://multica:multica@127.0.0.1:1/multica?sslmode=disable&connect_timeout=1")
+	unreachable, err := pgxpool.New(context.Background(), "postgres://127.0.0.1:1/multica?sslmode=disable&connect_timeout=1")
 	if err != nil {
 		t.Fatalf("create unreachable pool: %v", err)
 	}

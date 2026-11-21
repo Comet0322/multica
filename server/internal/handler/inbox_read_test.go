@@ -137,7 +137,7 @@ func TestInboxFreshReadsBypassReplica(t *testing.T) {
 }
 
 func TestInboxReadsFallBackToPrimaryWhenReplicaIsUnreachable(t *testing.T) {
-	replica, err := pgxpool.New(context.Background(), "postgres://multica:multica@127.0.0.1:1/multica?sslmode=disable&connect_timeout=1")
+	replica, err := pgxpool.New(context.Background(), "postgres://127.0.0.1:1/multica?sslmode=disable&connect_timeout=1")
 	if err != nil {
 		t.Fatalf("create unreachable pool: %v", err)
 	}

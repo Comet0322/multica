@@ -59,7 +59,7 @@ func TestWorkingAgentsReadFromReplica(t *testing.T) {
 		"started_at":    testutil.Raw("now()"),
 	})
 
-	unreachable, err := pgxpool.New(context.Background(), "postgres://multica:multica@127.0.0.1:1/multica?sslmode=disable&connect_timeout=1")
+	unreachable, err := pgxpool.New(context.Background(), "postgres://127.0.0.1:1/multica?sslmode=disable&connect_timeout=1")
 	if err != nil {
 		t.Fatalf("create unreachable pool: %v", err)
 	}

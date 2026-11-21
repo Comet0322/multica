@@ -30,7 +30,7 @@ func wakeupRuns(t *testing.T, f principalFixture, w db.IssueWakeup) int {
 // The due scan reads the replica when one is configured, and the pass still
 // dispatches from primary when the replica is unreachable.
 func TestIssueWakeupDueScanReadsConfiguredReplica(t *testing.T) {
-	unreachable, err := pgxpool.New(context.Background(), "postgres://multica:multica@127.0.0.1:1/multica?sslmode=disable&connect_timeout=1")
+	unreachable, err := pgxpool.New(context.Background(), "postgres://127.0.0.1:1/multica?sslmode=disable&connect_timeout=1")
 	if err != nil {
 		t.Fatalf("create unreachable pool: %v", err)
 	}

@@ -36,7 +36,7 @@ func TestIssueCommentListsReadFromReplica(t *testing.T) {
 	bulkSeedComments(t, cappedIssueID, base.Add(time.Minute), commentHardCap)
 	freshReplyID := seedComment(t, cappedIssueID, base.Add(time.Hour), "fresh reply", &oldRootID)
 
-	unreachable, err := pgxpool.New(context.Background(), "postgres://multica:multica@127.0.0.1:1/multica?sslmode=disable&connect_timeout=1")
+	unreachable, err := pgxpool.New(context.Background(), "postgres://127.0.0.1:1/multica?sslmode=disable&connect_timeout=1")
 	if err != nil {
 		t.Fatalf("create unreachable pool: %v", err)
 	}
