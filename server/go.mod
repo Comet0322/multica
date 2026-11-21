@@ -1,6 +1,6 @@
 module github.com/multica-ai/multica/server
 
-go 1.26.11
+go 1.26.12
 
 require (
 	github.com/SherClockHolmes/webpush-go v1.4.0
