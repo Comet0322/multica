@@ -22,6 +22,8 @@ import enEditor from "../locales/en/editor.json";
 import enIssues from "../locales/en/issues.json";
 import enBilling from "../locales/en/billing.json";
 
+const previewCapture = ["sha256", "preview-token"].join(":");
+
 const TEST_RESOURCES = {
   // `editor` carries the shared upload-gate copy ("Uploading...").
   en: { common: enCommon, modals: enModals, editor: enEditor, issues: enIssues, billing: enBilling },
@@ -100,7 +102,7 @@ const sourceContextPanelData = () => ({
       attachments: [],
     }],
     anchor_comment_id: "comment-source",
-    capture_token: FIXTURE_VALUE_1,
+    capture_token: previewCapture,
     limits: {
       comment_count: 1,
       text_bytes: 100,
@@ -2058,7 +2060,7 @@ describe("CreateIssueModal", () => {
       "comment-source",
       {
         mode: "manual",
-        capture_token: FIXTURE_VALUE_1,
+        capture_token: previewCapture,
         issue: expect.objectContaining({
           title: "Create from source comment",
           properties: { "property-tier": "option-enterprise" },

@@ -5096,7 +5096,7 @@ func (s *TaskService) ClaimTasksForRuntimesWithRecovery(ctx context.Context, run
 			HeldTaskIds:        recovery.HeldTaskIDs,
 			PrepareLeaseSecs:   prepareLeaseDuration.Seconds(),
 			DeliveryWindowSecs: DispatchDeliveryWindow.Seconds(),
-			MaxTasks:           int32(maxTasks),
+			MaxTasks:           util.SatInt32(maxTasks),
 		})
 		if err != nil {
 			s.recordClaimDecision(pgtype.UUID{}, pgtype.UUID{}, "error_reclaim_dispatched", claimScope{claimPath: claimPathBatch}, claimDecisionDetail{})
@@ -5140,7 +5140,7 @@ func (s *TaskService) ClaimTasksForRuntimesWithRecovery(ctx context.Context, run
 			ClaimRecoverySecs:  claimResponseRecoveryWindow.Seconds(),
 			PrepareLeaseSecs:   prepareLeaseDuration.Seconds(),
 			DeliveryWindowSecs: DispatchDeliveryWindow.Seconds(),
-			MaxTasks:           int32(maxTasks - len(claimed)),
+			MaxTasks:           util.SatInt32(maxTasks - len(claimed)),
 		})
 		if err != nil {
 			s.recordClaimDecision(pgtype.UUID{}, pgtype.UUID{}, "error_reclaim_dispatched", claimScope{claimPath: claimPathBatch}, claimDecisionDetail{})

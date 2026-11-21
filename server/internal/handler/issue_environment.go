@@ -321,7 +321,7 @@ func issueEnvironmentSnapshotStored(open map[string]db.IssueEnvironment, envs []
 			row.Excerpt != env.Excerpt || row.Controllable != controllable {
 			return false
 		}
-		if row.Port.Valid != (env.Port > 0) || (env.Port > 0 && row.Port.Int32 != int32(env.Port)) {
+		if row.Port.Valid != (env.Port > 0) || (env.Port > 0 && row.Port.Int32 != util.SatInt32(env.Port)) {
 			return false
 		}
 		if !row.StartedAt.Valid || !sameStoredInstant(row.StartedAt.Time, env.StartedAt) {

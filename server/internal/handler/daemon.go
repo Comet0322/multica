@@ -7376,7 +7376,7 @@ func (h *Handler) ListTaskMessages(w http.ResponseWriter, r *http.Request) {
 		}
 		messages, err = h.Queries.ListTaskMessagesSince(r.Context(), db.ListTaskMessagesSinceParams{
 			TaskID: parseUUID(taskID),
-			Seq:    int32(sinceSeq),
+			Seq:    util.SatInt32(sinceSeq),
 		})
 	} else {
 		messages, err = h.listTaskMessages(r.Context(), task.ID)
@@ -7971,7 +7971,7 @@ func (h *Handler) ListTaskMessagesByUser(w http.ResponseWriter, r *http.Request)
 		}
 		messages, queryErr = h.Queries.ListTaskMessagesSince(r.Context(), db.ListTaskMessagesSinceParams{
 			TaskID: taskUUID,
-			Seq:    int32(sinceSeq),
+			Seq:    util.SatInt32(sinceSeq),
 		})
 	} else {
 		messages, queryErr = h.listTaskMessages(r.Context(), taskUUID)

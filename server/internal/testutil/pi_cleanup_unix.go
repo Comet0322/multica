@@ -59,7 +59,11 @@ func RunPiCleanupFixture() bool {
 		}
 		return true
 	}
-	writer := exec.Command(os.Args[0])
+	self, err := os.Executable()
+	if err != nil {
+		panic(err)
+	}
+	writer := exec.Command(self)
 	writer.Env = append(os.Environ(), piCleanupFixtureMode+"=writer")
 	writer.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	writer.Stdout, writer.Stderr = os.Stdout, os.Stderr

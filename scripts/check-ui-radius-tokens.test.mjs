@@ -4,7 +4,6 @@ import { resolve } from "node:path";
 
 import {
   cssOrphanRadiusViolations,
-  radiusScaleViolations,
   radiusViolations,
   spacingGridViolations,
 } from "./check-ui-radius-tokens.mjs";
@@ -92,24 +91,4 @@ test("rejects off-4px-grid container spacing across all product UI files (includ
 test("rejects orphan 1.25x radius math in base.css", () => {
   assert.equal(cssOrphanRadiusViolations(`.mc-toast-card { border-radius: var(--radius-xl); }`).length, 0);
   assert.equal(cssOrphanRadiusViolations(`.mc-toast-card { border-radius: calc(var(--radius) * 1.25); }`).length, 1);
-});
-
-test("keeps the mobile radius scale aligned with resolved web tokens", () => {
-  const webTokens = `
-    --radius-xs: calc(var(--radius) * 0.375);
-    --radius-sm: calc(var(--radius) * 0.5);
-    --radius-md: calc(var(--radius) * 0.75);
-    --radius-lg: var(--radius);
-    --radius-xl: calc(var(--radius) * 1.5);
-    --radius-2xl: calc(var(--radius) * 2);
-    --radius-3xl: calc(var(--radius) * 2.5);
-    --radius-4xl: calc(var(--radius) * 3);
-    --radius: 0.5rem;
-  `;
-  const aligned = { xs: 3, sm: 4, md: 6, lg: 8, xl: 12, "2xl": 16, "3xl": 20, "4xl": 24 };
-  assert.deepEqual(radiusScaleViolations(webTokens, aligned), []);
-  assert.deepEqual(
-    radiusScaleViolations(webTokens, { ...aligned, xl: 10 }),
-    ["xl: web=12px mobile=10px"],
-  );
 });

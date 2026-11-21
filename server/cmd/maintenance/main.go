@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"os/signal"
 	"strconv"
@@ -67,7 +68,12 @@ func (c client) call(ctx context.Context, path string, body any) (int, response,
 			return 0, response{}, err
 		}
 	}
-	req, err := http.NewRequestWithContext(ctx, method, c.base+path, bytes.NewReader(data))
+	base, err := url.Parse(c.base)
+	if err != nil {
+		return 0, response{}, err
+	}
+	base.Path += path
+	req, err := http.NewRequestWithContext(ctx, method, base.String(), bytes.NewReader(data))
 	if err != nil {
 		return 0, response{}, err
 	}

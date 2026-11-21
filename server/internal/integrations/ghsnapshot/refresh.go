@@ -3,8 +3,9 @@ package ghsnapshot
 import (
 	"context"
 	"errors"
+	"github.com/multica-ai/multica/server/internal/util"
 	"log/slog"
-	"math/rand"
+
 	"sync"
 	"time"
 
@@ -161,7 +162,7 @@ func NewManager(client *Client, queries *db.Queries, pool TxBeginner, onApplied 
 		mergeDelays:    defaultMergeWatchDelays,
 		chaseBackoff:   defaultChaseBackoff,
 		now:            time.Now,
-		jitter:         func() time.Duration { return time.Duration(rand.Int63n(int64(250 * time.Millisecond))) },
+		jitter:         func() time.Duration { return time.Duration(util.RandInt63n(int64(250 * time.Millisecond))) },
 		afterFunc:      time.AfterFunc,
 		fetch:          FetchPRSnapshot,
 		queue:          make(chan address, queueBuffer),

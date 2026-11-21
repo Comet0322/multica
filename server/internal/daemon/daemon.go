@@ -10,7 +10,6 @@ import (
 	"io"
 	"io/fs"
 	"log/slog"
-	"math/rand"
 	"net"
 	"net/http"
 	"net/url"
@@ -4839,7 +4838,7 @@ func (d *Daemon) preflightAuth(ctx context.Context) error {
 		}
 		// Wait up to a fifth less than the backoff, so machines that restarted
 		// together do not retry together.
-		wait := backoff - time.Duration(rand.Int63n(int64(backoff/5)))
+		wait := backoff - time.Duration(util.RandInt63n(int64(backoff/5)))
 		d.logger.Warn("startup after restart failed; retrying", "error", err, "retry_in", wait)
 		if sleepErr := retrySleep(ctx, wait); sleepErr != nil {
 			return sleepErr
@@ -5386,7 +5385,7 @@ func (d *Daemon) heartbeatLoop(ctx context.Context) {
 		interval = 15 * time.Second
 	}
 	state := &heartbeatRoundState{interval: interval}
-	timer := time.NewTimer(time.Duration(rand.Int63n(int64(interval))))
+	timer := time.NewTimer(time.Duration(util.RandInt63n(int64(interval))))
 	defer timer.Stop()
 
 	consecutiveTransientFailures := 0

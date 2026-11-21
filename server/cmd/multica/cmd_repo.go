@@ -7,7 +7,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"slices"
 	"strconv"
@@ -467,12 +469,12 @@ func runRepoCheckout(cmd *cobra.Command, args []string) error {
 	ctx, cancel := context.WithTimeout(parentCtx, 5*time.Minute)
 	defer cancel()
 	client := &http.Client{}
-	checkoutURL := fmt.Sprintf("http://127.0.0.1:%s/repo/checkout", daemonPort)
+	checkoutURL := url.URL{Scheme: "http", Host: net.JoinHostPort("127.0.0.1", daemonPort), Path: "/repo/checkout"}
 	var body []byte
 	started := time.Now()
 	sawBusy := false
 	for {
-		req, err := http.NewRequestWithContext(ctx, http.MethodPost, checkoutURL, bytes.NewReader(data))
+		req, err := http.NewRequestWithContext(ctx, http.MethodPost, checkoutURL.String(), bytes.NewReader(data))
 		if err != nil {
 			return fmt.Errorf("create daemon checkout request: %w", err)
 		}

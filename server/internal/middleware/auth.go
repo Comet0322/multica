@@ -379,7 +379,7 @@ func resolvePAT(w http.ResponseWriter, r *http.Request, queries *db.Queries, pat
 
 	// Cache miss = TTL expired (or first use after revoke / process restart).
 	// Refresh last_used_at; subsequent hits within the TTL window skip this write.
-	go queries.UpdatePersonalAccessTokenLastUsed(context.Background(), pat.ID)
+	go queries.UpdatePersonalAccessTokenLastUsed(context.WithoutCancel(r.Context()), pat.ID)
 
 	return PATAuth{
 		UserID:       userID,

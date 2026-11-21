@@ -206,7 +206,7 @@ export function createAuthStore(options: AuthStoreOptions) {
       // anonymous visit to marketing pages gets a 401 on `/api/me` too —
       // resetting there would rotate its anonymous distinct_id and drop
       // buffered `$pageview` events before signup can merge them.
-      resetAnalytics({ onlyIfIdentified: !(hadCredential || accessNotAllowed) });
+      resetAnalytics({ onlyIfIdentified: !(hadSession || accessNotAllowed) });
       (onSessionExpired ?? onLogout)?.();
       set({
         user: null,
@@ -215,7 +215,7 @@ export function createAuthStore(options: AuthStoreOptions) {
         // The server only says "not allowed" about a credential it accepted,
         // so that answer is about this user even when nothing was stored
         // client-side (a cookie session at boot).
-        expired: hadCredential || accessNotAllowed,
+        expired: hadSession || accessNotAllowed,
         accessNotAllowed,
         loggedOut: false,
       });

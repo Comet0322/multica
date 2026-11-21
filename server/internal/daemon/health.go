@@ -777,7 +777,7 @@ func (d *Daemon) serveHealth(ctx context.Context, ln net.Listener, startedAt tim
 	mux.HandleFunc("/apps/cli/list", d.cliAppsListHandler())
 	mux.HandleFunc("/apps/cli/activate", d.cliAppsActivateHandler())
 
-	srv := &http.Server{Handler: mux}
+	srv := &http.Server{Handler: mux, ReadHeaderTimeout: 10 * time.Second}
 
 	go func() {
 		<-ctx.Done()

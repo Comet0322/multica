@@ -732,7 +732,7 @@ func listClaudePluginMcpServers(configDir string) []runtimeLocalMcpServerSummary
 }
 
 func readRuntimeMcpDocument(path, format string) (map[string]any, error) {
-	raw, err := os.ReadFile(path)
+	raw, err := util.ReadFile(path)
 	if os.IsNotExist(err) {
 		return nil, nil
 	}
