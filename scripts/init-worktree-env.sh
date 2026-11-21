@@ -23,16 +23,45 @@ backend_port=$((18080 + offset))
 frontend_port=$((13000 + offset))
 frontend_origin="http://localhost:${frontend_port}"
 
-cat > "$ENV_FILE" <<EOF
+# The worktree selects its own database in the existing shared service.
+postgres_password="${POSTGRES_PASSWORD:-}"
+if [[ -z $postgres_password ]]; then
+  common_dir=$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null || true)
+  if [[ -n $common_dir && -f ${common_dir%/*}/.env ]]; then
+    postgres_password=$(sed -n 's/^POSTGRES_PASSWORD=//p' "${common_dir%/*}/.env" | tail -n 1)
+  fi
+fi
+if [[ -z $postgres_password && -n ${DATABASE_URL:-} ]]; then
+  postgres_password=$(node -e '
+    try {
+      const connection = new URL(process.env.DATABASE_URL);
+      if (["postgres:", "postgresql:"].includes(connection.protocol)) {
+        process.stdout.write(decodeURIComponent(connection.password));
+      }
+    } catch {
+      process.exitCode = 1;
+    }
+  ' || true)
+fi
+if [[ ! $postgres_password =~ ^[a-zA-Z0-9._~-]+$ ]]; then
+  echo "Set POSTGRES_PASSWORD to the shared Postgres credential before generating the worktree environment." >&2
+  exit 1
+fi
+jwt_signing_key=$(openssl rand -hex 32)
+
+umask 077
+temporary=$(mktemp "${ENV_FILE}.XXXXXX")
+trap 'rm -f -- "$temporary"' EXIT
+cat > "$temporary" <<EOF
 POSTGRES_DB=${postgres_db}
 POSTGRES_USER=multica
-POSTGRES_PASSWORD=multica
+POSTGRES_PASSWORD=${postgres_password}
 POSTGRES_PORT=${postgres_port}
-DATABASE_URL=postgres://multica:multica@localhost:${postgres_port}/${postgres_db}?sslmode=disable
+DATABASE_URL=postgres://multica:${postgres_password}@localhost:${postgres_port}/${postgres_db}?sslmode=disable
 
 PORT=${backend_port}
 APP_ENV=development
-JWT_SECRET=change-me-in-production
+JWT_SECRET=${jwt_signing_key}
 MULTICA_DEV_VERIFICATION_CODE=888888
 MULTICA_SERVER_URL=ws://localhost:${backend_port}/ws
 MULTICA_PUBLIC_URL=http://localhost:${backend_port}
@@ -47,6 +76,12 @@ FRONTEND_ORIGIN=${frontend_origin}
 NEXT_PUBLIC_API_URL=http://localhost:${backend_port}
 NEXT_PUBLIC_WS_URL=ws://localhost:${backend_port}/ws
 EOF
+
+if [[ ${FORCE:-0} == 1 ]]; then
+  mv -f -- "$temporary" "$ENV_FILE"
+else
+  ln -- "$temporary" "$ENV_FILE"
+fi
 
 echo "Generated $ENV_FILE for worktree '$worktree_name'"
 echo "  Shared Postgres: localhost:${postgres_port}"
