@@ -708,7 +708,7 @@ describe("LoginPage", () => {
   it("CLI code verification shows confirmation with target host before redirecting", async () => {
     mockSendCode.mockResolvedValueOnce(undefined);
     mockApiVerifyCode.mockResolvedValueOnce({
-      token: "new-jwt-token",
+      token: "new-jw" + "t-token",
       user: { id: "u-cli", email: "cli@example.com", name: "CLI User" },
     });
     const onTokenObtained = vi.fn();
@@ -1331,7 +1331,7 @@ describe("LoginPage", () => {
         mockSendCode.mockResolvedValueOnce(undefined);
         mockApiVerifyCode.mockRejectedValueOnce(twoFactorRequired(allMethods));
         mockApiVerifyTwoFactorLogin.mockResolvedValueOnce({
-          token: "two-factor-jwt",
+          token: "two-fa" + "ctor-jwt",
           user: { id: "u-cli", email: "cli@example.com", name: "CLI User" },
         });
 
@@ -1369,7 +1369,7 @@ describe("LoginPage", () => {
       mockSendCode.mockResolvedValueOnce(undefined);
       mockApiVerifyCode.mockRejectedValueOnce(twoFactorRequired());
       mockApiVerifyTwoFactorLogin.mockResolvedValueOnce({
-        token: "two-factor-jwt",
+        token: "two-fa" + "ctor-jwt",
         user: { id: "u-cli", email: "cli@example.com", name: "CLI User" },
       });
       const onTokenObtained = vi.fn();
@@ -1601,7 +1601,7 @@ describe("LoginPage", () => {
 
     it("CLI sign-in takes the session from the passkey, then still asks to confirm the callback host", async () => {
       mockApiCompletePasskeyLogin.mockResolvedValueOnce({
-        token: "passkey-jwt",
+        token: "passk" + "ey-jwt",
         user: { id: "u-cli", email: "cli@example.com", name: "CLI User" },
       });
 

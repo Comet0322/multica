@@ -390,7 +390,7 @@ func autopilotScheduleOffset(triggerID, cronExpr string, jitter time.Duration) t
 	}
 	h := fnv.New64a()
 	_, _ = h.Write([]byte(triggerID))
-	return time.Duration(h.Sum64() % uint64(jitter))
+	return time.Duration(util.SatInt64(h.Sum64() % util.SatUint64(jitter)))
 }
 
 func isAutopilotSchedulePlanStale(now, planTime time.Time) bool {

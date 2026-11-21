@@ -7,6 +7,8 @@ import (
 	"image/draw"
 	"image/png"
 	"strings"
+
+	"github.com/multica-ai/multica/server/internal/util"
 )
 
 // Version 1 artwork. Each layer is 16 cells wide, with spaces for transparency.
@@ -186,7 +188,7 @@ func renderRobot(seed int) []byte {
 	colors := robotPalettes[seed%len(robotPalettes)]
 	palette := make(color.Palette, len(colors))
 	for i, rgb := range colors {
-		palette[i] = color.RGBA{R: byte(rgb >> 16), G: byte(rgb >> 8), B: byte(rgb), A: 255}
+		palette[i] = color.RGBA{R: util.LowByte(uint64(rgb >> 16)), G: util.LowByte(uint64(rgb >> 8)), B: util.LowByte(uint64(rgb)), A: 255}
 	}
 	img := image.NewPaletted(image.Rect(0, 0, 16*scale, 16*scale), palette)
 	paint := func(top int, rows []string) {

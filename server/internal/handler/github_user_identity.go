@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"html/template"
 	"io"
 	"log/slog"
 	"net/http"
@@ -811,10 +812,14 @@ func (h *Handler) DisconnectMyGitHub(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, h.userToResponse(updated))
 }
 
+var desktopGitHubUserIdentityPage = template.Must(template.New("github-identity").Parse(
+	`<!doctype html><html lang="en"><meta charset="utf-8"><title>{{.Title}}</title><body><h1>{{.Title}}</h1><p>{{.Message}}</p></body></html>`,
+))
+
 func writeDesktopGitHubUserIdentityPage(w http.ResponseWriter, status int, title, message string) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(status)
-	_, _ = fmt.Fprintf(w, `<!doctype html><html lang="en"><meta charset="utf-8"><title>%s</title><body><h1>%s</h1><p>%s</p></body></html>`, title, title, message)
+	_ = desktopGitHubUserIdentityPage.Execute(w, struct{ Title, Message string }{title, message})
 }
 
 // handleGitHubUserIdentityCallback completes personal GitHub identity linking

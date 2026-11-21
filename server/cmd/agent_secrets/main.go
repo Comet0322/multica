@@ -34,6 +34,7 @@ import (
 	"github.com/multica-ai/multica/server/internal/datakey"
 	"github.com/multica-ai/multica/server/internal/logger"
 	"github.com/multica-ai/multica/server/internal/processhardening"
+	"github.com/multica-ai/multica/server/internal/util"
 	db "github.com/multica-ai/multica/server/pkg/db/generated"
 )
 
@@ -105,7 +106,7 @@ func run(args []string) error {
 		return errors.New("the data_encryption_key table has no usable key; the key service must add one first")
 	}
 	slog.Info("agent_secrets "+command+" started", "keys", codec.KeyCount(), "target_key_id", codec.LatestKeyID())
-	report, err := agentsecret.Backfill(ctx, queries, codec, dir, int32(*batch))
+	report, err := agentsecret.Backfill(ctx, queries, codec, dir, util.SatInt32(*batch))
 	logReport(command, report)
 	if err != nil {
 		return err

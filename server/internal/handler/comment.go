@@ -1179,7 +1179,7 @@ func (h *Handler) fetchCommentsForList(ctx context.Context, args fetchCommentsAr
 					HasCursor:   args.HasCursor,
 					BeforeAt:    args.BeforeAt,
 					BeforeID:    args.BeforeID,
-					RowLimit:    int32(limit) + 1,
+					RowLimit:    util.SatInt32(limit + 1),
 				})
 			})
 		if err != nil {
@@ -1251,13 +1251,13 @@ func (h *Handler) fetchCommentsForList(ctx context.Context, args fetchCommentsAr
 					WorkspaceID: issue.WorkspaceID,
 					BeforeAt:    args.BeforeAt,
 					BeforeID:    args.BeforeID,
-					RowLimit:    int32(windowLimit) + 1,
+					RowLimit:    util.SatInt32(windowLimit + 1),
 				})
 			} else {
 				comments, err = q.ListCommentsForIssue(ctx, db.ListCommentsForIssueParams{
 					IssueID:     issue.ID,
 					WorkspaceID: issue.WorkspaceID,
-					Limit:       int32(windowLimit) + 1,
+					Limit:       util.SatInt32(windowLimit + 1),
 				})
 			}
 			if err != nil {
@@ -1536,9 +1536,9 @@ func completeCommentThreadsForList(
 			IssueID:       issueID,
 			WorkspaceID:   workspaceID,
 			SeedParentIds: seedMissing,
-			MaxDepth:      int32(commentThreadMaxDepth),
+			MaxDepth:      util.SatInt32(commentThreadMaxDepth),
 			KnownIds:      knownIDs,
-			RowLimit:      int32(ancestorBudget),
+			RowLimit:      util.SatInt32(ancestorBudget),
 		})
 		if err != nil {
 			return nil, nil, false, err
@@ -1634,8 +1634,8 @@ func completeCommentThreadsForList(
 			RootIds:     affectedRootUUIDs,
 			ThroughAt:   through.CreatedAt,
 			ThroughID:   through.ID,
-			MaxDepth:    int32(commentThreadMaxDepth),
-			RowLimit:    int32(scanBudget + 1),
+			MaxDepth:    util.SatInt32(commentThreadMaxDepth),
+			RowLimit:    util.SatInt32(scanBudget + 1),
 		})
 		if err != nil {
 			return nil, nil, false, err

@@ -12,6 +12,8 @@ import (
 	"net/url"
 	"strings"
 	"time"
+
+	"github.com/multica-ai/multica/server/internal/util"
 )
 
 // Two-step verification (MUL-11964): authenticator-app codes (TOTP, RFC 6238)
@@ -82,7 +84,10 @@ func TOTPCode(sealed string, step int64) (string, error) {
 		return "", ErrInvalidTOTPSecret
 	}
 	var counter [8]byte
-	binary.BigEndian.PutUint64(counter[:], uint64(step))
+	if step < 0 {
+		return "", fmt.Errorf("auth: invalid TOTP step %d", step)
+	}
+	binary.BigEndian.PutUint64(counter[:], util.SatUint64(step))
 	mac := hmac.New(sha1.New, key)
 	mac.Write(counter[:])
 	sum := mac.Sum(nil)

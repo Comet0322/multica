@@ -24,6 +24,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/multica-ai/multica/server/internal/auth"
 	"github.com/multica-ai/multica/server/internal/logger"
+	"github.com/multica-ai/multica/server/internal/util"
 	db "github.com/multica-ai/multica/server/pkg/db/generated"
 )
 
@@ -185,7 +186,7 @@ func isProductionEnv() bool {
 func (h *Handler) verificationLockoutPolicy() (threshold int32, duration time.Duration) {
 	threshold = defaultVerificationEmailLockoutThreshold
 	if h.VerificationLockoutThreshold > 0 {
-		threshold = int32(h.VerificationLockoutThreshold)
+		threshold = util.SatInt32(h.VerificationLockoutThreshold)
 	}
 	duration = defaultVerificationEmailLockoutDuration
 	if h.VerificationLockoutDuration > 0 {

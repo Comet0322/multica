@@ -11,6 +11,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/multica-ai/multica/server/internal/util"
 	"golang.org/x/net/idna"
 	"golang.org/x/net/publicsuffix"
 )
@@ -336,8 +337,8 @@ func buildStarLookup(stars []starRun, want int) starLookup {
 		lastExit:     buf[6*n : 7*n],
 	}
 
-	wantU := uint8(want)
-	otherU := uint8(other)
+	wantU := util.LowByte(util.SatUint64(want))
+	otherU := util.LowByte(util.SatUint64(other))
 	sl.direct0[m] = noStarMatch
 	sl.direct1[m] = noStarMatch
 	sl.nextFallback[m] = -1
@@ -345,7 +346,7 @@ func buildStarLookup(stars []starRun, want int) starLookup {
 	for i := m - 1; i >= 0; i-- {
 		r := stars[i]
 		if (r.k == wantU || r.k == 3) && r.canClose {
-			sl.direct0[i] = int32(i)
+			sl.direct0[i] = util.SatInt32(i)
 		} else if r.k == otherU && r.canOpen {
 			sl.direct0[i] = sl.direct1[i+1]
 		} else {
@@ -353,7 +354,7 @@ func buildStarLookup(stars []starRun, want int) starLookup {
 		}
 
 		if r.k == 3 && r.canClose {
-			sl.direct1[i] = int32(-i - 2)
+			sl.direct1[i] = util.SatInt32(-i - 2)
 		} else if r.k == otherU && r.canClose {
 			sl.direct1[i] = sl.direct0[i+1]
 		} else {
@@ -361,13 +362,13 @@ func buildStarLookup(stars []starRun, want int) starLookup {
 		}
 
 		if r.k == wantU && r.canClose {
-			sl.nextFallback[i] = int32(i)
+			sl.nextFallback[i] = util.SatInt32(i)
 		} else {
 			sl.nextFallback[i] = sl.nextFallback[i+1]
 		}
 
 		if r.k == otherU && r.canOpen && !r.canClose {
-			sl.nextConst1[i] = int32(i)
+			sl.nextConst1[i] = util.SatInt32(i)
 		} else {
 			sl.nextConst1[i] = sl.nextConst1[i+1]
 		}
@@ -385,10 +386,10 @@ func buildStarLookup(stars []starRun, want int) starLookup {
 				sl.flipPrefix[i+1]++
 			}
 			if r.canOpen != r.canClose {
-				sl.lastReset[i+1] = int32(i)
+				sl.lastReset[i+1] = util.SatInt32(i)
 			}
 			if r.canClose {
-				sl.lastExit[i+1] = int32(i)
+				sl.lastExit[i+1] = util.SatInt32(i)
 			}
 		}
 	}
@@ -641,8 +642,8 @@ func newInlineIndex(s string, allowLink bool) *inlineIndex {
 				if k <= 3 {
 					canClose := i > 0 && !endsWithSpace(s[:i])
 					idx.stars = append(idx.stars, starRun{
-						pos:      int32(i),
-						k:        uint8(k),
+						pos:      util.SatInt32(i),
+						k:        util.LowByte(util.SatUint64(k)),
 						canOpen:  !startsWithSpace(s[runEnd:]),
 						canClose: canClose,
 					})
@@ -1020,7 +1021,7 @@ func (idx *inlineIndex) findStarClose(startIdx, endStarIdx, from, end, want, ini
 			idx.nextClose3[m] = -1
 			for i := m - 1; i >= 0; i-- {
 				if idx.stars[i].k == 3 && idx.stars[i].canClose {
-					idx.nextClose3[i] = int32(i)
+					idx.nextClose3[i] = util.SatInt32(i)
 				} else {
 					idx.nextClose3[i] = idx.nextClose3[i+1]
 				}

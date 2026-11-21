@@ -2,7 +2,7 @@ import "./dom";
 import { createServer, type Server as HttpServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { createHmac } from "node:crypto";
+import { createHmac, randomBytes } from "node:crypto";
 import * as Y from "yjs";
 import { applyAwarenessUpdate, Awareness, encodeAwarenessUpdate } from "y-protocols/awareness";
 import { HocuspocusProvider, type onCloseParameters } from "@hocuspocus/provider";
@@ -13,7 +13,7 @@ import { applyTextEdits } from "./edits";
 import { BUSY_REASON, createCollabServer, REAUTHENTICATE_REASON, TOO_LARGE_REASON } from "./server";
 import { signTicket, verifyTicket, type Actor } from "./ticket";
 
-const SECRET = "test-secret";
+const SECRET = randomBytes(32).toString("hex");
 const DETACH_ID = "0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5e";
 const DOC_ID = "0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b";
 const NAME = `doc:${DOC_ID}`;

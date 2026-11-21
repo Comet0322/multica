@@ -400,10 +400,9 @@ PORT=8080
 # API_PORT=8080
 # SERVER_PORT=8080
 FRONTEND_PORT=3000
-JWT_SECRET=change-me-in-production
-POSTGRES_PASSWORD=multica
 DATABASE_URL=postgres://multica:multica@localhost:5432/multica?sslmode=disable
 ENVFILE
+  printf "JWT_SECRET=%s\nPOSTGRES_PASSWORD=%s\n" "$(openssl rand -hex 16)" "$(openssl rand -hex 16)" >> "$server_dir/.env.example"
   touch "$server_dir/docker-compose.selfhost.yml"
 
   # Compose stand-in. Resolves the published host port the way Compose does:

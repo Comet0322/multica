@@ -31,10 +31,21 @@ spec:
     spec:
       # On SIGTERM the service takes up to 15s to store every open doc.
       terminationGracePeriodSeconds: 30
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
+      automountServiceAccountToken: false
       containers:
         - name: collab
           image: "{{ default "ghcr.io/multica-ai/multica-collab" $image.repository }}:{{ $collabImageTag }}"
           imagePullPolicy: {{ default "IfNotPresent" $image.pullPolicy }}
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1000
+            runAsGroup: 1000
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
           ports:
             - containerPort: 8095
               name: http

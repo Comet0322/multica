@@ -111,7 +111,7 @@ func parseProjectCheckinInterval(raw string) (int32, error) {
 	}
 }
 
-func formatCheckinInterval(seconds int32) string {
+func formatCheckinInterval(seconds int64) string {
 	switch seconds {
 	case 1800:
 		return "30m"
@@ -191,7 +191,7 @@ func formatProjectCheckin(project map[string]any) string {
 		return "-"
 	}
 	if enabled, _ := project["checkin_enabled"].(bool); enabled {
-		interval := formatCheckinInterval(int32(progressInt(project, "checkin_interval_seconds")))
+		interval := formatCheckinInterval(progressInt(project, "checkin_interval_seconds"))
 		if m, ok := project["checkin_quiet_hours"].(map[string]any); ok {
 			if qEnabled, _ := m["enabled"].(bool); qEnabled {
 				if start, end := strVal(m, "start"), strVal(m, "end"); start != "" && end != "" {
@@ -441,7 +441,7 @@ func runProjectCheckinSet(cmd *cobra.Command, args []string) error {
 	rows := [][]string{
 		{"PROJECT", strVal(result, "title")},
 		{"CHECK-IN", enabledStr},
-		{"INTERVAL", formatCheckinInterval(int32(progressInt(result, "checkin_interval_seconds")))},
+		{"INTERVAL", formatCheckinInterval(progressInt(result, "checkin_interval_seconds"))},
 		{"QUIET HOURS", formatQuietHours(result["checkin_quiet_hours"])},
 		{"NEXT CHECK-IN", next},
 	}

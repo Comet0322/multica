@@ -896,7 +896,7 @@ func parseWorkspaceIdentifier(q, prefix string) (int32, bool) {
 		return 0, false
 	}
 	n, ok := parseQueryNumber(q)
-	return int32(n), ok
+	return util.SatInt32(n), ok
 }
 
 // isDigitsOnly reports whether the trimmed query is a non-empty run of ASCII

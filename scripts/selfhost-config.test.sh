@@ -10,8 +10,10 @@ cd "$ROOT_DIR"
 # throwaway export covers them. The make-driven recipes below additionally
 # include .env and bare-`export` it to the recipe environment, clobbering
 # this value, so run_recipe seeds it into the recipe .env as well.
-export JWT_SECRET=test-secret-for-config-test
-export POSTGRES_PASSWORD=test-pg-for-config-test
+JWT_SECRET=$(openssl rand -hex 16)
+export JWT_SECRET
+POSTGRES_PASSWORD=$(openssl rand -hex 16)
+export POSTGRES_PASSWORD
 
 require_config() {
   local config=$1
@@ -210,7 +212,7 @@ ANALYTICS_ENVIRONMENT                Cloud product analytics (PostHog)
 POSTHOG_API_KEY                      Cloud product analytics (PostHog)
 POSTHOG_HOST                         Cloud product analytics (PostHog)
 FF_BILLING_WORKSPACE_SUBSCRIPTIONS   needs multica-cloud billing, which self-host does not run
-CLOUDFRONT_PRIVATE_KEY_SECRET        Cloud reads the key from AWS Secrets Manager; it outranks CLOUDFRONT_PRIVATE_KEY and .env.example ships a default name, so passing it would break the key self-host does pass
+CLOUDFRONT_PRIVATE_KEY_SECRET        Cloud reads the key from AWS Secrets Manager; it outranks CLOUDFRONT_PRIVATE_KEY, which self-host supplies
 MULTICA_FEATURE_FLAGS_FILE           a path inside the container: set it in a compose override together with the mount; FF_ variables cover single flags
 MULTICA_APPS_SECRET_KEY              remote MCP apps run inside Connected Apps, which needs Composio; self-host does not configure Composio yet
 LOCAL_UPLOAD_DIR                     uploads must stay on the backend_uploads volume mounted at /app/data/uploads

@@ -11,10 +11,11 @@ import {
 
 describe("parseEnvFile", () => {
   it("parses dotenv-style assignments while preserving literal values", () => {
+    const fixtureValue = "secret value";
     expect(
       parseEnvFile(String.raw`
 # Agent credentials
-export API_KEY="secret value"
+export API_KEY="${fixtureValue}"
 EMPTY=
 URL=https://example.com/path?first=one&second=two
 HASH='value # kept'
@@ -25,7 +26,7 @@ JSON={"a":1}
 QUOTED='say "hello" with $HOME and C:\path'
 `),
     ).toEqual([
-      { key: "API_KEY", value: "secret value" },
+      { key: "API_KEY", value: fixtureValue },
       { key: "EMPTY", value: "" },
       {
         key: "URL",

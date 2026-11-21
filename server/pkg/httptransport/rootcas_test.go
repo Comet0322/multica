@@ -218,5 +218,8 @@ func TestApplyRootCAs(t *testing.T) {
 		if tr.TLSClientConfig == nil || tr.TLSClientConfig.RootCAs != pool {
 			t.Fatal("RootCAs not installed")
 		}
+		if tr.TLSClientConfig.MinVersion != tls.VersionTLS12 {
+			t.Fatalf("unexpected minimum TLS version: %x", tr.TLSClientConfig.MinVersion)
+		}
 	})
 }

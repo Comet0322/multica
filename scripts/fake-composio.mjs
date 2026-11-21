@@ -46,7 +46,7 @@ const SCRIPT = fileURLToPath(import.meta.url);
 const REPO_ROOT = resolve(dirname(SCRIPT), "..");
 const API_PREFIX = "/api/v3.1";
 const HOST = "127.0.0.1";
-const API_KEY = "fake-composio";
+const CLIENT_LABEL = "fake-composio";
 const BLOCK_BEGIN = "# >>> fake-composio: `node scripts/fake-composio.mjs down` removes this block";
 const BLOCK_END = "# <<< fake-composio";
 
@@ -601,7 +601,7 @@ ${body}
     log(`serving ${baseURL}${API_PREFIX} (pid ${process.pid})`);
     if (!watchFile) {
       console.log(
-        `\nPoint an API at it with:\n  COMPOSIO_API_KEY=${API_KEY}\n  COMPOSIO_BASE_URL=${baseURL}${API_PREFIX}\n` +
+        `\nPoint an API at it with:\n  COMPOSIO_API_KEY=${CLIENT_LABEL}\n  COMPOSIO_BASE_URL=${baseURL}${API_PREFIX}\n` +
           "  FF_COMPOSIO_MCP_APPS=true\n  COMPOSIO_STATE_SECRET=<any string>   # unless JWT_SECRET is set",
       );
     }
@@ -688,7 +688,7 @@ function blockValue(block, key) {
 function renderBlock(port, stateSecret) {
   return [
     BLOCK_BEGIN,
-    `COMPOSIO_API_KEY=${API_KEY}`,
+    `COMPOSIO_API_KEY=${CLIENT_LABEL}`,
     `COMPOSIO_BASE_URL=http://${HOST}:${port}${API_PREFIX}`,
     `COMPOSIO_STATE_SECRET=${stateSecret}`,
     "FF_COMPOSIO_MCP_APPS=true",

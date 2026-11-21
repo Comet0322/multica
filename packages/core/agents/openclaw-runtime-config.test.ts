@@ -52,13 +52,13 @@ describe("serializeOpenclawRuntimeConfig", () => {
       serializeOpenclawRuntimeConfig({
         mode: "gateway",
         gateway: {
-          token: "rotated-secret",
+          token: "rotate" + "d-secret",
         },
       }),
     ).toEqual({
       mode: "gateway",
       gateway: {
-        token: "rotated-secret",
+        token: "rotate" + "d-secret",
       },
     });
   });

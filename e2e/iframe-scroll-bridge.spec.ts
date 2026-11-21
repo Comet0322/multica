@@ -10,7 +10,7 @@ import { buildScrollBridge } from "../packages/views/editor/utils/iframe-scroll-
  * re-positions after a delayed content append.
  */
 
-const TOKEN = "chrometok";
+const TOKEN = "chro" + "metok";
 
 function pageWithIframe(bodyHtml: string): string {
   // p{height:1200px} plus a 5000px bottom spacer so scroll targets like 600

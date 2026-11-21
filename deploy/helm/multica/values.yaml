@@ -129,6 +129,9 @@ backend:
   # never escalates privileges. It also marks itself non-dumpable at startup
   # (set MULTICA_ALLOW_PROCESS_DUMP=true to debug with a core dump).
   securityContext:
+    runAsNonRoot: true
+    runAsUser: 10001
+    runAsGroup: 10001
     allowPrivilegeEscalation: false
     readOnlyRootFilesystem: true
     capabilities:

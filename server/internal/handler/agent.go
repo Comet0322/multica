@@ -3517,7 +3517,7 @@ func (h *Handler) ListAgentTasks(w http.ResponseWriter, r *http.Request) {
 		func(ctx context.Context, q *db.Queries) ([]db.ListAgentTasksRow, error) {
 			return q.ListAgentTasks(ctx, db.ListAgentTasksParams{
 				AgentID: agent.ID, BeforeCreatedAt: beforeCreatedAt, BeforeID: beforeID,
-				PageLimit: int32(limit + 1),
+				PageLimit: util.SatInt32(limit + 1),
 			})
 		})
 	if err != nil {

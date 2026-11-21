@@ -274,9 +274,9 @@ func (d *Daemon) enrichStorageReportGitAndOrphans(
 		}
 		close(idxCh)
 
-		var scanned atomic.Int32
+		var scanned atomic.Int64
 		if onProgress != nil && totalTasks > len(toCheck) {
-			onProgress(int(scanned.Add(int32(totalTasks-len(toCheck)))), totalTasks)
+			onProgress(int(scanned.Add(int64(totalTasks-len(toCheck)))), totalTasks)
 		}
 
 		var wg sync.WaitGroup

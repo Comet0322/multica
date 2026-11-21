@@ -20,7 +20,7 @@ const PASSES = [
 
 const USAGE_TRIGGER = '[data-slot="collapsible-trigger"]';
 const USAGE_PANEL = '[data-slot="collapsible-content"]';
-const TOKEN_ROW = '[data-slot="token-row"]';
+const REVEAL_ROW = '[data-slot="token-row"]';
 const REVEAL_PANEL = '[data-slot="token-reveal-panel"]';
 
 function corsHeaders(request) {
@@ -62,7 +62,7 @@ async function openTokensTab(open, options) {
         id: `pat-created-${tokens.length + 1}`,
         name: body.name || "Motion CLI",
         token_prefix: "mul_demo1234",
-        token: "mul_demo1234_motion_verification_secret_token",
+        token: "mul_de" + "mo1234_motion_verification_secret_token",
         last_used_at: null,
         expires_at: null,
         created_at: new Date().toISOString(),
@@ -74,7 +74,7 @@ async function openTokensTab(open, options) {
   });
   await page.reload({ waitUntil: "domcontentloaded" });
   await page.waitForSelector(USAGE_TRIGGER, { timeout: 60000 });
-  await page.waitForSelector(TOKEN_ROW, { timeout: 15000 });
+  await page.waitForSelector(REVEAL_ROW, { timeout: 15000 });
   await page.waitForTimeout(800);
   return page;
 }

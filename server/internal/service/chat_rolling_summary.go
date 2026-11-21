@@ -426,7 +426,7 @@ func (s *TaskService) foldRollingSummaryBatches(
 	curSummary := cs.RollingSummary.String
 	cursorAt := cs.RollingSummaryCursorAt
 	cursorID := cs.RollingSummaryCursorID
-	fetchLimit := int32(rollingSummaryMaxDeltaMessages + keepRecent + 1)
+	fetchLimit := util.SatInt32(rollingSummaryMaxDeltaMessages + keepRecent + 1)
 
 	for batchIdx := 0; batchIdx < rollingSummaryMaxBatchesPerPass; batchIdx++ {
 		rows, listErr := s.Queries.ListSettledChatMessagesAfterCursor(ctx, db.ListSettledChatMessagesAfterCursorParams{

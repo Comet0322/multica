@@ -17,6 +17,15 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+func TestWriteDesktopGitHubIdentityPageEscapesText(t *testing.T) {
+	recorder := httptest.NewRecorder()
+	writeDesktopGitHubUserIdentityPage(recorder, http.StatusOK, "GitHub & Multica", "5 > 3")
+	if body := recorder.Body.String(); !strings.Contains(body, "<title>GitHub &amp; Multica</title>") ||
+		!strings.Contains(body, "<p>5 &gt; 3</p>") {
+		t.Fatalf("unexpected page: %s", body)
+	}
+}
+
 func TestWorkspaceAgentGitIdentityMode_DefaultsToHost(t *testing.T) {
 	cases := []struct {
 		name     string

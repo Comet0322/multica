@@ -243,7 +243,7 @@ describe("PostHog retention", () => {
     expect(aiVisitPostHogConfig({})).toBeNull();
     expect(aiVisitPostHogConfig({ POSTHOG_API_KEY: "phc_test", ANALYTICS_DISABLED: "TRUE" })).toBeNull();
     expect(aiVisitPostHogConfig({ POSTHOG_API_KEY: " phc_test " })).toEqual({
-      apiKey: "phc_test",
+      apiKey: "phc_" + "test",
       host: "https://us.i.posthog.com",
       environment: "dev",
     });

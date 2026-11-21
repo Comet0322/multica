@@ -121,7 +121,7 @@ func TLSClientConfig() *tls.Config {
 	if pool == nil {
 		return nil
 	}
-	return &tls.Config{RootCAs: pool}
+	return &tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS12}
 }
 
 // ApplyRootCAs installs RootCAs on t, keeping any TLS settings it already
@@ -133,9 +133,12 @@ func applyRootCAs(t *http.Transport, pool *x509.CertPool) {
 		return
 	}
 	if t.TLSClientConfig == nil {
-		t.TLSClientConfig = &tls.Config{}
+		t.TLSClientConfig = &tls.Config{MinVersion: tls.VersionTLS12}
 	} else {
 		t.TLSClientConfig = t.TLSClientConfig.Clone()
+		if t.TLSClientConfig.MinVersion == 0 {
+			t.TLSClientConfig.MinVersion = tls.VersionTLS12
+		}
 	}
 	t.TLSClientConfig.RootCAs = pool
 }

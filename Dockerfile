@@ -8,14 +8,14 @@ ARG GOPROXY=https://proxy.golang.org,direct
 RUN sed -i "s|https://dl-cdn.alpinelinux.org/alpine|${ALPINE_MIRROR}|" /etc/apk/repositories && \
     apk add --no-cache git
 
-WORKDIR /src
+WORKDIR /src/server
 
 # Cache dependencies
-COPY server/go.mod server/go.sum ./server/
-RUN cd server && go mod download
+COPY server/go.mod server/go.sum ./
+RUN go mod download
 
 # Copy server source
-COPY server/ ./server/
+COPY server/ ./
 
 # Build all binaries in one go invocation so shared packages compile once and in
 # parallel. The Go build cache lives in a BuildKit cache mount, so it persists
@@ -31,7 +31,7 @@ ARG VERSION=dev
 ARG COMMIT=unknown
 ARG DATE=unknown
 RUN --mount=type=cache,target=/root/.cache/go-build \
-    cd server && CGO_ENABLED=0 go build \
+    CGO_ENABLED=0 go build \
       -ldflags "-s -w -X main.version=${VERSION} -X main.commit=${COMMIT} -X main.date=${DATE}" \
       -o bin/ \
       ./cmd/server ./cmd/multica ./cmd/migrate ./cmd/maintenance \

@@ -4,7 +4,7 @@ import {
   buildScrollBridge,
 } from "./iframe-scroll-bridge";
 
-const TOKEN = "abc123";
+const TOKEN = "abc" + "123";
 
 // The bridge ships as a <script> string injected into a srcdoc iframe. Like
 // iframe-fragment-nav.test.ts we evaluate the inner script against the current

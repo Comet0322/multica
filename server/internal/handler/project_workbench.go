@@ -20,6 +20,7 @@ import (
 	"github.com/multica-ai/multica/server/internal/logger"
 	"github.com/multica-ai/multica/server/internal/projectaccess"
 	"github.com/multica-ai/multica/server/internal/service"
+	"github.com/multica-ai/multica/server/internal/util"
 	db "github.com/multica-ai/multica/server/pkg/db/generated"
 	"github.com/multica-ai/multica/server/pkg/featureflag"
 	"github.com/multica-ai/multica/server/pkg/protocol"
@@ -996,7 +997,7 @@ func (h *Handler) buildProjectLeadHandoffPrefix(
 		recentMaxChars = projectLeadRollingRecentMaxChars
 	}
 
-	fetchLimit := int32(msgLimit + len(excludeIDs) + 12)
+	fetchLimit := util.SatInt32(msgLimit + len(excludeIDs) + 12)
 	rows, err := h.Queries.ListRecentChatMessagesForHandoff(ctx, db.ListRecentChatMessagesForHandoffParams{
 		ChatSessionID: cs.ID,
 		Limit:         fetchLimit,

@@ -674,12 +674,12 @@ func (h *Handler) GetSearchIndexSnapshot(w http.ResponseWriter, r *http.Request)
 			}
 			used = searchIndexProjectsBytes(int64(len(projects)), stored)
 		}
-		units, err = sizeSearchIndexSnapshotUnits(int32(afterNumber), limit, hidden, used,
+		units, err = sizeSearchIndexSnapshotUnits(util.SatInt32(afterNumber), limit, hidden, used,
 			func(after int32, n int) ([]db.ListSearchIndexIssueSizesRow, error) {
 				return q.ListSearchIndexIssueSizes(ctx, db.ListSearchIndexIssueSizesParams{
 					WorkspaceID: wsUUID,
 					AfterNumber: after,
-					PageLimit:   int32(n),
+					PageLimit:   util.SatInt32(n),
 				})
 			})
 		if err != nil {

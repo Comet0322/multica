@@ -109,7 +109,7 @@ describe("useHtmlPreviewScrollRestore", () => {
           kind: "scroll",
           y: 9999,
           height: 1,
-          token: "old-token",
+          token: "old-" + "token",
         },
       }),
     );

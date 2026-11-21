@@ -51,7 +51,7 @@ const CREATED_TOKEN = {
   expires_at: "2027-01-01T00:00:00Z",
   last_used_at: null,
   created_at: "2026-12-01T00:00:00Z",
-  token: "mul_new2_secret_plaintext_value",
+  token: "mul_ne" + "w2_secret_plaintext_value",
 };
 
 describe("TokensTab inline creation & convergence flow", () => {

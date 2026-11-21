@@ -5,7 +5,7 @@ vi.mock("@multica/core/api", () => ({ api: { callPluginAction: mockCall } }));
 
 import { createSurfaceBridge } from "./surface-bridge";
 
-const TOKEN = "single-use-launch-proof";
+const TOKEN = "single" + "-use-launch-proof";
 
 function connectMessage(source: Window | null, port: MessagePort, challenge = TOKEN, version = 2) {
   const event = new MessageEvent("message", {

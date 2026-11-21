@@ -258,7 +258,7 @@ func (h *Handler) respondChatHistoryAround(w http.ResponseWriter, r *http.Reques
 		AnchorCreatedAt:        anchor.CreatedAt,
 		AnchorID:               anchor.ID,
 		ChannelContextRevision: scope.contextRevision,
-		RowLimit:               int32(window),
+		RowLimit:               util.SatInt32(window),
 	})
 	if err != nil {
 		slog.Error("chat history around before query failed", append(logger.RequestAttrs(r),
@@ -272,7 +272,7 @@ func (h *Handler) respondChatHistoryAround(w http.ResponseWriter, r *http.Reques
 		AnchorCreatedAt:        anchor.CreatedAt,
 		AnchorID:               anchor.ID,
 		ChannelContextRevision: scope.contextRevision,
-		RowLimit:               int32(window),
+		RowLimit:               util.SatInt32(window),
 	})
 	if err != nil {
 		slog.Error("chat history around after query failed", append(logger.RequestAttrs(r),
@@ -430,7 +430,7 @@ func (h *Handler) SearchChatHistory(w http.ResponseWriter, r *http.Request) {
 		ChannelContextRevision: scope.contextRevision,
 		ExcludeCheckins:        excludeCheckins,
 		Patterns:               patterns,
-		RowLimit:               int32(limit + 1),
+		RowLimit:               util.SatInt32(limit + 1),
 	})
 	if err != nil {
 		if errors.Is(err, context.DeadlineExceeded) {

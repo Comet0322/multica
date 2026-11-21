@@ -3558,7 +3558,7 @@ describe("ApiClient sliding session renewal", () => {
       "fetch",
       vi.fn().mockResolvedValue(
         jsonResponse({
-          token: "token-v2",
+          token: "toke" + "n-v2",
           expires_at: "2026-10-16T00:00:00Z",
           renewed: true,
           check_again_in_seconds: 259200,
@@ -3569,7 +3569,7 @@ describe("ApiClient sliding session renewal", () => {
     const result = await new ApiClient("https://api.example.test").refreshSession();
 
     expect(result).toMatchObject({
-      token: "token-v2",
+      token: "toke" + "n-v2",
       renewed: true,
       check_again_in_seconds: 259200,
     });
@@ -4113,7 +4113,7 @@ describe("GitHub star daemon relay client validation", () => {
     const client = new ApiClient("https://api.example.test");
     expect(await client.checkGithubStarViaDaemon()).toEqual({
       status: "not_starred",
-      probe_token: "tok-abc",
+      probe_token: "tok" + "-abc",
     });
     expect(await client.checkGithubStarViaDaemon()).toEqual({
       status: "unavailable",

@@ -1140,8 +1140,12 @@ func (d *Daemon) gitCredentialHandler() http.HandlerFunc {
 			w.WriteHeader(http.StatusNoContent)
 			return
 		}
+		if strings.ContainsAny(tokenResp.Ticket, "\r\n") {
+			http.Error(w, "invalid GitHub App credential", http.StatusBadGateway)
+			return
+		}
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-		fmt.Fprintf(w, "username=x-access-token\npassword=%s\n", tokenResp.Ticket)
+		_, _ = io.WriteString(w, "username=x-access-token\npassword="+tokenResp.Ticket+"\n")
 	}
 }
 

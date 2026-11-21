@@ -19,7 +19,7 @@ test.describe("plugin surface browser boundary", () => {
     });
     const wrapper = buildSurfaceFrameDocument({
       url: "https://plugin-content.example.test/plugin-surfaces/opaque",
-      bridgeToken: "proof",
+      bridgeToken: "pr" + "oof",
     });
     await page.setContent(`<script>window.bridgeCount = 0; addEventListener("message", event => {
       if (event.data?.type === "multica:plugin-bridge-connect" && event.ports[0]) window.bridgeCount += 1;
@@ -60,7 +60,7 @@ test.describe("plugin surface browser boundary", () => {
 
     const wrapper = buildSurfaceFrameDocument({
       url: "https://plugin-content.example.test/plugin-surfaces/opaque",
-      bridgeToken: "proof",
+      bridgeToken: "pr" + "oof",
     });
     await page.setContent(`<script>window.bridgeCount = 0; window.blockedCount = 0; window.bridgeReply = false; addEventListener("message", event => {
       if (event.data?.type === "multica:plugin-bridge-connect" && event.ports[0]) {

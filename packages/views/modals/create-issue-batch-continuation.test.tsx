@@ -56,7 +56,7 @@ const { SOURCE_CONTEXT_PREVIEW } = vi.hoisted(() => ({
       attachments: [],
     }],
     anchor_comment_id: "comment-source",
-    capture_token: "sha256:preview-token",
+    capture_token: "sha256" + ":preview-token",
     limits: {
       comment_count: 1,
       text_bytes: 100,

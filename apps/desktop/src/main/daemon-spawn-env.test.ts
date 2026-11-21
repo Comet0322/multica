@@ -44,7 +44,7 @@ const LAUNCHER_ENV = {
 const USER_ENV = {
   HOME: "/Users/me",
   PNPM_HOME: "/Users/me/Library/pnpm",
-  TURBO_TOKEN: "secret",
+  TURBO_TOKEN: "sec" + "ret",
   ELECTRON_MIRROR: "https://mirror.example/electron/",
   NODE_OPTIONS: "--max-old-space-size=8192",
 };

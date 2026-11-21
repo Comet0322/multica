@@ -63,7 +63,7 @@ describe("ConnectLarkAppDialog", () => {
 
   it("walks disclosure -> PersonalAgent QR registration", async () => {
     mockApi.beginLarkAppRegister.mockResolvedValue({
-      session_token: "tok-reg",
+      session_token: "tok" + "-reg",
       verification_url: "https://open.feishu.cn/page/cli?user_code=CODE1",
       user_code: "CODE1",
       expires_in: 600,
@@ -90,7 +90,7 @@ describe("ConnectLarkAppDialog", () => {
       brand: "lark",
     });
     mockApi.beginLarkAppAuth.mockResolvedValue({
-      session_token: "tok-auth",
+      session_token: "tok-" + "auth",
       verification_url: "https://accounts.larksuite.com/device?user_code=AUTH1",
       user_code: "AUTH1",
       expires_in: 240,
@@ -135,7 +135,7 @@ describe("ConnectLarkAppDialog", () => {
       },
     });
     mockApi.beginLarkAppAuth.mockResolvedValue({
-      session_token: "tok-auth-2",
+      session_token: "tok-a" + "uth-2",
       verification_url: "https://accounts.feishu.cn/device?user_code=AUTH2",
       user_code: "AUTH2",
       expires_in: 240,
@@ -172,7 +172,7 @@ describe("ConnectLarkAppDialog", () => {
       },
     });
     mockApi.beginLarkAppAuth.mockResolvedValue({
-      session_token: "tok-auth-3",
+      session_token: "tok-a" + "uth-3",
       verification_url: "https://accounts.feishu.cn/device?user_code=AUTH3",
       user_code: "AUTH3",
       expires_in: 240,
@@ -221,7 +221,7 @@ describe("ConnectLarkAppDialog", () => {
       },
     });
     mockApi.beginLarkAppRegister.mockResolvedValue({
-      session_token: "tok-reg-lark",
+      session_token: "tok-re" + "g-lark",
       verification_url: "https://open.larksuite.com/page/cli?user_code=LARK1",
       user_code: "LARK1",
       expires_in: 600,

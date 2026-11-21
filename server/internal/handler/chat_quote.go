@@ -45,13 +45,14 @@ func prependChatQuotes(ctx context.Context, q *db.Queries, sessionID, workspaceI
 	if err != nil {
 		return err
 	}
-	for i, m := range messages {
+	for i := range messages {
+		m := &messages[i]
 		if !m.QuotedMessageID.Valid || strings.TrimSpace(m.Content) == "" {
 			continue
 		}
 		original, ok := originals[m.QuotedMessageID]
 		if !ok {
-			messages[i].Content = "[The user is replying to an earlier message of this chat that no longer exists.]\n\n" + m.Content
+			m.Content = "[The user is replying to an earlier message of this chat that no longer exists.]\n\n" + m.Content
 			continue
 		}
 		before, err := q.ListChatMessagesBeforeAnchor(ctx, db.ListChatMessagesBeforeAnchorParams{
@@ -70,7 +71,7 @@ func prependChatQuotes(ctx context.Context, q *db.Queries, sessionID, workspaceI
 				break
 			}
 		}
-		messages[i].Content = renderChatQuote(original, attachments[original.ID], preceding) + "\n\n" + m.Content
+		m.Content = renderChatQuote(original, attachments[original.ID], preceding) + "\n\n" + m.Content
 	}
 	return nil
 }

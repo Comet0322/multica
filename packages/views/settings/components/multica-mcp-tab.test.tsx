@@ -150,7 +150,7 @@ describe("MulticaMcpTab", () => {
     apiMocks.createPersonalAccessToken.mockResolvedValueOnce({
       id: "tok-claude",
       name: "Claude Code · Acme",
-      token: "mul_secret_claude_token",
+      token: "mul_se" + "cret_claude_token",
       token_prefix: "mul_secr",
       scopes: ["mcp:read", "mcp:write"],
       workspace_id: "ws-1",

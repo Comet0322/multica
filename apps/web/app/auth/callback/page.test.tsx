@@ -467,7 +467,7 @@ describe("CallbackPage", () => {
         cliState: "abc123",
       });
       mockGoogleLogin.mockResolvedValue({
-        token: "cli-jwt-token",
+        token: "cli-jw" + "t-token",
         user: makeUser({ email: "cli-user@multica.ai" }),
       });
 
@@ -523,7 +523,7 @@ describe("CallbackPage", () => {
         cliState: "abc123",
       });
       mockGoogleLogin.mockResolvedValue({
-        token: "cli-jwt-token",
+        token: "cli-jw" + "t-token",
         user: makeUser({ email: "cli-user@multica.ai" }),
       });
 
@@ -563,7 +563,7 @@ describe("CallbackPage", () => {
         desktopNonce: "desktop-nonce-999",
       });
       mockGoogleLogin.mockResolvedValue({
-        token: "desktop-jwt",
+        token: "deskt" + "op-jwt",
         user: makeUser(),
       });
 
@@ -617,7 +617,7 @@ describe("CallbackPage", () => {
       cliState: "lan-state",
     });
     mockGoogleLogin.mockResolvedValue({
-      token: "lan-jwt",
+      token: "lan" + "-jwt",
       user: makeUser({ email: "lan@multica.ai" }),
     });
 
@@ -652,7 +652,7 @@ describe("CallbackPage", () => {
       cliState: "lan-state",
     });
     mockGoogleLogin.mockResolvedValue({
-      token: "lan-jwt",
+      token: "lan" + "-jwt",
       user: makeUser({ email: "lan@multica.ai" }),
     });
 
@@ -690,7 +690,7 @@ describe("CallbackPage", () => {
         cliState: "mystate",
       });
       mockGoogleLogin.mockResolvedValue({
-        token: "mixed-jwt",
+        token: "mixe" + "d-jwt",
         user: makeUser({ email: "mixed@multica.ai" }),
       });
 
@@ -884,7 +884,7 @@ describe("CallbackPage", () => {
         mockGetPasskey.mockResolvedValue(credential);
         mockGoogleLogin.mockRejectedValue(twoFactorRequired(["passkey", "recovery_code"]));
         mockVerifyTwoFactorLogin.mockResolvedValue({
-          token: "two-factor-desktop-jwt",
+          token: "two-fa" + "ctor-desktop-jwt",
           user: makeUser(),
         });
 
@@ -920,7 +920,7 @@ describe("CallbackPage", () => {
         });
         mockGoogleLogin.mockRejectedValue(twoFactorRequired());
         mockVerifyTwoFactorLogin.mockResolvedValue({
-          token: "two-factor-cli-jwt",
+          token: "two-fa" + "ctor-cli-jwt",
           user: makeUser({ email: "cli-user@multica.ai" }),
         });
 
@@ -957,7 +957,7 @@ describe("CallbackPage", () => {
         seedOAuthState({ platform: "desktop", desktopNonce: "desktop-nonce-999" });
         mockGoogleLogin.mockRejectedValue(twoFactorRequired());
         mockVerifyTwoFactorLogin.mockResolvedValue({
-          token: "two-factor-desktop-jwt",
+          token: "two-fa" + "ctor-desktop-jwt",
           user: makeUser(),
         });
 

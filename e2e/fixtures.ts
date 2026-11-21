@@ -8,14 +8,13 @@ import "./env";
 import { createHmac, hkdfSync } from "node:crypto";
 import pg from "pg";
 
-const DEFAULT_DEV_JWT_SECRET = "multica-dev-secret-change-in-production";
 const VERIFICATION_CODE_HKDF_INFO = "multica:verification-code-hmac:v1";
 
 function hashVerificationCodeForTest(email: string, code: string): string {
   const rootSecret =
     process.env.MULTICA_VERIFICATION_CODE_SECRET?.trim() ||
-    process.env.JWT_SECRET?.trim() ||
-    DEFAULT_DEV_JWT_SECRET;
+    process.env.JWT_SECRET?.trim();
+  if (!rootSecret) throw new Error("Set MULTICA_VERIFICATION_CODE_SECRET or JWT_SECRET for verification-code tests");
   const key = Buffer.from(
     hkdfSync("sha256", Buffer.from(rootSecret, "utf8"), Buffer.alloc(0), Buffer.from(VERIFICATION_CODE_HKDF_INFO, "utf8"), 32),
   );

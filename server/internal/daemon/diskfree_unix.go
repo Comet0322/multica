@@ -2,7 +2,12 @@
 
 package daemon
 
-import "syscall"
+import (
+	"math"
+	"syscall"
+
+	"github.com/multica-ai/multica/server/internal/util"
+)
 
 // volumeSpace returns the bytes an unprivileged process can still write and
 // the total size of the volume holding path.
@@ -11,6 +16,12 @@ func volumeSpace(path string) (free, total int64, err error) {
 	if err := syscall.Statfs(path, &st); err != nil {
 		return 0, 0, err
 	}
-	blockSize := int64(st.Bsize)
-	return int64(st.Bavail) * blockSize, int64(st.Blocks) * blockSize, nil
+	blockSize := util.SatUint64(st.Bsize)
+	bytes := func(blocks uint64) int64 {
+		if blockSize != 0 && blocks > math.MaxInt64/blockSize {
+			return math.MaxInt64
+		}
+		return util.SatInt64(blocks * blockSize)
+	}
+	return bytes(util.SatUint64(st.Bavail)), bytes(util.SatUint64(st.Blocks)), nil
 }

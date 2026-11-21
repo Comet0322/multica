@@ -12,6 +12,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/multica-ai/multica/server/internal/util"
 	db "github.com/multica-ai/multica/server/pkg/db/generated"
 	"github.com/multica-ai/multica/server/pkg/dbid"
 )
@@ -394,7 +395,7 @@ func (s *Service) recordToolCall(
 		ActionKind:      actionKind,
 		Status:          status,
 		ErrorMessage:    summarizeText(redactSensitiveText(errMsg), maxErrorMessageRunes),
-		DurationMs:      int32(durationMS),
+		DurationMs:      util.SatInt32(durationMS),
 		TargetType:      meta.TargetType,
 		TargetID:        meta.TargetID,
 		IssueID:         parseOptionalUUID(meta.IssueID),
