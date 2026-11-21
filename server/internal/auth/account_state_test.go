@@ -160,7 +160,7 @@ func TestAccountStatesShareChangesThroughRedis(t *testing.T) {
 }
 
 func TestVerificationCodeDigestsArePurposeKeyed(t *testing.T) {
-	t.Setenv(VerificationCodeSecretEnv, "account-deletion-test-secret")
+	t.Setenv(VerificationCodeSealedEnv, "account-deletion-test-secret")
 	const email, code = "user@example.com", "123456"
 	login := HashVerificationCodeFor(VerificationPurposeLogin, email, code)
 	deletion := HashVerificationCodeFor(VerificationPurposeAccountDeletion, email, code)

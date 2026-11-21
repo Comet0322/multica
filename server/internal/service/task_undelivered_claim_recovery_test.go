@@ -389,7 +389,7 @@ func TestFinalizeTaskClaim_RejectsSupersededGeneration(t *testing.T) {
 	token := func(hash string) db.CreateTaskTokenParams {
 		return db.CreateTaskTokenParams{
 			ID:          dbid.NewV7(),
-			TokenHash:   hash,
+			TicketHash:  hash,
 			TaskID:      stale.ID,
 			AgentID:     stale.AgentID,
 			WorkspaceID: workspaceID,

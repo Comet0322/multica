@@ -26,29 +26,29 @@ const antigravityHelperEnv = "MULTICA_ANTIGRAVITY_TEST_HELPER"
 // key's case. The environment is the assertion; the output only has to be good
 // enough for the launch path under test to succeed.
 type fakeAntigravityInvocation struct {
-	Args                  []string `json:"args"`
-	AutoUpdate            []string `json:"auto_update"`
-	ForceFileTokenStorage []string `json:"force_file_token_storage,omitempty"`
+	Args                   []string `json:"args"`
+	AutoUpdate             []string `json:"auto_update"`
+	ForceFileTicketStorage []string `json:"force_file_token_storage,omitempty"`
 }
 
 // runFakeAntigravity is dispatched from TestMain when the test binary runs
 // with agy's argv, which the testing flag parser must never see.
 func runFakeAntigravity(record string) {
 	args := os.Args[1:]
-	var autoUpdate, forceFileTokenStorage []string
+	var autoUpdate, forceFileTicketStorage []string
 	for _, entry := range os.Environ() {
 		key, value, _ := strings.Cut(entry, "=")
 		if strings.EqualFold(key, "AGY_CLI_DISABLE_AUTO_UPDATE") {
 			autoUpdate = append(autoUpdate, value)
 		}
-		if strings.EqualFold(key, antigravityForceFileTokenStorageKey) {
-			forceFileTokenStorage = append(forceFileTokenStorage, value)
+		if strings.EqualFold(key, antigravityForceFileTicketStorageKey) {
+			forceFileTicketStorage = append(forceFileTicketStorage, value)
 		}
 	}
 	line, err := json.Marshal(fakeAntigravityInvocation{
-		Args:                  args,
-		AutoUpdate:            autoUpdate,
-		ForceFileTokenStorage: forceFileTokenStorage,
+		Args:                   args,
+		AutoUpdate:             autoUpdate,
+		ForceFileTicketStorage: forceFileTicketStorage,
 	})
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "fake agy: encode record: %v\n", err)
@@ -383,7 +383,7 @@ func clearAntigravityForceFileTokenStorageEnv(t *testing.T) {
 	t.Helper()
 	for _, entry := range os.Environ() {
 		key, value, _ := strings.Cut(entry, "=")
-		if !strings.EqualFold(key, antigravityForceFileTokenStorageKey) {
+		if !strings.EqualFold(key, antigravityForceFileTicketStorageKey) {
 			continue
 		}
 		if err := os.Unsetenv(key); err != nil {
@@ -396,13 +396,13 @@ func clearAntigravityForceFileTokenStorageEnv(t *testing.T) {
 func TestAntigravityEnvWith_ForceFileTokenStorage(t *testing.T) {
 	t.Parallel()
 
-	homeWithToken := t.TempDir()
-	createAntigravityUnifiedTokenFile(t, homeWithToken)
+	homeWithTicket := t.TempDir()
+	createAntigravityUnifiedTokenFile(t, homeWithTicket)
 
-	homeWithoutToken := t.TempDir()
+	homeWithoutTicket := t.TempDir()
 
-	homeWithTokenDir := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(homeWithTokenDir, ".gemini", "antigravity-cli", "antigravity-oauth-token-unified"), 0o700); err != nil {
+	homeWithTicketDir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(homeWithTicketDir, ".gemini", "antigravity-cli", "antigravity-oauth-token-unified"), 0o700); err != nil {
 		t.Fatalf("mkdir token dir: %v", err)
 	}
 
@@ -422,56 +422,56 @@ func TestAntigravityEnvWith_ForceFileTokenStorage(t *testing.T) {
 		{
 			name:            "linux headless with unified token sets force file storage",
 			goos:            "linux",
-			env:             []string{"HOME=" + homeWithToken},
+			env:             []string{"HOME=" + homeWithTicket},
 			secretAvailable: func([]string) bool { return false },
 			wantForceFile:   true,
 		},
 		{
 			name:            "linux desktop with secret service leaves force file storage unset",
 			goos:            "linux",
-			env:             []string{"HOME=" + homeWithToken},
+			env:             []string{"HOME=" + homeWithTicket},
 			secretAvailable: func([]string) bool { return true },
 			wantForceFile:   false,
 		},
 		{
 			name:            "linux without unified token file does not probe or force",
 			goos:            "linux",
-			env:             []string{"HOME=" + homeWithoutToken},
+			env:             []string{"HOME=" + homeWithoutTicket},
 			secretAvailable: neverCalled,
 			wantForceFile:   false,
 		},
 		{
 			name:            "linux with directory at unified token path does not force",
 			goos:            "linux",
-			env:             []string{"HOME=" + homeWithTokenDir},
+			env:             []string{"HOME=" + homeWithTicketDir},
 			secretAvailable: neverCalled,
 			wantForceFile:   false,
 		},
 		{
 			name:            "linux respects explicit false override without probing",
 			goos:            "linux",
-			env:             []string{"HOME=" + homeWithToken, "AGY_CLI_FORCE_FILE_TOKEN_STORAGE=false"},
+			env:             []string{"HOME=" + homeWithTicket, "AGY_CLI_FORCE_FILE_TOKEN_STORAGE=false"},
 			secretAvailable: neverCalled,
 			wantExplicitVal: "false",
 		},
 		{
 			name:            "linux treats empty value as unset and injects default",
 			goos:            "linux",
-			env:             []string{"HOME=" + homeWithToken, "AGY_CLI_FORCE_FILE_TOKEN_STORAGE="},
+			env:             []string{"HOME=" + homeWithTicket, "AGY_CLI_FORCE_FILE_TOKEN_STORAGE="},
 			secretAvailable: func([]string) bool { return false },
 			wantForceFile:   true,
 		},
 		{
 			name:            "darwin never forces file token storage",
 			goos:            "darwin",
-			env:             []string{"HOME=" + homeWithToken},
+			env:             []string{"HOME=" + homeWithTicket},
 			secretAvailable: neverCalled,
 			wantForceFile:   false,
 		},
 		{
 			name:            "windows never forces file token storage",
 			goos:            "windows",
-			env:             []string{"HOME=" + homeWithToken},
+			env:             []string{"HOME=" + homeWithTicket},
 			secretAvailable: neverCalled,
 			wantForceFile:   false,
 		},
@@ -481,19 +481,19 @@ func TestAntigravityEnvWith_ForceFileTokenStorage(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			got := antigravityEnvWith(tt.goos, tt.env, tt.secretAvailable)
-			gotVal := envValue(got, antigravityForceFileTokenStorageKey)
+			gotVal := envValue(got, antigravityForceFileTicketStorageKey)
 			switch {
 			case tt.wantExplicitVal != "":
 				if gotVal != tt.wantExplicitVal {
-					t.Fatalf("got %s=%q, want %q (full env=%q)", antigravityForceFileTokenStorageKey, gotVal, tt.wantExplicitVal, got)
+					t.Fatalf("got %s=%q, want %q (full env=%q)", antigravityForceFileTicketStorageKey, gotVal, tt.wantExplicitVal, got)
 				}
 			case tt.wantForceFile:
 				if gotVal != "true" {
-					t.Fatalf("got %s=%q, want true (full env=%q)", antigravityForceFileTokenStorageKey, gotVal, got)
+					t.Fatalf("got %s=%q, want true (full env=%q)", antigravityForceFileTicketStorageKey, gotVal, got)
 				}
 			default:
 				if gotVal != "" {
-					t.Fatalf("got %s=%q, want unset (full env=%q)", antigravityForceFileTokenStorageKey, gotVal, got)
+					t.Fatalf("got %s=%q, want unset (full env=%q)", antigravityForceFileTicketStorageKey, gotVal, got)
 				}
 			}
 		})
@@ -799,7 +799,7 @@ func TestAntigravitySubprocessesForceFileTokenStorageOnHeadlessLinux(t *testing.
 			clearAntigravityForceFileTokenStorageEnv(t)
 			t.Setenv("HOME", home)
 			if tt.explicit != "" {
-				t.Setenv(antigravityForceFileTokenStorageKey, tt.explicit)
+				t.Setenv(antigravityForceFileTicketStorageKey, tt.explicit)
 			}
 			antigravitySecretServiceAvailable = func([]string) bool { return tt.secretAvailable }
 
@@ -813,8 +813,8 @@ func TestAntigravitySubprocessesForceFileTokenStorageOnHeadlessLinux(t *testing.
 				t.Fatalf("fake agy recorded 0 invocations")
 			}
 			for _, inv := range invocations {
-				if !slices.Equal(inv.ForceFileTokenStorage, tt.wantForce) {
-					t.Errorf("fake agy %q saw %s=%q, want %q", inv.Args, antigravityForceFileTokenStorageKey, inv.ForceFileTokenStorage, tt.wantForce)
+				if !slices.Equal(inv.ForceFileTicketStorage, tt.wantForce) {
+					t.Errorf("fake agy %q saw %s=%q, want %q", inv.Args, antigravityForceFileTicketStorageKey, inv.ForceFileTicketStorage, tt.wantForce)
 				}
 			}
 		})

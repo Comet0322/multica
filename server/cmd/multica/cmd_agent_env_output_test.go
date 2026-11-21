@@ -11,7 +11,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-const envOutputTestSecret = "ghp_DO_NOT_ECHO_THIS_TOKEN"
+const envOutputTestSealed = "ghp_DO_NOT_ECHO_THIS_TOKEN"
 
 func newAgentEnvOutputTestServer(t *testing.T) *httptest.Server {
 	t.Helper()
@@ -28,7 +28,7 @@ func newAgentEnvOutputTestServer(t *testing.T) *httptest.Server {
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]any{
 			"agent_id":   "agent-123",
-			"custom_env": map[string]any{"GITHUB_TOKEN": envOutputTestSecret},
+			"custom_env": map[string]any{"GITHUB_TOKEN": envOutputTestSealed},
 		})
 	}))
 	t.Cleanup(srv.Close)
@@ -46,7 +46,7 @@ func TestAgentEnvOutputMasksValuesByDefault(t *testing.T) {
 			if err != nil {
 				t.Fatalf("runAgentEnvGet: %v", err)
 			}
-			if strings.Contains(got, envOutputTestSecret) {
+			if strings.Contains(got, envOutputTestSealed) {
 				t.Fatalf("env get %s output echoed the secret: %s", output, got)
 			}
 			if !strings.Contains(got, "GITHUB_TOKEN") {
@@ -61,14 +61,14 @@ func TestAgentEnvOutputMasksValuesByDefault(t *testing.T) {
 	cmd.Flags().Bool("custom-env-stdin", false, "")
 	cmd.Flags().String("custom-env-file", "", "")
 	cmd.Flags().String("output", "json", "")
-	if err := cmd.Flags().Set("custom-env", `{"GITHUB_TOKEN":"`+envOutputTestSecret+`"}`); err != nil {
+	if err := cmd.Flags().Set("custom-env", `{"GITHUB_TOKEN":"`+envOutputTestSealed+`"}`); err != nil {
 		t.Fatalf("set custom-env flag: %v", err)
 	}
 	got, err := captureStdout(t, func() error { return runAgentEnvSet(cmd, []string{"agent-123"}) })
 	if err != nil {
 		t.Fatalf("runAgentEnvSet: %v", err)
 	}
-	if strings.Contains(got, envOutputTestSecret) {
+	if strings.Contains(got, envOutputTestSealed) {
 		t.Fatalf("env set output echoed the secret: %s", got)
 	}
 	if !strings.Contains(got, "GITHUB_TOKEN") {
@@ -88,7 +88,7 @@ func TestAgentEnvOutputCanRevealValuesOnRequest(t *testing.T) {
 	if err != nil {
 		t.Fatalf("runAgentEnvGet: %v", err)
 	}
-	if !strings.Contains(got, envOutputTestSecret) {
+	if !strings.Contains(got, envOutputTestSealed) {
 		t.Fatalf("--show-values did not reveal the value: %s", got)
 	}
 }
@@ -98,7 +98,7 @@ func TestAgentEnvSetWarnsOnMaskedInput(t *testing.T) {
 	warnAgentEnvMaskedInput(&buf, "agent-123", map[string]string{
 		"B_TOKEN": agentEnvMaskedValue,
 		"A_TOKEN": agentEnvMaskedValue,
-		"PLAIN":   envOutputTestSecret,
+		"PLAIN":   envOutputTestSealed,
 	})
 	got := buf.String()
 	if !strings.Contains(got, "A_TOKEN, B_TOKEN") {
@@ -107,12 +107,12 @@ func TestAgentEnvSetWarnsOnMaskedInput(t *testing.T) {
 	if !strings.Contains(got, "--show-values") {
 		t.Fatalf("warning should point at --show-values: %s", got)
 	}
-	if strings.Contains(got, "PLAIN") || strings.Contains(got, envOutputTestSecret) {
+	if strings.Contains(got, "PLAIN") || strings.Contains(got, envOutputTestSealed) {
 		t.Fatalf("warning should mention only masked keys and never values: %s", got)
 	}
 
 	buf.Reset()
-	warnAgentEnvMaskedInput(&buf, "agent-123", map[string]string{"PLAIN": envOutputTestSecret})
+	warnAgentEnvMaskedInput(&buf, "agent-123", map[string]string{"PLAIN": envOutputTestSealed})
 	if buf.Len() != 0 {
 		t.Fatalf("no masked values should produce no warning, got: %s", buf.String())
 	}

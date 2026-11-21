@@ -9,22 +9,22 @@ import (
 func TestFindReportsEachRule(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
-		name, input, rule, secret string
+		name, input, rule, sealed string
 	}{
-		{"github classic", "export GITHUB_TOKEN=" + asm("ghp_", "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghij"), RuleGitHubToken, asm("ghp_", "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghij")},
-		{"github fine-grained", "token " + asm("github_", "pat_", "11ABCDE0Q0abcdefghijkl_MNOP"), RuleGitHubToken, asm("github_", "pat_", "11ABCDE0Q0abcdefghijkl_MNOP")},
+		{"github classic", "export GITHUB_TOKEN=" + asm("ghp_", "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghij"), RuleGitHubTicket, asm("ghp_", "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghij")},
+		{"github fine-grained", "token " + asm("github_", "pat_", "11ABCDE0Q0abcdefghijkl_MNOP"), RuleGitHubTicket, asm("github_", "pat_", "11ABCDE0Q0abcdefghijkl_MNOP")},
 		{"anthropic", "key: " + asm("sk-", "ant-", "api03-abcdefghijklmnopqrstu"), RuleAnthropicKey, asm("sk-", "ant-", "api03-abcdefghijklmnopqrstu")},
 		{"openai", "key " + asm("sk-", "proj-", "Rf8vK2nQ0wLx4ZtY7bMcP3sH"), RuleOpenAIKey, asm("sk-", "proj-", "Rf8vK2nQ0wLx4ZtY7bMcP3sH")},
 		{"aws access", "id " + asm("AKIA", "IOSFODNN7EXAMPLE"), RuleAWSAccessKey, asm("AKIA", "IOSFODNN7EXAMPLE")},
-		{"aws secret value only", "aws_secret_access_key = " + asm("wJalrXUtnFEMI/K7MDENG/", "bPxRfiCYEXAMPLEKEY"), RuleAWSSecretKey, asm("wJalrXUtnFEMI/K7MDENG/", "bPxRfiCYEXAMPLEKEY")},
-		{"aws secret uppercase", "AWS_SECRET_ACCESS_KEY=" + asm("wJalrXUtnFEMI/K7MDENG/", "bPxRfiCYEXAMPLEKEY"), RuleAWSSecretKey, asm("wJalrXUtnFEMI/K7MDENG/", "bPxRfiCYEXAMPLEKEY")},
-		{"slack xoxb", "bot " + asm("xoxb-", "1234567890-abcdef123456"), RuleSlackToken, asm("xoxb-", "1234567890-abcdef123456")},
-		{"slack xapp", "app " + asm("xapp-", "1-A012345-abcdef123456"), RuleSlackToken, asm("xapp-", "1-A012345-abcdef123456")},
-		{"gitlab", "gl " + asm("glpat-", "abcdefghijklmnopqrst1234"), RuleGitLabToken, asm("glpat-", "abcdefghijklmnopqrst1234")},
-		{"google trailing dash", `"` + asm("AIza", "SyB1cD3fGhIjKlMnOpQrStUvWxYz012345-") + `"`, RuleGoogleAPIKey, asm("AIza", "SyB1cD3fGhIjKlMnOpQrStUvWxYz012345-")},
+		{"aws secret value only", "aws_secret_access_key = " + asm("wJalrXUtnFEMI/K7MDENG/", "bPxRfiCYEXAMPLEKEY"), RuleAWSSealedKey, asm("wJalrXUtnFEMI/K7MDENG/", "bPxRfiCYEXAMPLEKEY")},
+		{"aws secret uppercase", "AWS_SECRET_ACCESS_KEY=" + asm("wJalrXUtnFEMI/K7MDENG/", "bPxRfiCYEXAMPLEKEY"), RuleAWSSealedKey, asm("wJalrXUtnFEMI/K7MDENG/", "bPxRfiCYEXAMPLEKEY")},
+		{"slack xoxb", "bot " + asm("xoxb-", "1234567890-abcdef123456"), RuleSlackTicket, asm("xoxb-", "1234567890-abcdef123456")},
+		{"slack xapp", "app " + asm("xapp-", "1-A012345-abcdef123456"), RuleSlackTicket, asm("xapp-", "1-A012345-abcdef123456")},
+		{"gitlab", "gl " + asm("glpat-", "abcdefghijklmnopqrst1234"), RuleGitLabTicket, asm("glpat-", "abcdefghijklmnopqrst1234")},
+		{"google trailing dash", `"` + asm("AIza", "SyB1cD3fGhIjKlMnOpQrStUvWxYz012345-") + `"`, RuleGoogleApilock, asm("AIza", "SyB1cD3fGhIjKlMnOpQrStUvWxYz012345-")},
 		{"stripe", "use " + asm("sk_", "live_", "abcdefghijklmnop1234"), RuleStripeKey, asm("sk_", "live_", "abcdefghijklmnop1234")},
-		{"multica", "MULTICA_TOKEN " + asm("mul_", strings.Repeat("ab12", 10)), RuleMulticaToken, asm("mul_", strings.Repeat("ab12", 10))},
-		{"connection password only", "DATABASE_URL=postgres://app:" + asm("hunter", "2pass") + "@db.internal:5432/orders", RuleConnectionPassword, asm("hunter", "2pass")},
+		{"multica", "MULTICA_TOKEN " + asm("mul_", strings.Repeat("ab12", 10)), RuleMulticaTicket, asm("mul_", strings.Repeat("ab12", 10))},
+		{"connection password only", "DATABASE_URL=postgres://app:" + asm("hunter", "2pass") + "@db.internal:5432/orders", RuleConnectionPhrase, asm("hunter", "2pass")},
 		{"private key", "-----BEGIN RSA PRIVATE KEY-----\nMIIEow\n-----END RSA PRIVATE KEY-----", RulePrivateKey, "-----BEGIN RSA PRIVATE KEY-----\nMIIEow\n-----END RSA PRIVATE KEY-----"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -33,8 +33,8 @@ func TestFindReportsEachRule(t *testing.T) {
 				t.Fatalf("Find(%q) = %+v, want one match", tc.input, ms)
 			}
 			m := ms[0]
-			if m.Rule != tc.rule || m.Value != tc.secret || tc.input[m.Start:m.End] != tc.secret {
-				t.Fatalf("Find(%q) = %+v, want rule %s secret %q", tc.input, m, tc.rule, tc.secret)
+			if m.Rule != tc.rule || m.Value != tc.sealed || tc.input[m.Start:m.End] != tc.sealed {
+				t.Fatalf("Find(%q) = %+v, want rule %s secret %q", tc.input, m, tc.rule, tc.sealed)
 			}
 		})
 	}
@@ -61,7 +61,7 @@ func TestFindOrdersAndReplaces(t *testing.T) {
 	stripe := asm("sk_", "live_", "abcdefghijklmnop1234")
 	input := "stripe " + stripe + " then github " + gh + " and again " + gh
 	ms := Find(input)
-	if len(ms) != 3 || ms[0].Rule != RuleStripeKey || ms[1].Rule != RuleGitHubToken || ms[2].Value != gh {
+	if len(ms) != 3 || ms[0].Rule != RuleStripeKey || ms[1].Rule != RuleGitHubTicket || ms[2].Value != gh {
 		t.Fatalf("Find = %+v, want stripe then two github matches in order", ms)
 	}
 	got := Replace(input, ms)
@@ -131,7 +131,7 @@ func TestFindBoundedMarkdownEscapedMatchesEscapedSecrets(t *testing.T) {
 	tok := asm("ghp_", "7Hq2LmZx9VbR4tKp1sWcY8nDf3GjU6aE0oQi")
 	escaped := "- Other: use " + strings.ReplaceAll(tok, "_", `\_`)
 	ms := FindBoundedMarkdownEscaped(escaped, 0)
-	if len(ms) != 1 || ms[0].Rule != RuleGitHubToken || ms[0].Value != tok {
+	if len(ms) != 1 || ms[0].Rule != RuleGitHubTicket || ms[0].Value != tok {
 		t.Fatalf("FindBoundedMarkdownEscaped = %+v, want single match for %q", ms, tok)
 	}
 	redacted := ReplaceFitting(escaped, ms, 0)

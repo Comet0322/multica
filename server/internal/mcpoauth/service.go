@@ -38,11 +38,11 @@ import (
 )
 
 const (
-	AccessTokenPrefix  = "moa_"
-	RefreshTokenPrefix = "mor_"
-	AuthCodePrefix     = "mocd_"
-	ClientIDPrefix     = "moc_"
-	ClientSecretPrefix = "mocs_"
+	AccessTicketPrefix  = "moa_"
+	RefreshTicketPrefix = "mor_"
+	AuthCodePrefix      = "mocd_"
+	ClientIDPrefix      = "moc_"
+	ClientSealedPrefix  = "mocs_"
 
 	accessTokenTTL  = 1 * time.Hour
 	refreshTokenTTL = 30 * 24 * time.Hour
@@ -217,12 +217,12 @@ func (s *Service) HandleAuthorizeRedirect(w http.ResponseWriter, r *http.Request
 }
 
 type dcrRequest struct {
-	ClientName              string   `json:"client_name"`
-	RedirectURIs            []string `json:"redirect_uris"`
-	TokenEndpointAuthMethod string   `json:"token_endpoint_auth_method"`
-	ClientURI               string   `json:"client_uri"`
-	GrantTypes              []string `json:"grant_types"`
-	ResponseTypes           []string `json:"response_types"`
+	ClientName               string   `json:"client_name"`
+	RedirectURIs             []string `json:"redirect_uris"`
+	TicketEndpointAuthMethod string   `json:"token_endpoint_auth_method"`
+	ClientURI                string   `json:"client_uri"`
+	GrantTypes               []string `json:"grant_types"`
+	ResponseTypes            []string `json:"response_types"`
 }
 
 // HandleRegister implements RFC 7591 Dynamic Client Registration at
@@ -246,7 +246,7 @@ func (s *Service) HandleRegister(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	authMethod := strings.TrimSpace(req.TokenEndpointAuthMethod)
+	authMethod := strings.TrimSpace(req.TicketEndpointAuthMethod)
 	if authMethod == "" {
 		authMethod = "none"
 	}
@@ -273,15 +273,15 @@ func (s *Service) HandleRegister(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var clientSecret string
+	var clientSealed string
 	var secretHash pgtype.Text
 	if authMethod != "none" {
-		clientSecret, err = randomPrefixedToken(ClientSecretPrefix, 32)
+		clientSealed, err = randomPrefixedToken(ClientSealedPrefix, 32)
 		if err != nil {
 			writeOAuthError(w, http.StatusInternalServerError, "server_error", "failed to generate client_secret")
 			return
 		}
-		secretHash = pgtype.Text{String: auth.HashToken(clientSecret), Valid: true}
+		secretHash = pgtype.Text{String: auth.HashToken(clientSealed), Valid: true}
 	}
 
 	urisJSON, err := json.Marshal(redirectURIs)
@@ -291,12 +291,12 @@ func (s *Service) HandleRegister(w http.ResponseWriter, r *http.Request) {
 	}
 
 	row, err := s.queries.CreateMCPOAuthClient(r.Context(), db.CreateMCPOAuthClientParams{
-		ClientID:                clientID,
-		ClientSecretHash:        secretHash,
-		ClientName:              clientName,
-		RedirectUris:            urisJSON,
-		TokenEndpointAuthMethod: authMethod,
-		ClientUri:               clientURI,
+		ClientID:                 clientID,
+		ClientSecretHash:         secretHash,
+		ClientName:               clientName,
+		RedirectUris:             urisJSON,
+		TicketEndpointAuthMethod: authMethod,
+		ClientUri:                clientURI,
 	})
 	if err != nil {
 		slog.ErrorContext(r.Context(), "mcpoauth: create client failed", "error", err)
@@ -308,13 +308,13 @@ func (s *Service) HandleRegister(w http.ResponseWriter, r *http.Request) {
 		"client_id":                  row.ClientID,
 		"client_name":                row.ClientName,
 		"redirect_uris":              redirectURIs,
-		"token_endpoint_auth_method": row.TokenEndpointAuthMethod,
+		"token_endpoint_auth_method": row.TicketEndpointAuthMethod,
 		"grant_types":                []string{"authorization_code", "refresh_token"},
 		"response_types":             []string{"code"},
 		"client_id_issued_at":        row.CreatedAt.Time.Unix(),
 	}
-	if clientSecret != "" {
-		resp["client_secret"] = clientSecret
+	if clientSealed != "" {
+		resp["client_secret"] = clientSealed
 		resp["client_secret_expires_at"] = 0
 	}
 	if row.ClientUri != "" {
@@ -576,13 +576,13 @@ func (s *Service) handleAuthCodeGrant(w http.ResponseWriter, r *http.Request, pa
 		return
 	}
 
-	clientID, clientSecret := extractClientCredentials(r, params)
+	clientID, clientSealed := extractClientCredentials(r, params)
 	if clientID == "" {
 		writeOAuthError(w, http.StatusBadRequest, "invalid_client", "client_id is required")
 		return
 	}
 
-	client, ok := s.authenticateClient(w, r.Context(), clientID, clientSecret)
+	client, ok := s.authenticateClient(w, r.Context(), clientID, clientSealed)
 	if !ok {
 		return
 	}
@@ -620,7 +620,7 @@ func (s *Service) handleAuthCodeGrant(w http.ResponseWriter, r *http.Request, pa
 		effectiveResource = resource
 	}
 
-	accessToken, refreshToken, err := s.issueInitialGrantAndTokens(r.Context(), client, consumed, effectiveResource)
+	accessTicket, refreshTicket, err := s.issueInitialGrantAndTokens(r.Context(), client, consumed, effectiveResource)
 	if err != nil {
 		slog.ErrorContext(r.Context(), "mcpoauth: issue grant failed", "error", err)
 		writeOAuthError(w, http.StatusInternalServerError, "server_error", "failed to issue tokens")
@@ -637,10 +637,10 @@ func (s *Service) handleAuthCodeGrant(w http.ResponseWriter, r *http.Request, pa
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Pragma", "no-cache")
 	writeJSON(w, http.StatusOK, map[string]any{
-		"access_token":  accessToken,
+		"access_token":  accessTicket,
 		"token_type":    "Bearer",
 		"expires_in":    int(accessTokenTTL.Seconds()),
-		"refresh_token": refreshToken,
+		"refresh_token": refreshTicket,
 		"scope":         strings.Join(consumed.Scopes, " "),
 	})
 }
@@ -652,7 +652,7 @@ func (s *Service) handleRefreshTokenGrant(w http.ResponseWriter, r *http.Request
 		return
 	}
 
-	clientID, clientSecret := extractClientCredentials(r, params)
+	clientID, clientSealed := extractClientCredentials(r, params)
 
 	row, err := s.queries.GetMCPOAuthTokenByHash(r.Context(), auth.HashToken(rawRefresh))
 	if err != nil {
@@ -665,7 +665,7 @@ func (s *Service) handleRefreshTokenGrant(w http.ResponseWriter, r *http.Request
 		return
 	}
 
-	if row.TokenType != "refresh" {
+	if row.TicketType != "refresh" {
 		writeOAuthError(w, http.StatusBadRequest, "invalid_grant", "token is not a refresh token")
 		return
 	}
@@ -677,7 +677,7 @@ func (s *Service) handleRefreshTokenGrant(w http.ResponseWriter, r *http.Request
 		writeOAuthError(w, http.StatusBadRequest, "invalid_grant", "refresh_token does not belong to client_id")
 		return
 	}
-	if _, ok := s.authenticateClient(w, r.Context(), clientID, clientSecret); !ok {
+	if _, ok := s.authenticateClient(w, r.Context(), clientID, clientSealed); !ok {
 		return
 	}
 
@@ -754,22 +754,22 @@ func (s *Service) HandleRevoke(w http.ResponseWriter, r *http.Request) {
 		writeOAuthError(w, http.StatusBadRequest, "invalid_request", err.Error())
 		return
 	}
-	token := params["token"]
-	if token == "" {
+	ticket := params["token"]
+	if ticket == "" {
 		writeOAuthError(w, http.StatusBadRequest, "invalid_request", "token is required")
 		return
 	}
 
 	// Authenticate a named client before the token lookup, so bad credentials get
 	// the same answer whether or not the token exists.
-	clientID, clientSecret := extractClientCredentials(r, params)
+	clientID, clientSealed := extractClientCredentials(r, params)
 	if clientID != "" {
-		if _, ok := s.authenticateClient(w, r.Context(), clientID, clientSecret); !ok {
+		if _, ok := s.authenticateClient(w, r.Context(), clientID, clientSealed); !ok {
 			return
 		}
 	}
 
-	hash := auth.HashToken(token)
+	hash := auth.HashToken(ticket)
 	row, err := s.queries.GetMCPOAuthTokenByHash(r.Context(), hash)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -784,7 +784,7 @@ func (s *Service) HandleRevoke(w http.ResponseWriter, r *http.Request) {
 	if clientID == "" {
 		// As on the refresh path, an omitted client_id means the token's owner:
 		// public clients need no credentials, confidential ones still do.
-		if _, ok := s.authenticateClient(w, r.Context(), row.ClientID, clientSecret); !ok {
+		if _, ok := s.authenticateClient(w, r.Context(), row.ClientID, clientSealed); !ok {
 			return
 		}
 	} else if clientID != row.ClientID {
@@ -794,7 +794,7 @@ func (s *Service) HandleRevoke(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if row.TokenType == "refresh" {
+	if row.TicketType == "refresh" {
 		err = s.revokeGrantFamily(r.Context(), row.GrantID)
 	} else if _, err = s.queries.RevokeMCPOAuthTokenByHash(r.Context(), hash); errors.Is(err, pgx.ErrNoRows) {
 		err = nil // already revoked
@@ -898,11 +898,11 @@ func (s *Service) HandleRevokeGrant(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Service) issueInitialGrantAndTokens(ctx context.Context, client db.McpOauthClient, code db.McpOauthAuthCode, resource string) (string, string, error) {
-	accessToken, err := randomPrefixedToken(AccessTokenPrefix, 32)
+	accessTicket, err := randomPrefixedToken(AccessTicketPrefix, 32)
 	if err != nil {
 		return "", "", err
 	}
-	refreshToken, err := randomPrefixedToken(RefreshTokenPrefix, 32)
+	refreshTicket, err := randomPrefixedToken(RefreshTicketPrefix, 32)
 	if err != nil {
 		return "", "", err
 	}
@@ -921,24 +921,24 @@ func (s *Service) issueInitialGrantAndTokens(ctx context.Context, client db.McpO
 			return err
 		}
 		if _, err := q.CreateMCPOAuthToken(ctx, db.CreateMCPOAuthTokenParams{
-			GrantID:     grant.ID,
-			UserID:      code.UserID,
-			WorkspaceID: code.WorkspaceID,
-			TokenHash:   auth.HashToken(accessToken),
-			TokenPrefix: tokenPrefix(accessToken),
-			TokenType:   "access",
-			ExpiresAt:   pgtype.Timestamptz{Time: now.Add(accessTokenTTL), Valid: true},
+			GrantID:      grant.ID,
+			UserID:       code.UserID,
+			WorkspaceID:  code.WorkspaceID,
+			TicketHash:   auth.HashToken(accessTicket),
+			TicketPrefix: tokenPrefix(accessTicket),
+			TicketType:   "access",
+			ExpiresAt:    pgtype.Timestamptz{Time: now.Add(accessTokenTTL), Valid: true},
 		}); err != nil {
 			return err
 		}
 		if _, err := q.CreateMCPOAuthToken(ctx, db.CreateMCPOAuthTokenParams{
-			GrantID:     grant.ID,
-			UserID:      code.UserID,
-			WorkspaceID: code.WorkspaceID,
-			TokenHash:   auth.HashToken(refreshToken),
-			TokenPrefix: tokenPrefix(refreshToken),
-			TokenType:   "refresh",
-			ExpiresAt:   pgtype.Timestamptz{Time: now.Add(refreshTokenTTL), Valid: true},
+			GrantID:      grant.ID,
+			UserID:       code.UserID,
+			WorkspaceID:  code.WorkspaceID,
+			TicketHash:   auth.HashToken(refreshTicket),
+			TicketPrefix: tokenPrefix(refreshTicket),
+			TicketType:   "refresh",
+			ExpiresAt:    pgtype.Timestamptz{Time: now.Add(refreshTokenTTL), Valid: true},
 		}); err != nil {
 			return err
 		}
@@ -962,15 +962,15 @@ func (s *Service) issueInitialGrantAndTokens(ctx context.Context, client db.McpO
 			return "", "", err
 		}
 	}
-	return accessToken, refreshToken, nil
+	return accessTicket, refreshTicket, nil
 }
 
 func (s *Service) rotateRefreshToken(ctx context.Context, row db.GetMCPOAuthTokenByHashRow) (string, string, bool, error) {
-	newAccess, err := randomPrefixedToken(AccessTokenPrefix, 32)
+	newAccess, err := randomPrefixedToken(AccessTicketPrefix, 32)
 	if err != nil {
 		return "", "", false, err
 	}
-	newRefresh, err := randomPrefixedToken(RefreshTokenPrefix, 32)
+	newRefresh, err := randomPrefixedToken(RefreshTicketPrefix, 32)
 	if err != nil {
 		return "", "", false, err
 	}
@@ -986,24 +986,24 @@ func (s *Service) rotateRefreshToken(ctx context.Context, row db.GetMCPOAuthToke
 			return err
 		}
 		if _, err := q.CreateMCPOAuthToken(ctx, db.CreateMCPOAuthTokenParams{
-			GrantID:     row.GrantID,
-			UserID:      row.UserID,
-			WorkspaceID: row.WorkspaceID,
-			TokenHash:   auth.HashToken(newAccess),
-			TokenPrefix: tokenPrefix(newAccess),
-			TokenType:   "access",
-			ExpiresAt:   pgtype.Timestamptz{Time: now.Add(accessTokenTTL), Valid: true},
+			GrantID:      row.GrantID,
+			UserID:       row.UserID,
+			WorkspaceID:  row.WorkspaceID,
+			TicketHash:   auth.HashToken(newAccess),
+			TicketPrefix: tokenPrefix(newAccess),
+			TicketType:   "access",
+			ExpiresAt:    pgtype.Timestamptz{Time: now.Add(accessTokenTTL), Valid: true},
 		}); err != nil {
 			return err
 		}
 		if _, err := q.CreateMCPOAuthToken(ctx, db.CreateMCPOAuthTokenParams{
-			GrantID:     row.GrantID,
-			UserID:      row.UserID,
-			WorkspaceID: row.WorkspaceID,
-			TokenHash:   auth.HashToken(newRefresh),
-			TokenPrefix: tokenPrefix(newRefresh),
-			TokenType:   "refresh",
-			ExpiresAt:   pgtype.Timestamptz{Time: now.Add(refreshTokenTTL), Valid: true},
+			GrantID:      row.GrantID,
+			UserID:       row.UserID,
+			WorkspaceID:  row.WorkspaceID,
+			TicketHash:   auth.HashToken(newRefresh),
+			TicketPrefix: tokenPrefix(newRefresh),
+			TicketType:   "refresh",
+			ExpiresAt:    pgtype.Timestamptz{Time: now.Add(refreshTokenTTL), Valid: true},
 		}); err != nil {
 			return err
 		}
@@ -1048,7 +1048,7 @@ func (s *Service) revokeGrantFamily(ctx context.Context, grantID pgtype.UUID) er
 	)
 }
 
-func (s *Service) authenticateClient(w http.ResponseWriter, ctx context.Context, clientID, clientSecret string) (db.McpOauthClient, bool) {
+func (s *Service) authenticateClient(w http.ResponseWriter, ctx context.Context, clientID, clientSealed string) (db.McpOauthClient, bool) {
 	client, err := s.queries.GetMCPOAuthClient(ctx, clientID)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -1059,12 +1059,12 @@ func (s *Service) authenticateClient(w http.ResponseWriter, ctx context.Context,
 		return db.McpOauthClient{}, false
 	}
 
-	if client.TokenEndpointAuthMethod != "none" {
-		if clientSecret == "" || !client.ClientSecretHash.Valid {
+	if client.TicketEndpointAuthMethod != "none" {
+		if clientSealed == "" || !client.ClientSecretHash.Valid {
 			writeOAuthError(w, http.StatusUnauthorized, "invalid_client", "client_secret is required")
 			return db.McpOauthClient{}, false
 		}
-		got := auth.HashToken(clientSecret)
+		got := auth.HashToken(clientSealed)
 		if subtle.ConstantTimeCompare([]byte(got), []byte(client.ClientSecretHash.String)) != 1 {
 			writeOAuthError(w, http.StatusUnauthorized, "invalid_client", "invalid client_secret")
 			return db.McpOauthClient{}, false

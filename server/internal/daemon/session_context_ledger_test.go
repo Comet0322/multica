@@ -194,7 +194,7 @@ done
 	makeTask := func(taskID, initiator, email, priorSession, priorWorkDir string, curApps []runtimeapps.ConnectedApp) Task {
 		return Task{
 			ID:                   taskID,
-			AuthToken:            "mat_" + taskID,
+			AuthTicket:           "mat_" + taskID,
 			WorkspaceID:          "ws-ctx",
 			RuntimeID:            "rt-ctx",
 			IssueID:              "issue-ctx-1",
@@ -357,7 +357,7 @@ done
 	makeTask := func(taskID, name, email, login, priorSession, priorWorkDir string, apps []runtimeapps.ConnectedApp) Task {
 		return Task{
 			ID:                   taskID,
-			AuthToken:            "mat_" + taskID,
+			AuthTicket:           "mat_" + taskID,
 			WorkspaceID:          "ws-sw",
 			RuntimeID:            "rt-sw",
 			IssueID:              "issue-sw-1",
@@ -474,7 +474,7 @@ done
 	makeTask := func(taskID, name, email, login, gitMode, priorSession, priorWorkDir string, apps []runtimeapps.ConnectedApp) Task {
 		return Task{
 			ID:                   taskID,
-			AuthToken:            "mat_" + taskID,
+			AuthTicket:           "mat_" + taskID,
 			WorkspaceID:          "ws-clr",
 			RuntimeID:            "rt-clr",
 			IssueID:              "issue-clr-1",
@@ -584,7 +584,7 @@ done
 	makeTask := func(taskID, priorSession, priorWorkDir string) Task {
 		return Task{
 			ID:                   taskID,
-			AuthToken:            "mat_" + taskID,
+			AuthTicket:           "mat_" + taskID,
 			WorkspaceID:          "ws-cmp",
 			RuntimeID:            "rt-cmp",
 			IssueID:              "issue-cmp-1",
@@ -738,7 +738,7 @@ done
 	makeTask := func(taskID, priorSession, priorWorkDir string) Task {
 		return Task{
 			ID:                   taskID,
-			AuthToken:            "mat_" + taskID,
+			AuthTicket:           "mat_" + taskID,
 			WorkspaceID:          "ws-cdx",
 			RuntimeID:            "rt-cdx",
 			IssueID:              "issue-cdx-1",
@@ -886,10 +886,10 @@ func BenchmarkLarkStartup_EagerPerTaskSidecarVsLazyZeroCall(b *testing.B) {
 		b.ResetTimer()
 		for i := 0; i < b.N; i++ {
 			d.registerActiveRepoCheckoutTask("tok", activeRepoCheckoutTask{
-				TaskID:           "task-bench",
-				TaskCtx:          b.Context(),
-				AppsGatewayToken: "gw-tok",
-				ConnectedApps:    apps,
+				TaskID:            "task-bench",
+				TaskCtx:           b.Context(),
+				AppsGatewayTicket: "gw-tok",
+				ConnectedApps:     apps,
 			})
 			d.clearActiveRepoCheckoutTask("tok")
 		}

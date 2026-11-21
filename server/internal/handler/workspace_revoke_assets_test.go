@@ -307,8 +307,8 @@ func TestDaemonConnectionPrincipalIsMember(t *testing.T) {
 	}{
 		{"member user", daemonws.ClientIdentity{UserID: testUserID}, true},
 		{"unknown user", daemonws.ClientIdentity{UserID: uuid.NewString()}, false},
-		{"token bound to a member", daemonws.ClientIdentity{DaemonID: "d", DaemonTokenOwnerID: testUserID}, true},
-		{"token bound to a non-member", daemonws.ClientIdentity{DaemonID: "d", DaemonTokenOwnerID: uuid.NewString()}, false},
+		{"token bound to a member", daemonws.ClientIdentity{DaemonID: "d", DaemonTicketOwnerID: testUserID}, true},
+		{"token bound to a non-member", daemonws.ClientIdentity{DaemonID: "d", DaemonTicketOwnerID: uuid.NewString()}, false},
 		{"qoder-managed token", daemonws.ClientIdentity{DaemonID: "qoder-managed-x"}, true},
 	}
 	for _, tc := range cases {

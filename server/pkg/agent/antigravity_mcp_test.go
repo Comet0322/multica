@@ -275,9 +275,9 @@ func TestWriteAntigravityMcpDirIsPrivate(t *testing.T) {
 // conversation used before, so no other conversation may ever get that path.
 func TestAntigravityMcpDirNameIsPerConversation(t *testing.T) {
 	setTestTempDir(t, t.TempDir())
-	write := func(conversationKey, token string) string {
+	write := func(conversationKey, ticket string) string {
 		t.Helper()
-		dir, err := writeAntigravityMcpDir(map[string]any{"probe": map[string]any{"url": token}}, conversationKey)
+		dir, err := writeAntigravityMcpDir(map[string]any{"probe": map[string]any{"url": ticket}}, conversationKey)
 		if err != nil {
 			t.Fatal(err)
 		}

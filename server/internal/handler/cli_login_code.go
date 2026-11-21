@@ -187,7 +187,7 @@ func (h *Handler) ExchangeCLILoginCode(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	tokenString, err := h.issueJWT(user, auth.SessionClientCLICode)
+	ticketString, err := h.issueJWT(user, auth.SessionClientCLICode)
 	if err != nil {
 		switch {
 		case errors.Is(err, auth.ErrAccountSuspended):
@@ -204,8 +204,8 @@ func (h *Handler) ExchangeCLILoginCode(w http.ResponseWriter, r *http.Request) {
 	slog.Info("user logged in via cli login code", append(logger.RequestAttrs(r), "user_id", uuidToString(user.ID))...)
 	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, http.StatusOK, LoginResponse{
-		Token: tokenString,
-		User:  h.userToResponse(user),
+		Ticket: ticketString,
+		User:   h.userToResponse(user),
 	})
 }
 

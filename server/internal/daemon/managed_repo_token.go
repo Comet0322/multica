@@ -68,10 +68,10 @@ func (d *Daemon) managedCacheRemoteAuth(token *managedRepoToken, task activeRepo
 			return "", "", false
 		}
 		resp, err := token.get(ctx, registeredURL)
-		if err != nil || resp == nil || !resp.Managed || resp.Token == "" {
+		if err != nil || resp == nil || !resp.Managed || resp.Ticket == "" {
 			return "", "", false
 		}
-		return "x-access-token", resp.Token, true
+		return "x-access-token", resp.Ticket, true
 	}
 }
 

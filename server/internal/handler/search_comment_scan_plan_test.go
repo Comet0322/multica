@@ -82,7 +82,7 @@ func TestBuildSearchQuery_FilteredCommentsScannedOnce(t *testing.T) {
 		}
 		return u
 	}
-	open, done, secret := uuidToString(id("maintarget1")), uuidToString(id("maintarget10")), uuidToString(id("mainsecret1"))
+	open, done, sealed := uuidToString(id("maintarget1")), uuidToString(id("maintarget10")), uuidToString(id("mainsecret1"))
 
 	for _, tc := range []struct {
 		name          string
@@ -93,7 +93,7 @@ func TestBuildSearchQuery_FilteredCommentsScannedOnce(t *testing.T) {
 	}{
 		{name: "project", project: id("target"), includeClosed: true, want: []string{open, done}},
 		{name: "project and open only", project: id("target"), want: []string{open}},
-		{name: "open only", want: []string{open, secret}},
+		{name: "open only", want: []string{open, sealed}},
 		{name: "open only with a hidden project", hidden: []pgtype.UUID{id("secret")}, want: []string{open}},
 		{name: "project and open only with a hidden project", project: id("target"), hidden: []pgtype.UUID{id("secret")}, want: []string{open}},
 		{name: "hidden project", project: id("secret"), hidden: []pgtype.UUID{id("secret")}},

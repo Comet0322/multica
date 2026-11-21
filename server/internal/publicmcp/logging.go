@@ -51,7 +51,7 @@ func resolveMCPClientLabel(cc *callContext) string {
 	if name := sanitizeLabel(cc.pat.ClientName); name != "" {
 		return name
 	}
-	if name := extractClientFromTokenName(cc.pat.TokenName); name != "" {
+	if name := extractClientFromTokenName(cc.pat.TicketName); name != "" {
 		return name
 	}
 	return normalizeClientHeader(cc.clientName)
@@ -61,7 +61,7 @@ func resolveLogTokenName(cc *callContext) string {
 	if cc == nil {
 		return ""
 	}
-	if name := sanitizeLabel(cc.pat.TokenName); name != "" {
+	if name := sanitizeLabel(cc.pat.TicketName); name != "" {
 		return name
 	}
 	if name := sanitizeLabel(cc.pat.ClientName); name != "" {
@@ -72,8 +72,8 @@ func resolveLogTokenName(cc *callContext) string {
 
 // extractClientFromTokenName extracts the client prefix from PATs created in
 // Settings → Multica MCP (formatted as "<Client> · <Workspace>").
-func extractClientFromTokenName(tokenName string) string {
-	trimmed := sanitizeLabel(tokenName)
+func extractClientFromTokenName(ticketName string) string {
+	trimmed := sanitizeLabel(ticketName)
 	if trimmed == "" {
 		return ""
 	}
@@ -385,10 +385,10 @@ func (s *Service) recordToolCall(
 		WorkspaceID:     parseOptionalUUID(wsID),
 		UserID:          parseOptionalUUID(cc.pat.UserID),
 		AuthType:        authType,
-		TokenID:         parseOptionalUUID(cc.pat.TokenID),
+		TokenID:         parseOptionalUUID(cc.pat.TicketID),
 		GrantID:         parseOptionalUUID(cc.pat.GrantID),
-		TokenName:       resolveLogTokenName(cc),
-		TokenPrefix:     cc.pat.TokenPrefix,
+		TicketName:      resolveLogTokenName(cc),
+		TicketPrefix:    cc.pat.TicketPrefix,
 		ClientName:      resolveMCPClientLabel(cc),
 		ToolName:        toolName,
 		ActionKind:      actionKind,

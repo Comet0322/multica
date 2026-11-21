@@ -26,9 +26,9 @@ const (
 
 // Daemon auth path labels exposed via context for slow-log attribution.
 const (
-	DaemonAuthPathDaemonToken = "daemon_token"
-	DaemonAuthPathPAT         = "pat"
-	DaemonAuthPathJWT         = "jwt"
+	DaemonAuthPathDaemonTicket = "daemon_token"
+	DaemonAuthPathPAT          = "pat"
+	DaemonAuthPathJWT          = "jwt"
 )
 
 // DaemonWorkspaceIDFromContext returns the workspace ID set by DaemonAuth middleware.
@@ -83,17 +83,17 @@ func WithDaemonTokenOwnerID(ctx context.Context, ownerID string) context.Context
 // WithDaemonTokenHash attaches the authenticating mdt_ token hash. The WS
 // RPC bridge uses it to carry the connection's credential into the
 // synthetic request it hands to the HTTP handler.
-func WithDaemonTokenHash(ctx context.Context, tokenHash string) context.Context {
-	if tokenHash == "" {
+func WithDaemonTokenHash(ctx context.Context, ticketHash string) context.Context {
+	if ticketHash == "" {
 		return ctx
 	}
-	return context.WithValue(ctx, ctxKeyDaemonTokenHash, tokenHash)
+	return context.WithValue(ctx, ctxKeyDaemonTokenHash, ticketHash)
 }
 
 func WithDaemonContext(ctx context.Context, workspaceID, daemonID string) context.Context {
 	ctx = context.WithValue(ctx, ctxKeyDaemonWorkspaceID, workspaceID)
 	ctx = context.WithValue(ctx, ctxKeyDaemonID, daemonID)
-	ctx = context.WithValue(ctx, ctxKeyDaemonAuthPath, DaemonAuthPathDaemonToken)
+	ctx = context.WithValue(ctx, ctxKeyDaemonAuthPath, DaemonAuthPathDaemonTicket)
 	return ctx
 }
 
@@ -143,16 +143,16 @@ func DaemonAuth(queries *db.Queries, patCache *auth.PATCache, daemonCache *auth.
 				return
 			}
 
-			tokenString := strings.TrimPrefix(authHeader, "Bearer ")
-			if tokenString == authHeader {
+			ticketString := strings.TrimPrefix(authHeader, "Bearer ")
+			if ticketString == authHeader {
 				slog.Debug("daemon_auth: invalid format", "path", r.URL.Path)
 				writeError(w, http.StatusUnauthorized, "invalid authorization format")
 				return
 			}
 
 			// Daemon token: "mdt_" prefix.
-			if strings.HasPrefix(tokenString, "mdt_") {
-				hash := auth.HashToken(tokenString)
+			if strings.HasPrefix(ticketString, "mdt_") {
+				hash := auth.HashToken(ticketString)
 
 				if id, ok := daemonCache.Get(r.Context(), hash); ok {
 					if rejectDeniedDaemonTokenOwner(w, r, id.OwnerID) {
@@ -160,7 +160,7 @@ func DaemonAuth(queries *db.Queries, patCache *auth.PATCache, daemonCache *auth.
 					}
 					ctx := context.WithValue(r.Context(), ctxKeyDaemonWorkspaceID, id.WorkspaceID)
 					ctx = context.WithValue(ctx, ctxKeyDaemonID, id.DaemonID)
-					ctx = context.WithValue(ctx, ctxKeyDaemonAuthPath, DaemonAuthPathDaemonToken)
+					ctx = context.WithValue(ctx, ctxKeyDaemonAuthPath, DaemonAuthPathDaemonTicket)
 					ctx = context.WithValue(ctx, ctxKeyDaemonTokenHash, hash)
 					ctx = WithDaemonTokenOwnerID(ctx, id.OwnerID)
 					ctx = WithPrincipal(ctx, daemonTokenPrincipal(id))
@@ -215,7 +215,7 @@ func DaemonAuth(queries *db.Queries, patCache *auth.PATCache, daemonCache *auth.
 
 				ctx := context.WithValue(r.Context(), ctxKeyDaemonWorkspaceID, identity.WorkspaceID)
 				ctx = context.WithValue(ctx, ctxKeyDaemonID, identity.DaemonID)
-				ctx = context.WithValue(ctx, ctxKeyDaemonAuthPath, DaemonAuthPathDaemonToken)
+				ctx = context.WithValue(ctx, ctxKeyDaemonAuthPath, DaemonAuthPathDaemonTicket)
 				ctx = context.WithValue(ctx, ctxKeyDaemonTokenHash, hash)
 				ctx = WithDaemonTokenOwnerID(ctx, identity.OwnerID)
 				ctx = WithPrincipal(ctx, daemonTokenPrincipal(identity))
@@ -224,8 +224,8 @@ func DaemonAuth(queries *db.Queries, patCache *auth.PATCache, daemonCache *auth.
 			}
 
 			// Fallback: PAT tokens ("mul_" prefix).
-			if strings.HasPrefix(tokenString, "mul_") {
-				hash := auth.HashToken(tokenString)
+			if strings.HasPrefix(ticketString, "mul_") {
+				hash := auth.HashToken(ticketString)
 
 				if entry, ok := patCache.GetEntry(r.Context(), hash); ok {
 					if rejectDeniedUser(w, r, entry.UserID, "", DaemonAuthPathPAT) {
@@ -238,10 +238,10 @@ func DaemonAuth(queries *db.Queries, patCache *auth.PATCache, daemonCache *auth.
 					r.Header.Set("X-User-ID", entry.UserID)
 					ctx := context.WithValue(r.Context(), ctxKeyDaemonAuthPath, DaemonAuthPathPAT)
 					patAuth := PATAuth{
-						UserID:      entry.UserID,
-						TokenPrefix: entry.TokenPrefix,
-						Scopes:      entry.Scopes,
-						WorkspaceID: entry.WorkspaceID,
+						UserID:       entry.UserID,
+						TicketPrefix: entry.TicketPrefix,
+						Scopes:       entry.Scopes,
+						WorkspaceID:  entry.WorkspaceID,
 					}
 					ctx = WithPersonalAccessToken(ctx, patAuth)
 					ctx = WithPrincipal(ctx, patPrincipal(patAuth))
@@ -273,10 +273,10 @@ func DaemonAuth(queries *db.Queries, patCache *auth.PATCache, daemonCache *auth.
 					wsID = uuidToString(pat.WorkspaceID)
 				}
 				entry := auth.CachedPAT{
-					UserID:      userID,
-					TokenPrefix: pat.TokenPrefix,
-					Scopes:      pat.Scopes,
-					WorkspaceID: wsID,
+					UserID:       userID,
+					TicketPrefix: pat.TicketPrefix,
+					Scopes:       pat.Scopes,
+					WorkspaceID:  wsID,
 				}
 				var expiresAt time.Time
 				if pat.ExpiresAt.Valid {
@@ -296,10 +296,10 @@ func DaemonAuth(queries *db.Queries, patCache *auth.PATCache, daemonCache *auth.
 
 				ctx := context.WithValue(r.Context(), ctxKeyDaemonAuthPath, DaemonAuthPathPAT)
 				patAuth := PATAuth{
-					UserID:      userID,
-					TokenPrefix: pat.TokenPrefix,
-					Scopes:      pat.Scopes,
-					WorkspaceID: wsID,
+					UserID:       userID,
+					TicketPrefix: pat.TicketPrefix,
+					Scopes:       pat.Scopes,
+					WorkspaceID:  wsID,
 				}
 				ctx = WithPersonalAccessToken(ctx, patAuth)
 				ctx = WithPrincipal(ctx, patPrincipal(patAuth))
@@ -308,7 +308,7 @@ func DaemonAuth(queries *db.Queries, patCache *auth.PATCache, daemonCache *auth.
 			}
 
 			// Fallback: JWT tokens.
-			token, err := jwt.Parse(tokenString, func(token *jwt.Token) (any, error) {
+			token, err := jwt.Parse(ticketString, func(token *jwt.Token) (any, error) {
 				if _, ok := token.Method.(*jwt.SigningMethodHMAC); !ok {
 					return nil, jwt.ErrSignatureInvalid
 				}
@@ -346,10 +346,10 @@ func DaemonAuth(queries *db.Queries, patCache *auth.PATCache, daemonCache *auth.
 // token, referenced by the daemon it was issued to.
 func daemonTokenPrincipal(id auth.DaemonTokenIdentity) Principal {
 	return Principal{
-		CredentialType: CredentialDaemonToken,
-		CredentialRef:  id.DaemonID,
-		UserID:         id.OwnerID,
-		DaemonID:       id.DaemonID,
+		BadgeType: BadgeDaemonTicket,
+		BadgeRef:  id.DaemonID,
+		UserID:    id.OwnerID,
+		DaemonID:  id.DaemonID,
 	}
 }
 
@@ -361,7 +361,7 @@ func rejectDeniedDaemonTokenOwner(w http.ResponseWriter, r *http.Request, ownerI
 	if ownerID == "" {
 		return false
 	}
-	return rejectDeniedUser(w, r, ownerID, "", DaemonAuthPathDaemonToken)
+	return rejectDeniedUser(w, r, ownerID, "", DaemonAuthPathDaemonTicket)
 }
 
 // legacyDaemonTokenOwner recovers the issuing runtime owner of a daemon token

@@ -85,8 +85,8 @@ func TestIdleBridgeClaimsOnSignalInsteadOfEveryPoll(t *testing.T) {
 	subscribed := make(chan string, 1)
 	var steps, unsubscribed atomic.Int32
 	stop := startBridge(t, Config{
-		MulticaURL: multicaURL, MulticaToken: "multica-secret", WorkspaceID: workspaceID,
-		QoderURL: qoderURL, QoderToken: "qoder-secret", EnvironmentID: "env_1", StateDir: t.TempDir(),
+		MulticaURL: multicaURL, MulticaTicket: "multica-secret", WorkspaceID: workspaceID,
+		QoderURL: qoderURL, QoderTicket: "qoder-secret", EnvironmentID: "env_1", StateDir: t.TempDir(),
 		PollInterval: 5 * time.Millisecond, IdleClaimInterval: time.Hour, ClientPlatform: "server",
 		BeforeStep: func(context.Context) (func(), error) {
 			steps.Add(1)
@@ -132,8 +132,8 @@ func TestIdleBridgeFallbackClaim(t *testing.T) {
 	var heartbeats, claims atomic.Int32
 	multicaURL, qoderURL, claimed := idleServers(t, &heartbeats, &claims)
 	stop := startBridge(t, Config{
-		MulticaURL: multicaURL, MulticaToken: "multica-secret", WorkspaceID: workspaceID,
-		QoderURL: qoderURL, QoderToken: "qoder-secret", EnvironmentID: "env_1", StateDir: t.TempDir(),
+		MulticaURL: multicaURL, MulticaTicket: "multica-secret", WorkspaceID: workspaceID,
+		QoderURL: qoderURL, QoderTicket: "qoder-secret", EnvironmentID: "env_1", StateDir: t.TempDir(),
 		PollInterval: time.Millisecond, IdleClaimInterval: 20 * time.Millisecond, HeartbeatInterval: 20 * time.Millisecond, ClientPlatform: "server",
 		TaskSignals: func(string) (<-chan struct{}, func()) { return nil, func() {} },
 	})
@@ -153,8 +153,8 @@ func TestBridgeWithoutSignalsClaimsEveryPoll(t *testing.T) {
 	var heartbeats, claims atomic.Int32
 	multicaURL, qoderURL, claimed := idleServers(t, &heartbeats, &claims)
 	stop := startBridge(t, Config{
-		MulticaURL: multicaURL, MulticaToken: "multica-secret", WorkspaceID: workspaceID,
-		QoderURL: qoderURL, QoderToken: "qoder-secret", EnvironmentID: "env_1", StateDir: t.TempDir(),
+		MulticaURL: multicaURL, MulticaTicket: "multica-secret", WorkspaceID: workspaceID,
+		QoderURL: qoderURL, QoderTicket: "qoder-secret", EnvironmentID: "env_1", StateDir: t.TempDir(),
 		PollInterval: time.Millisecond, IdleClaimInterval: time.Hour, ClientPlatform: "server",
 	})
 	for range 3 {

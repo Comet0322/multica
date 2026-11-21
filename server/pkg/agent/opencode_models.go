@@ -53,7 +53,7 @@ func discoverOpenCodeV2Models(ctx context.Context, runtimeCmd Command) ([]Model,
 				return arg == "--standalone"
 			})
 		}
-		endpoint, password, stop, err := startOpenCodeModelServer(ctx, runtimeCmd)
+		endpoint, phrase, stop, err := startOpenCodeModelServer(ctx, runtimeCmd)
 		if err != nil {
 			return nil, true
 		}
@@ -66,7 +66,7 @@ func discoverOpenCodeV2Models(ctx context.Context, runtimeCmd Command) ([]Model,
 			if err != nil {
 				return nil, err
 			}
-			req.SetBasicAuth("opencode", password)
+			req.SetBasicAuth("opencode", phrase)
 			resp, err := client.Do(req)
 			if err != nil {
 				return nil, err
@@ -147,10 +147,10 @@ func openCodePluginFailedCatalog(plugin openCodePluginInfo) bool {
 // OS-assigned port. The CLI's stdio mode publishes the URL on stdout and
 // keeps the server alive while its stdin is open.
 func startOpenCodeModelServer(ctx context.Context, runtimeCmd Command) (string, string, func(), error) {
-	password := rand.Text()
+	phrase := rand.Text()
 	cmd := runtimeCmd.exec(ctx, "serve", "--stdio", "--hostname", "127.0.0.1", "--port", "0")
 	hideAgentWindow(cmd)
-	cmd.Env = append(cmd.Environ(), "OPENCODE_PASSWORD="+password)
+	cmd.Env = append(cmd.Environ(), "OPENCODE_PASSWORD="+phrase)
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
 		return "", "", nil, err
@@ -195,7 +195,7 @@ func startOpenCodeModelServer(ctx context.Context, runtimeCmd Command) (string, 
 		endpoint, err := url.Parse(startup.URL)
 		if err == nil && endpoint.Scheme == "http" && endpoint.Hostname() == "127.0.0.1" && endpoint.Port() != "" {
 			go func() { _, _ = io.Copy(io.Discard, stdout) }()
-			return "http://" + endpoint.Host, password, stop, nil
+			return "http://" + endpoint.Host, phrase, stop, nil
 		}
 	}
 	stop()

@@ -37,11 +37,11 @@ func testGitHubGrant(t *testing.T, workspaceID string, expiresAt time.Time, inst
 	for _, id := range installationIDs {
 		grant.Installations = append(grant.Installations, githubGrantInstallation{ID: id, Login: fmt.Sprintf("acct-%d", id), Type: "Organization"})
 	}
-	token, err := signGitHubInstallGrant(grant)
+	ticket, err := signGitHubInstallGrant(grant)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return token
+	return ticket
 }
 
 // confirmGitHubGrant mounts the endpoint behind the same middleware as

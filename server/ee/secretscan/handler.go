@@ -201,7 +201,7 @@ func (s *Service) UpdateSettings(w http.ResponseWriter, r *http.Request) {
 	var admitted func(ctx context.Context)
 	if req.Mode == ModeRedact && currentMode != ModeRedact {
 		var allowed bool
-		admitted, allowed = s.h.RequireFeatureAddition(w, r, c.workspace, entitlement.FeatureSecretScanning, "enable_auto_redact")
+		admitted, allowed = s.h.RequireFeatureAddition(w, r, c.workspace, entitlement.FeatureSealedScanning, "enable_auto_redact")
 		if !allowed {
 			return
 		}

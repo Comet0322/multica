@@ -23,16 +23,16 @@ import (
 
 // suspensionFixture is an account holding one of each kind of credential.
 type suspensionFixture struct {
-	userID, email, workspaceID   string
-	session, pat, daemonTokenRaw string
+	userID, email, workspaceID    string
+	session, pat, daemonTicketRaw string
 }
 
 func newSuspensionFixture(t *testing.T) suspensionFixture {
 	t.Helper()
 	f := suspensionFixture{
-		email:          "account-suspension-" + uuid.NewString()[:8] + "@example.test",
-		pat:            "mul_" + uuid.NewString(),
-		daemonTokenRaw: "mdt_" + uuid.NewString(),
+		email:           "account-suspension-" + uuid.NewString()[:8] + "@example.test",
+		pat:             "mul_" + uuid.NewString(),
+		daemonTicketRaw: "mdt_" + uuid.NewString(),
 	}
 	f.userID = dbfx.User(t, "Suspension Test", f.email)
 	dbfx.Cleanup(t, `DELETE FROM verification_code WHERE email = $1`, f.email)
@@ -43,7 +43,7 @@ func newSuspensionFixture(t *testing.T) suspensionFixture {
 	})
 	dbfx.Insert(t, "daemon_token", testutil.Cols{
 		"workspace_id": f.workspaceID, "daemon_id": "suspension-daemon", "owner_id": f.userID,
-		"token_hash": auth.HashToken(f.daemonTokenRaw), "expires_at": time.Now().Add(time.Hour),
+		"token_hash": auth.HashToken(f.daemonTicketRaw), "expires_at": time.Now().Add(time.Hour),
 	})
 	user, err := testHandler.Queries.GetUser(t.Context(), parseUUID(f.userID))
 	if err != nil {
@@ -63,10 +63,10 @@ func (f suspensionFixture) statuses() map[string]int {
 	out := map[string]int{}
 	for name, c := range map[string]struct {
 		handler http.Handler
-		token   string
-	}{"session": {api, f.session}, "pat": {api, f.pat}, "daemon token": {daemon, f.daemonTokenRaw}} {
+		ticket  string
+	}{"session": {api, f.session}, "pat": {api, f.pat}, "daemon token": {daemon, f.daemonTicketRaw}} {
 		w := httptest.NewRecorder()
-		c.handler.ServeHTTP(w, testutil.WithHeaders(httptest.NewRequest(http.MethodGet, "/", nil), "Authorization", "Bearer "+c.token))
+		c.handler.ServeHTTP(w, testutil.WithHeaders(httptest.NewRequest(http.MethodGet, "/", nil), "Authorization", "Bearer "+c.ticket))
 		out[name] = w.Code
 	}
 	return out
@@ -185,7 +185,7 @@ func TestSuspendedAccountStopsAnOpenDaemonConnection(t *testing.T) {
 	dbfx.Exec(t, `UPDATE agent_runtime SET owner_id = $1, visibility = 'public' WHERE id = $2`, owner, runtimeID)
 	for name, identity := range map[string]daemonws.ClientIdentity{
 		"user credential": {UserID: owner},
-		"daemon token":    {DaemonID: batchClaimTestDaemonID, DaemonTokenOwnerID: owner, WorkspaceID: testWorkspaceID},
+		"daemon token":    {DaemonID: batchClaimTestDaemonID, DaemonTicketOwnerID: owner, WorkspaceID: testWorkspaceID},
 	} {
 		t.Run(name, func(t *testing.T) {
 			testutil.SetAccountState(t, owner, auth.AccountSuspended)

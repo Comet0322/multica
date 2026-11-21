@@ -41,26 +41,26 @@ var (
 type Config struct {
 	BaseURL string
 	// ServiceToken authenticates every policy request to Cloud.
-	ServiceToken string
-	HTTPClient   *http.Client
-	Observer     Observer
-	Logger       *slog.Logger
+	ServiceTicket string
+	HTTPClient    *http.Client
+	Observer      Observer
+	Logger        *slog.Logger
 }
 
 // Client implements Provider with a bounded workspace cache and one in-flight
 // refresh per workspace. It has no goroutines or background lifecycle.
 type Client struct {
-	enabled      bool
-	baseURL      *url.URL
-	serviceToken string
-	timeout      time.Duration
-	staleGrace   time.Duration
-	httpClient   *http.Client
-	observer     Observer
-	logger       *slog.Logger
-	now          func() time.Time
-	cache        *policyCache
-	refreshes    singleflight.Group
+	enabled       bool
+	baseURL       *url.URL
+	serviceTicket string
+	timeout       time.Duration
+	staleGrace    time.Duration
+	httpClient    *http.Client
+	observer      Observer
+	logger        *slog.Logger
+	now           func() time.Time
+	cache         *policyCache
+	refreshes     singleflight.Group
 }
 
 var (
@@ -95,16 +95,16 @@ func New(cfg Config) (*Client, error) {
 	}
 
 	return &Client{
-		enabled:      true,
-		baseURL:      baseURL,
-		serviceToken: strings.TrimSpace(cfg.ServiceToken),
-		timeout:      defaultRequestTimeout,
-		staleGrace:   defaultStaleGrace,
-		httpClient:   httpClient,
-		observer:     cfg.Observer,
-		logger:       logger,
-		now:          time.Now,
-		cache:        newPolicyCache(defaultMaxEntries),
+		enabled:       true,
+		baseURL:       baseURL,
+		serviceTicket: strings.TrimSpace(cfg.ServiceTicket),
+		timeout:       defaultRequestTimeout,
+		staleGrace:    defaultStaleGrace,
+		httpClient:    httpClient,
+		observer:      cfg.Observer,
+		logger:        logger,
+		now:           time.Now,
+		cache:         newPolicyCache(defaultMaxEntries),
 	}, nil
 }
 
@@ -403,7 +403,7 @@ func (c *Client) fetch(ctx context.Context, workspaceID uuid.UUID) (fetchedPolic
 		return fetchedPolicy{}, &fetchError{outcome: "request"}
 	}
 	req.Header.Set("Accept", "application/json")
-	cloudclient.SetServiceAuth(req.Header, c.serviceToken)
+	cloudclient.SetServiceAuth(req.Header, c.serviceTicket)
 
 	resp, err := c.httpClient.Do(req)
 	if err != nil {

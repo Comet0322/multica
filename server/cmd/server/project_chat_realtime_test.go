@@ -93,8 +93,8 @@ func TestProjectChatRealtimeStopsAtProjectRemoval(t *testing.T) {
 	router, h := NewRouterWithOptions(testPool, hub, bus, analytics.NoopClient{}, nil, RouterOptions{})
 	server := httptest.NewServer(router)
 	t.Cleanup(server.Close)
-	removed, removedToken := realtimeMembershipConn(t, server, removedID, testWorkspaceID)
-	staying, stayingToken := realtimeMembershipConn(t, server, stayingID, testWorkspaceID)
+	removed, removedTicket := realtimeMembershipConn(t, server, removedID, testWorkspaceID)
+	staying, stayingTicket := realtimeMembershipConn(t, server, stayingID, testWorkspaceID)
 
 	startRun := func(owner string, project bool) string {
 		cols := testutil.Cols{"workspace_id": testWorkspaceID, "agent_id": agentID, "creator_id": owner, "title": "Chat", "status": "active"}
@@ -122,9 +122,9 @@ func TestProjectChatRealtimeStopsAtProjectRemoval(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	readStatus := func(token, task string) int {
+	readStatus := func(ticket, task string) int {
 		req, _ := http.NewRequest(http.MethodGet, server.URL+"/api/tasks/"+task+"/messages", nil)
-		req.Header.Set("Authorization", "Bearer "+token)
+		req.Header.Set("Authorization", "Bearer "+ticket)
 		req.Header.Set("X-Workspace-ID", testWorkspaceID)
 		resp, err := http.DefaultClient.Do(req)
 		if err != nil {
@@ -136,11 +136,11 @@ func TestProjectChatRealtimeStopsAtProjectRemoval(t *testing.T) {
 
 	removedRun, stayingRun, ordinaryRun := startRun(removedID, true), startRun(stayingID, true), startRun(removedID, false)
 	stream(removedRun, "before-removal")
-	if got := readStatus(removedToken, removedRun); got != http.StatusOK {
+	if got := readStatus(removedTicket, removedRun); got != http.StatusOK {
 		t.Fatalf("member's transcript read before removal: %d", got)
 	}
 
-	chatPrivacyRequest(t, server, testToken, http.MethodDelete, "/api/projects/"+projectID+"/members/"+removedID, nil, nil)
+	chatPrivacyRequest(t, server, testTicket, http.MethodDelete, "/api/projects/"+projectID+"/members/"+removedID, nil, nil)
 	if fx.Count(t, `SELECT count(*) FROM project_member WHERE project_id=$1 AND user_id=$2`, projectID, removedID) != 0 {
 		t.Fatal("project membership was not removed")
 	}
@@ -170,9 +170,9 @@ func TestProjectChatRealtimeStopsAtProjectRemoval(t *testing.T) {
 			t.Errorf("removed member lost %q: %s", want, removedGot)
 		}
 	}
-	for _, secret := range []string{"revoked-stream", "revoked-reply"} {
-		if strings.Contains(removedGot, secret) {
-			t.Errorf("removed member still received %q: %s", secret, removedGot)
+	for _, sealed := range []string{"revoked-stream", "revoked-reply"} {
+		if strings.Contains(removedGot, sealed) {
+			t.Errorf("removed member still received %q: %s", sealed, removedGot)
 		}
 	}
 	for _, want := range []string{"staying-stream", "staying-reply"} {
@@ -181,14 +181,14 @@ func TestProjectChatRealtimeStopsAtProjectRemoval(t *testing.T) {
 		}
 	}
 	for _, tc := range []struct {
-		name, token, task string
-		want              int
+		name, ticket, task string
+		want               int
 	}{
-		{"removed member, project run", removedToken, removedRun, http.StatusNotFound},
-		{"removed member, ordinary run", removedToken, ordinaryRun, http.StatusOK},
-		{"remaining member, project run", stayingToken, stayingRun, http.StatusOK},
+		{"removed member, project run", removedTicket, removedRun, http.StatusNotFound},
+		{"removed member, ordinary run", removedTicket, ordinaryRun, http.StatusOK},
+		{"remaining member, project run", stayingTicket, stayingRun, http.StatusOK},
 	} {
-		if got := readStatus(tc.token, tc.task); got != tc.want {
+		if got := readStatus(tc.ticket, tc.task); got != tc.want {
 			t.Errorf("%s: transcript read = %d, want %d", tc.name, got, tc.want)
 		}
 	}

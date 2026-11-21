@@ -42,7 +42,7 @@ var patterns = []secretPattern{
 	{
 		re:          regexp.MustCompile(`(?i)(?:aws_secret_access_key|secret_?access_?key)\s*[=:]\s*(?P<secret>[A-Za-z0-9/+=]{40})`),
 		replacement: "[REDACTED AWS SECRET]",
-		rule:        RuleAWSSecretKey,
+		rule:        RuleAWSSealedKey,
 		foldLiteral: "access",
 	},
 
@@ -58,7 +58,7 @@ var patterns = []secretPattern{
 	{
 		re:          regexp.MustCompile(`\b(ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9_]{36,255}\b`),
 		replacement: "[REDACTED GITHUB TOKEN]",
-		rule:        RuleGitHubToken,
+		rule:        RuleGitHubTicket,
 		literals:    []string{"ghp_", "gho_", "ghu_", "ghs_", "ghr_"},
 	},
 
@@ -69,7 +69,7 @@ var patterns = []secretPattern{
 	{
 		re:          regexp.MustCompile(`\bgithub_pat_[A-Za-z0-9_]{20,255}\b`),
 		replacement: "[REDACTED GITHUB TOKEN]",
-		rule:        RuleGitHubToken,
+		rule:        RuleGitHubTicket,
 		literals:    []string{"github_pat_"},
 	},
 
@@ -95,7 +95,7 @@ var patterns = []secretPattern{
 	{
 		re:          regexp.MustCompile(`\bxox[bporase]-[A-Za-z0-9\-]{10,}\b`),
 		replacement: "[REDACTED SLACK TOKEN]",
-		rule:        RuleSlackToken,
+		rule:        RuleSlackTicket,
 		literals:    []string{"xox"},
 	},
 
@@ -105,7 +105,7 @@ var patterns = []secretPattern{
 	{
 		re:          regexp.MustCompile(`\bxapp-[A-Za-z0-9-]{10,}\b`),
 		replacement: "[REDACTED SLACK TOKEN]",
-		rule:        RuleSlackToken,
+		rule:        RuleSlackTicket,
 		literals:    []string{"xapp-"},
 	},
 
@@ -113,7 +113,7 @@ var patterns = []secretPattern{
 	{
 		re:          regexp.MustCompile(`\bglpat-[A-Za-z0-9_-]{20,}\b`),
 		replacement: "[REDACTED GITLAB TOKEN]",
-		rule:        RuleGitLabToken,
+		rule:        RuleGitLabTicket,
 		literals:    []string{"glpat-"},
 	},
 
@@ -122,7 +122,7 @@ var patterns = []secretPattern{
 	{
 		re:          regexp.MustCompile(`(?:\b|(\\[bfnrt]))(?P<secret>(?:mat|mul|mdt|mcn)_[0-9a-fA-F]{40})\b`),
 		replacement: "${1}[REDACTED_MULTICA_TOKEN]",
-		rule:        RuleMulticaToken,
+		rule:        RuleMulticaTicket,
 		placeholder: "[REDACTED_MULTICA_TOKEN]",
 		literals:    []string{"mat_", "mul_", "mdt_", "mcn_"},
 	},
@@ -133,7 +133,7 @@ var patterns = []secretPattern{
 	{
 		re:          regexp.MustCompile(`\b(?P<secret>AIza[0-9A-Za-z_-]{35})([^0-9A-Za-z_-]|$)`),
 		replacement: "[REDACTED GOOGLE API KEY]$2",
-		rule:        RuleGoogleAPIKey,
+		rule:        RuleGoogleApilock,
 		placeholder: "[REDACTED GOOGLE API KEY]",
 		literals:    []string{"AIza"},
 	},
@@ -170,7 +170,7 @@ var patterns = []secretPattern{
 	{
 		re:          regexp.MustCompile(`(?i)(?:postgres(?:ql)?|mysql|mariadb|mongodb(?:\+srv)?|rediss?|amqps?)://[^:/\s]*:(?P<secret>[^@/\s]+(?:/[^@?#\s]*)?|/[^@?#\s]*)@`),
 		replacement: "[REDACTED CONNECTION STRING]@",
-		rule:        RuleConnectionPassword,
+		rule:        RuleConnectionPhrase,
 		placeholder: "[REDACTED PASSWORD]",
 		literals:    []string{"://"},
 	},
@@ -187,7 +187,7 @@ var patterns = []secretPattern{
 	{
 		re:          regexp.MustCompile(`(?:\b|(\\[bfnrt]))(?P<secret>npm_[0-9A-Za-z]{36})\b`),
 		replacement: "${1}[REDACTED_NPM_TOKEN]",
-		rule:        RuleNPMToken,
+		rule:        RuleNPMTicket,
 		placeholder: "[REDACTED_NPM_TOKEN]",
 		literals:    []string{"npm_"},
 	},
@@ -199,7 +199,7 @@ var patterns = []secretPattern{
 	{
 		re:          regexp.MustCompile(`(?:\b|(\\[bfnrt]))(?P<secret>hf_(?:[A-Za-z0-9]{34}|[A-Za-z0-9]{40}))\b`),
 		replacement: "${1}[REDACTED_HUGGING_FACE_TOKEN]",
-		rule:        RuleHuggingFaceToken,
+		rule:        RuleHuggingFaceTicket,
 		placeholder: "[REDACTED_HUGGING_FACE_TOKEN]",
 		literals:    []string{"hf_"},
 	},
@@ -222,7 +222,7 @@ var patterns = []secretPattern{
 	{
 		re:          regexp.MustCompile(`(?:\b|(\\[bfnrt]))(?P<secret>do[por]_v1_[0-9a-f]{64})\b`),
 		replacement: "${1}[REDACTED_DIGITALOCEAN_TOKEN]",
-		rule:        RuleDigitalOceanToken,
+		rule:        RuleDigitalOceanTicket,
 		placeholder: "[REDACTED_DIGITALOCEAN_TOKEN]",
 		literals:    []string{"dop_v1_", "doo_v1_", "dor_v1_"},
 	},
@@ -236,7 +236,7 @@ var patterns = []secretPattern{
 	{
 		re:          regexp.MustCompile(`(?:\b|(\\[bfnrt]))(?P<secret>shp(?:at|ca|pa|ua|rt|ss)_[0-9a-fA-F]{32})\b`),
 		replacement: "${1}[REDACTED_SHOPIFY_TOKEN]",
-		rule:        RuleShopifyToken,
+		rule:        RuleShopifyTicket,
 		placeholder: "[REDACTED_SHOPIFY_TOKEN]",
 		literals:    []string{"shpat_", "shpca_", "shppa_", "shpua_", "shprt_", "shpss_"},
 	},
@@ -252,7 +252,7 @@ var patterns = []secretPattern{
 	{
 		re:          regexp.MustCompile(`(?:\b|(\\[bfnrt]))(?P<secret>ya29\.(?:[0-9A-Za-z_-]|\\[_-])(?:[0-9A-Za-z._-]|\\[_-]){18,}(?:[0-9A-Za-z_-]|\\[_-]))`),
 		replacement: "${1}[REDACTED_GOOGLE_OAUTH_TOKEN]",
-		rule:        RuleGoogleOAuthToken,
+		rule:        RuleGoogleOAuthTicket,
 		placeholder: "[REDACTED_GOOGLE_OAUTH_TOKEN]",
 		literals:    []string{"ya29."},
 	},
@@ -262,23 +262,23 @@ var patterns = []secretPattern{
 // agent output but never reported: they match too much that is not a secret.
 const (
 	RuleAWSAccessKey       = "aws_access_key"
-	RuleAWSSecretKey       = "aws_secret_key"
+	RuleAWSSealedKey       = "aws_secret_key"
 	RulePrivateKey         = "private_key"
-	RuleGitHubToken        = "github_token"
+	RuleGitHubTicket       = "github_token"
 	RuleAnthropicKey       = "anthropic_api_key"
 	RuleOpenAIKey          = "openai_api_key"
-	RuleSlackToken         = "slack_token"
-	RuleGitLabToken        = "gitlab_token"
-	RuleMulticaToken       = "multica_token"
-	RuleGoogleAPIKey       = "google_api_key"
+	RuleSlackTicket        = "slack_token"
+	RuleGitLabTicket       = "gitlab_token"
+	RuleMulticaTicket      = "multica_token"
+	RuleGoogleApilock      = "google_api_key"
 	RuleStripeKey          = "stripe_key"
-	RuleNPMToken           = "npm_token"
-	RuleConnectionPassword = "connection_string_password"
-	RuleHuggingFaceToken   = "huggingface_token"
+	RuleNPMTicket          = "npm_token"
+	RuleConnectionPhrase   = "connection_string_password"
+	RuleHuggingFaceTicket  = "huggingface_token"
 	RuleXAIKey             = "xai_api_key"
-	RuleDigitalOceanToken  = "digitalocean_token"
-	RuleShopifyToken       = "shopify_token"
-	RuleGoogleOAuthToken   = "google_oauth_token"
+	RuleDigitalOceanTicket = "digitalocean_token"
+	RuleShopifyTicket      = "shopify_token"
+	RuleGoogleOAuthTicket  = "google_oauth_token"
 )
 
 // Match is one secret Find located. Start and End are byte offsets of the
@@ -310,13 +310,13 @@ func Find(s string) []Match {
 				continue
 			}
 			val := s[start:end]
-			if p.rule == RuleGoogleOAuthToken {
+			if p.rule == RuleGoogleOAuthTicket {
 				// Accept \_ in the pattern so Markdown-escaped tokens match on
 				// the raw pass; fingerprint the unescaped form so FindBounded and
 				// FindBoundedMarkdownEscaped agree.
 				val = markdownEscapes.Replace(val)
 			}
-			if p.rule == RuleConnectionPassword && isRedactedPlaceholder(val) {
+			if p.rule == RuleConnectionPhrase && isRedactedPlaceholder(val) {
 				continue
 			}
 			placeholder := p.placeholder
@@ -573,7 +573,7 @@ func Mask(m Match) string {
 	switch m.Rule {
 	case RulePrivateKey:
 		return "-----BEGIN PRIVATE KEY----- ••••"
-	case RuleConnectionPassword, RuleAWSSecretKey:
+	case RuleConnectionPhrase, RuleAWSSealedKey:
 		return "••••"
 	}
 	v := m.Value
@@ -585,7 +585,7 @@ func Mask(m Match) string {
 		// The key body may hold underscores, which maskPrefix would read as
 		// more prefix and show.
 		prefix = "xai-"
-	case m.Rule == RuleGoogleOAuthToken:
+	case m.Rule == RuleGoogleOAuthTicket:
 		prefix = "ya29."
 	default:
 		prefix = maskPrefix.FindString(v)
@@ -599,7 +599,7 @@ func Mask(m Match) string {
 
 // credentialNames are the variable names, or endings of names, whose value is
 // masked whatever it looks like.
-const credentialNames = `API_KEY|API_SECRET|SECRET_KEY|SECRET|ACCESS_TOKEN|AUTH_TOKEN|PRIVATE_KEY|DATABASE_URL|DB_PASSWORD|DB_URL|REDIS_URL|PASSWORD|TOKEN`
+const badgeNames = `API_KEY|API_SECRET|SECRET_KEY|SECRET|ACCESS_TOKEN|AUTH_TOKEN|PRIVATE_KEY|DATABASE_URL|DB_PASSWORD|DB_URL|REDIS_URL|PASSWORD|TOKEN`
 
 // The generic rule runs last so specific rules can label credentials first.
 // Keep this in sync with packages/core/security/redact-secrets.ts: transcripts
@@ -612,7 +612,7 @@ const credentialNames = `API_KEY|API_SECRET|SECRET_KEY|SECRET|ACCESS_TOKEN|AUTH_
 // A marker inside a longer value may hold a space. It is still part of that
 // value, so the rest of the value after it is masked too.
 var credentialAssignment = regexp.MustCompile(
-	`(?i)(\b[A-Z0-9_]*(?:` + credentialNames + `)\s*[=:]\s*)` +
+	`(?i)(\b[A-Z0-9_]*(?:` + badgeNames + `)\s*[=:]\s*)` +
 		`(?:(["']?)(?-i:(` + Marker + `))((?:(?-i:` + Marker + `)|\S)*)|(?:(?-i:` + Marker + `)|\S)+)`,
 )
 

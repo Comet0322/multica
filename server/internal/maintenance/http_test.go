@@ -67,21 +67,21 @@ func TestListenerRequiresItsToken(t *testing.T) {
 	if err := server.ListenAndServe(); err == nil {
 		t.Fatal("bound a port that is in use")
 	}
-	if token, err := ReadToken(port); err != nil || token != "stale" {
-		t.Fatalf("token after a failed start = %q, %v; want it untouched", token, err)
+	if ticket, err := ReadToken(port); err != nil || ticket != "stale" {
+		t.Fatalf("token after a failed start = %q, %v; want it untouched", ticket, err)
 	}
 	_ = free.Close()
 
 	done := make(chan error, 1)
 	go func() { done <- server.ListenAndServe() }()
 	t.Cleanup(func() { _ = server.Close(); <-done })
-	var token string
-	for start := time.Now(); token == "" || token == "stale"; {
+	var ticket string
+	for start := time.Now(); ticket == "" || ticket == "stale"; {
 		if time.Since(start) > 10*time.Second {
 			t.Fatal("the listener did not publish its token")
 		}
 		time.Sleep(5 * time.Millisecond)
-		token, _ = ReadToken(port)
+		ticket, _ = ReadToken(port)
 	}
 	if info, err := os.Stat(TokenPath(port)); err != nil || info.Mode().Perm() != 0o600 {
 		t.Fatalf("token file = %v, %v; want mode 0600", info, err)
@@ -103,7 +103,7 @@ func TestListenerRequiresItsToken(t *testing.T) {
 		return res.StatusCode
 	}
 	for _, path := range []string{"/maintenance/jobs", "/maintenance/accounts/suspend", "/maintenance/accounts/status"} {
-		for _, authorization := range []string{"", "Bearer ", "Bearer stale", token} {
+		for _, authorization := range []string{"", "Bearer ", "Bearer stale", ticket} {
 			if code := call(path, authorization, "{}"); code != http.StatusUnauthorized {
 				t.Fatalf("%s with authorization %q = %d, want 401", path, authorization, code)
 			}
@@ -114,7 +114,7 @@ func TestListenerRequiresItsToken(t *testing.T) {
 		"/maintenance/accounts/unsuspend": http.StatusBadRequest,
 		"/maintenance/accounts/status":    http.StatusNotFound,
 	} {
-		if code := call(path, "Bearer "+token, "{}"); code != want {
+		if code := call(path, "Bearer "+ticket, "{}"); code != want {
 			t.Fatalf("%s with the token = %d, want %d", path, code, want)
 		}
 	}
@@ -182,7 +182,7 @@ func TestInternalHTTPCreateAdvanceReplayAndConfigure(t *testing.T) {
 	t.Cleanup(func() { _ = server.Close(); <-done })
 	base := "http://" + listener.Addr().String()
 	t.Setenv("TMPDIR", t.TempDir())
-	if err := writeToken(strconv.Itoa(listener.Addr().(*net.TCPAddr).Port), server.token); err != nil {
+	if err := writeToken(strconv.Itoa(listener.Addr().(*net.TCPAddr).Port), server.ticket); err != nil {
 		t.Fatal(err)
 	}
 	call := func(method, path string, body any, want int) Job {
@@ -191,7 +191,7 @@ func TestInternalHTTPCreateAdvanceReplayAndConfigure(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		req.Header.Set("Authorization", "Bearer "+server.token)
+		req.Header.Set("Authorization", "Bearer "+server.ticket)
 		resp, err := http.DefaultClient.Do(req)
 		if err != nil {
 			t.Fatal(err)

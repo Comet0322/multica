@@ -4312,7 +4312,7 @@ func TestRunIssueCommentList_TableOutputRequestsSummaryAndCompactAndPrintsTrunca
 			w.Header().Set("X-Multica-Next-Before-Id", "00000000-0000-0000-0000-000000000111")
 			_ = json.NewEncoder(w).Encode([]map[string]any{
 				{
-					"id":         "c1",
+					"id":          "c1",
 					"author_type": "member",
 					"author_id":   "u1",
 					"type":        "comment",
@@ -5260,12 +5260,12 @@ func TestRunIssueAssignRejectsNoStartWithUnassign(t *testing.T) {
 }
 
 func TestIssueReadCommandsUseInjectedTaskToken(t *testing.T) {
-	const fakeTaskToken = "mat_task_issue_sentinel"
+	const fakeTaskTicket = "mat_task_issue_sentinel"
 	ownerHome := t.TempDir()
 	redirectTestHome(t, ownerHome)
 	t.Setenv("MULTICA_AGENT_ID", "agent-test")
 	t.Setenv("MULTICA_TASK_ID", "task-test")
-	t.Setenv("MULTICA_TOKEN", fakeTaskToken)
+	t.Setenv("MULTICA_TOKEN", fakeTaskTicket)
 	t.Setenv("MULTICA_WORKSPACE_ID", "ws-task")
 	t.Setenv("MULTICA_TASK_CONFIG_ROOT", t.TempDir())
 
@@ -5279,7 +5279,7 @@ func TestIssueReadCommandsUseInjectedTaskToken(t *testing.T) {
 
 	var gotPaths []string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if got := r.Header.Get("Authorization"); got != "Bearer "+fakeTaskToken {
+		if got := r.Header.Get("Authorization"); got != "Bearer "+fakeTaskTicket {
 			t.Errorf("Authorization = %q, want injected fake task token", got)
 		}
 		gotPaths = append(gotPaths, r.URL.RequestURI())

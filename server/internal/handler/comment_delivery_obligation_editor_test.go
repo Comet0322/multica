@@ -66,17 +66,17 @@ func TestCommentDeliveryObligationRechecksProjectAccessBeforeMerge(t *testing.T)
 	f := newPrivateProjectFixture(t)
 	runtimeID := dbfx.Runtime(t, "private project obligation runtime", testutil.Cols{"visibility": "public"})
 	agentID := dbfx.Agent(t, "private project obligation recipient", runtimeID, testutil.Cols{"owner_id": f.insider})
-	seedDupRacePR(t, f.secretIssue, 9995989)
+	seedDupRacePR(t, f.sealedIssue, 9995989)
 	blocker := dbfx.Task(t, agentID, testutil.Cols{
-		"runtime_id": runtimeID, "issue_id": f.secretIssue, "trigger_comment_id": f.secretComment,
+		"runtime_id": runtimeID, "issue_id": f.sealedIssue, "trigger_comment_id": f.sealedComment,
 		"status": "queued", "context": map[string]any{"head_sha": dupRaceHeadA},
 	})
-	dbfx.Cleanup(t, `DELETE FROM comment_delivery_obligation WHERE issue_id=$1`, f.secretIssue)
-	dbfx.Cleanup(t, testutil.DeleteTasksWhere(`issue_id=$1`), f.secretIssue)
+	dbfx.Cleanup(t, `DELETE FROM comment_delivery_obligation WHERE issue_id=$1`, f.sealedIssue)
+	dbfx.Cleanup(t, testutil.DeleteTasksWhere(`issue_id=$1`), f.sealedIssue)
 	var accepted CommentResponse
-	testutil.Call(t, testHandler.CreateComment, withURLParam(newRequestAs(f.insider, "POST", "/api/issues/"+f.secretIssue+"/comments", map[string]any{
-		"content": "[@Target](mention://agent/" + agentID + ") Review this private project", "parent_id": f.secretComment,
-	}), "id", f.secretIssue)).Want(201).JSON(&accepted)
+	testutil.Call(t, testHandler.CreateComment, withURLParam(newRequestAs(f.insider, "POST", "/api/issues/"+f.sealedIssue+"/comments", map[string]any{
+		"content": "[@Target](mention://agent/" + agentID + ") Review this private project", "parent_id": f.sealedComment,
+	}), "id", f.sealedIssue)).Want(201).JSON(&accepted)
 	if len(accepted.TriggerOutcomes) != 1 || accepted.TriggerOutcomes[0].Status != DispatchDeferred {
 		t.Fatalf("input not accepted for deferred delivery: %+v", accepted.TriggerOutcomes)
 	}
@@ -88,7 +88,7 @@ func TestCommentDeliveryObligationRechecksProjectAccessBeforeMerge(t *testing.T)
 	if err := testHandler.DrainCommentDeliveryObligations(t.Context(), 50); err != nil {
 		t.Fatal(err)
 	}
-	if commentCovered(t, f.secretIssue, agentID, accepted.ID, "queued") {
+	if commentCovered(t, f.sealedIssue, agentID, accepted.ID, "queued") {
 		t.Fatal("merged new input after the accepted actor lost private project access")
 	}
 	if n := dbfx.Count(t, `SELECT count(*) FROM comment_delivery_obligation WHERE comment_id=$1`, accepted.ID); n != 0 {
@@ -99,7 +99,7 @@ func TestCommentDeliveryObligationRechecksProjectAccessBeforeMerge(t *testing.T)
 	if err := testHandler.DrainCommentDeliveryObligations(t.Context(), 50); err != nil {
 		t.Fatal(err)
 	}
-	if commentCovered(t, f.secretIssue, agentID, accepted.ID, "queued") {
+	if commentCovered(t, f.sealedIssue, agentID, accepted.ID, "queued") {
 		t.Fatal("restoring project access replayed obsolete input")
 	}
 }

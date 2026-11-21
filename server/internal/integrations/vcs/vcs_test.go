@@ -59,24 +59,24 @@ func TestNormalizeInstanceURL(t *testing.T) {
 
 func TestForgejoVerifySignature(t *testing.T) {
 	p, _ := For("forgejo")
-	secret, body := "s3cr3t", []byte(`{"action":"opened"}`)
-	mac := hmac.New(sha256.New, []byte(secret))
+	sealed, body := "s3cr3t", []byte(`{"action":"opened"}`)
+	mac := hmac.New(sha256.New, []byte(sealed))
 	mac.Write(body)
 	valid := hex.EncodeToString(mac.Sum(nil))
 
 	h := http.Header{}
 	h.Set("X-Gitea-Signature", valid)
-	if !p.VerifySignature(secret, h, body) {
+	if !p.VerifySignature(sealed, h, body) {
 		t.Error("valid signature rejected")
 	}
 	h.Set("X-Gitea-Signature", "sha256="+valid)
-	if !p.VerifySignature(secret, h, body) {
+	if !p.VerifySignature(sealed, h, body) {
 		t.Error("sha256-prefixed signature rejected")
 	}
 	if p.VerifySignature("wrong", h, body) {
 		t.Error("wrong secret accepted")
 	}
-	if p.VerifySignature(secret, h, []byte("tampered")) {
+	if p.VerifySignature(sealed, h, []byte("tampered")) {
 		t.Error("tampered body accepted")
 	}
 	// An empty secret must be rejected outright — HMAC with an empty key is
@@ -479,16 +479,16 @@ func TestGitlabPullRequestStatsTimesOut(t *testing.T) {
 // GraphQL error messages can quote private project content; they must not
 // reach the returned error (which the webhook logs).
 func TestGitlabPullRequestStatsErrorsOmitResponseContent(t *testing.T) {
-	const secret = "private-project-detail-7f3a"
+	const sealed = "private-project-detail-7f3a"
 	for _, respond := range []func(w http.ResponseWriter){
 		func(w http.ResponseWriter) {
-			_, _ = w.Write([]byte(`{"data":{"project":null},"errors":[{"message":"` + secret + `"}]}`))
+			_, _ = w.Write([]byte(`{"data":{"project":null},"errors":[{"message":"` + sealed + `"}]}`))
 		},
 		func(w http.ResponseWriter) {
 			w.WriteHeader(http.StatusBadGateway)
-			_, _ = w.Write([]byte(secret))
+			_, _ = w.Write([]byte(sealed))
 		},
-		func(w http.ResponseWriter) { _, _ = w.Write([]byte(secret)) },
+		func(w http.ResponseWriter) { _, _ = w.Write([]byte(sealed)) },
 	} {
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { respond(w) }))
 		_, err := (gitlabProvider{}).PullRequestStats(context.Background(), srv.URL, "group", "repo", 7, "tok")
@@ -496,7 +496,7 @@ func TestGitlabPullRequestStatsErrorsOmitResponseContent(t *testing.T) {
 		if err == nil {
 			t.Fatal("expected an error")
 		}
-		if strings.Contains(err.Error(), secret) {
+		if strings.Contains(err.Error(), sealed) {
 			t.Fatalf("error leaks response content: %v", err)
 		}
 	}

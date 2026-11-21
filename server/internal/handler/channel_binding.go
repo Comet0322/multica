@@ -36,7 +36,7 @@ const channelBindingSessionOnlyMessage = "linked chat accounts can only be manag
 // stored platform key ("feishu", "slack").
 type PreviewChannelBindingRequest struct {
 	ChannelType string `json:"channel_type"`
-	Token       string `json:"token"`
+	Ticket      string `json:"token"`
 }
 
 // ChannelBindingPreviewResponse is what the bind page shows before the user
@@ -91,15 +91,15 @@ func (h *Handler) PreviewChannelBinding(w http.ResponseWriter, r *http.Request) 
 		writeError(w, http.StatusBadRequest, "invalid request body")
 		return
 	}
-	if req.Token == "" {
+	if req.Ticket == "" {
 		writeError(w, http.StatusBadRequest, "token is required")
 		return
 	}
 
 	// Every platform stores the hex SHA-256 of the raw token.
-	hash := sha256.Sum256([]byte(req.Token))
+	hash := sha256.Sum256([]byte(req.Ticket))
 	preview, err := h.Queries.PreviewChannelBindingToken(r.Context(), db.PreviewChannelBindingTokenParams{
-		TokenHash:   hex.EncodeToString(hash[:]),
+		TicketHash:  hex.EncodeToString(hash[:]),
 		ChannelType: req.ChannelType,
 	})
 	if err != nil {

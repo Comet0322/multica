@@ -81,15 +81,15 @@ func newRunScopeToken() string {
 
 // withRunScopeEnv returns env with token added to runScopeEnv. os/exec uses
 // the last value of a repeated key, so that is the one extended.
-func withRunScopeEnv(env []string, token string) []string {
+func withRunScopeEnv(env []string, ticket string) []string {
 	out := make([]string, 0, len(env)+1)
-	value := token
+	value := ticket
 	for _, kv := range env {
 		if key, existing, ok := strings.Cut(kv, "="); ok && key == runScopeEnv {
 			if existing != "" {
-				value = existing + ":" + token
+				value = existing + ":" + ticket
 			} else {
-				value = token
+				value = ticket
 			}
 			continue
 		}
@@ -118,12 +118,12 @@ func environValue(block []byte, key string) (value string, known bool) {
 }
 
 // runScopeValueHas reports whether a runScopeEnv value names token.
-func runScopeValueHas(value, token string) bool {
-	if token == "" {
+func runScopeValueHas(value, ticket string) bool {
+	if ticket == "" {
 		return false
 	}
 	for _, t := range strings.Split(value, ":") {
-		if t == token {
+		if t == ticket {
 			return true
 		}
 	}

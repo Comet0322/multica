@@ -896,14 +896,14 @@ func TestMergeEnv_FiltersInheritedHostGitHubTokensInManagedBotMode(t *testing.T)
 
 	// 2. Authorized Bot GH_TOKEN explicitly supplied in extra is preserved while
 	// inherited host GITHUB_TOKEN remains stripped.
-	botWithToken := mergeEnv(base, map[string]string{
+	botWithTicket := mergeEnv(base, map[string]string{
 		"MULTICA_ISOLATED_GH_CONFIG_DIR": isolatedDir,
 		"GH_CONFIG_DIR":                  isolatedDir,
 		"GH_TOKEN":                       "ghs_authorized_bot_token",
 	})
 	if runtime.GOOS != "windows" {
 		cmd := exec.Command("/bin/sh", "-c", `printf '%s|%s|%s' "$GH_TOKEN" "$GITHUB_TOKEN" "$GH_CONFIG_DIR"`)
-		cmd.Env = botWithToken
+		cmd.Env = botWithTicket
 		out, err := cmd.CombinedOutput()
 		if err != nil {
 			t.Fatalf("spawn child with authorized Bot token: %v (%s)", err, out)

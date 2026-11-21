@@ -171,7 +171,7 @@ type MethodSetupRequest struct {
 }
 
 type TOTPSetupResponse struct {
-	Secret     string `json:"secret"`
+	Sealed     string `json:"secret"`
 	OtpauthURL string `json:"otpauth_url"`
 	ExpiresIn  int    `json:"expires_in"`
 }
@@ -485,18 +485,18 @@ func (h *Handler) StartTOTPSetup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	secret, err := auth.GenerateTOTPSecret()
+	sealed, err := auth.GenerateTOTPSecret()
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "failed to start setup")
 		return
 	}
-	sealed, err := h.TwoFactorSecretBox.Seal([]byte(secret))
+	encrypted, err := h.TwoFactorSecretBox.Seal([]byte(sealed))
 	if err != nil {
 		slog.Error("two-step verification: seal authenticator secret failed", "user_id", userID, "error", err)
 		writeError(w, http.StatusInternalServerError, "failed to start setup")
 		return
 	}
-	stored, err := h.storePendingTOTP(r.Context(), user.ID, sealed, seen)
+	stored, err := h.storePendingTOTP(r.Context(), user.ID, encrypted, seen)
 	if errors.Is(err, errTwoFactorSetupChanged) {
 		writeErrorCode(w, http.StatusBadRequest, twoFactorSetupExpiredCode, "setup expired; start again")
 		return
@@ -513,8 +513,8 @@ func (h *Handler) StartTOTPSetup(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, http.StatusOK, TOTPSetupResponse{
-		Secret:     secret,
-		OtpauthURL: auth.TOTPURL(user.Email, secret),
+		Sealed:     sealed,
+		OtpauthURL: auth.TOTPURL(user.Email, sealed),
 		ExpiresIn:  int(totpSetupTTL / time.Second),
 	})
 }
@@ -903,7 +903,7 @@ func (h *Handler) openTOTPSecret(row db.UserTotp) ([]byte, error) {
 	}
 	secret, err := h.TwoFactorSecretBox.Open(row.SecretSealed)
 	if err != nil {
-		slog.Warn("two-step verification: an authenticator secret does not open with "+auth.TwoFactorSecretKeyEnv,
+		slog.Warn("two-step verification: an authenticator secret does not open with "+auth.TwoFactorSealedKeyEnv,
 			"user_id", uuidToString(row.UserID), "error", err)
 		return nil, errTOTPUnreadable
 	}
@@ -1336,7 +1336,7 @@ func (h *Handler) requireSecondFactorForLogin(w http.ResponseWriter, r *http.Req
 		slog.Warn("two-step verification: failed to sweep expired challenges", append(logger.RequestAttrs(r), "error", err)...)
 	}
 	if err := h.Queries.CreateLoginChallenge(r.Context(), db.CreateLoginChallengeParams{
-		TokenHash:   auth.HashToken(challenge),
+		TicketHash:  auth.HashToken(challenge),
 		UserID:      user.ID,
 		FirstFactor: firstFactor,
 		TtlSeconds:  loginChallengeTTL.Seconds(),
@@ -1395,9 +1395,9 @@ func (h *Handler) CompleteTwoFactorLogin(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
-	tokenHash := auth.HashToken(challenge)
+	ticketHash := auth.HashToken(challenge)
 	pending, err := h.Queries.ConsumeLoginChallengeAttempt(r.Context(), db.ConsumeLoginChallengeAttemptParams{
-		TokenHash: tokenHash, MaxAttempts: loginChallengeMaxAttempts,
+		TicketHash: ticketHash, MaxAttempts: loginChallengeMaxAttempts,
 	})
 	if err != nil {
 		if isNotFound(err) {
@@ -1428,7 +1428,7 @@ func (h *Handler) CompleteTwoFactorLogin(w http.ResponseWriter, r *http.Request)
 	}
 
 	result, err := h.verifySecondFactor(r.Context(), user, req.SecondFactorRequest,
-		passkeyCeremonyScope{purpose: passkeyCeremonySignIn, loginTokenHash: tokenHash})
+		passkeyCeremonyScope{purpose: passkeyCeremonySignIn, loginTicketHash: ticketHash})
 	if err != nil {
 		slog.Error("two-step verification: second factor check failed", append(logger.RequestAttrs(r), "error", err)...)
 		writeError(w, http.StatusInternalServerError, "failed to verify code")
@@ -1445,7 +1445,7 @@ func (h *Handler) CompleteTwoFactorLogin(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
-	completed, err := h.Queries.CompleteLoginChallenge(r.Context(), tokenHash)
+	completed, err := h.Queries.CompleteLoginChallenge(r.Context(), ticketHash)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "failed to verify code")
 		return
@@ -1467,7 +1467,7 @@ func (h *Handler) CompleteTwoFactorLogin(w http.ResponseWriter, r *http.Request)
 // When the session cannot be issued it answers with the error instead and
 // returns false.
 func (h *Handler) writeSession(w http.ResponseWriter, r *http.Request, user db.User) bool {
-	cookieToken, tokenString, err := h.issueLoginSessions(user)
+	cookieTicket, ticketString, err := h.issueLoginSessions(user)
 	if err != nil {
 		if errors.Is(err, auth.ErrAccountSuspended) {
 			writeError(w, http.StatusForbidden, auth.AccountSuspendedError)
@@ -1477,7 +1477,7 @@ func (h *Handler) writeSession(w http.ResponseWriter, r *http.Request, user db.U
 		writeError(w, http.StatusInternalServerError, "failed to generate token")
 		return false
 	}
-	if err := auth.SetAuthCookies(w, cookieToken); err != nil {
+	if err := auth.SetAuthCookies(w, cookieTicket); err != nil {
 		slog.Warn("failed to set auth cookies", "error", err)
 	}
 	if h.CFSigner != nil {
@@ -1487,8 +1487,8 @@ func (h *Handler) writeSession(w http.ResponseWriter, r *http.Request, user db.U
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, http.StatusOK, LoginResponse{
-		Token: tokenString,
-		User:  h.userToResponse(user),
+		Ticket: ticketString,
+		User:   h.userToResponse(user),
 	})
 	return true
 }

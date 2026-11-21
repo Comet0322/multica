@@ -103,7 +103,7 @@ func openTracedPool(t *testing.T, maxConns int32) *pgxpool.Pool {
 	t.Helper()
 	dbURL := os.Getenv("DATABASE_URL")
 	if dbURL == "" {
-		dbURL = "postgres://multica:multica@localhost:5432/multica?sslmode=disable"
+		t.Skip("DATABASE_URL is required")
 	}
 	cfg, err := pgxpool.ParseConfig(dbURL)
 	if err != nil {

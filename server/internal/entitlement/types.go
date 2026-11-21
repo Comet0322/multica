@@ -184,7 +184,7 @@ const (
 	// FeatureSecretScanning covers comment secret scanning (MUL-10283):
 	// scanning new/edited comments and enabling auto-redact mode. Existing
 	// findings stay readable and can always be redacted or dismissed.
-	FeatureSecretScanning FeatureName = "secret_scanning"
+	FeatureSealedScanning FeatureName = "secret_scanning"
 )
 
 // Features lists every paid feature this consumer understands.
@@ -196,14 +196,14 @@ func Features() []FeatureName {
 		FeatureRuntimeMemberSharing,
 		FeatureTeamAppAccounts,
 		FeatureSkillAccessMembers,
-		FeatureSecretScanning,
+		FeatureSealedScanning,
 	}
 }
 
 func (n FeatureName) Valid() bool {
 	switch n {
 	case FeaturePrivateProjects, FeatureGuests, FeatureAgentInvocationMembers, FeatureRuntimeMemberSharing, FeatureTeamAppAccounts,
-		FeatureSkillAccessMembers, FeatureSecretScanning:
+		FeatureSkillAccessMembers, FeatureSealedScanning:
 		return true
 	default:
 		return false

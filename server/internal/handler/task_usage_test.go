@@ -62,7 +62,7 @@ func TestGetTaskUsageByUser_FollowsRunVisibility(t *testing.T) {
 
 	f := newPrivateProjectFixture(t)
 	agentID := seededHandlerTestAgent(t)
-	secretTask := dbfx.Task(t, agentID, testutil.Cols{"issue_id": f.secretIssue, "runtime_id": testRuntimeID})
-	getTaskUsageByUser(t, secretTask, f.outsider, testWorkspaceID).Want(http.StatusNotFound)
-	getTaskUsageByUser(t, secretTask, f.insider, testWorkspaceID).Want(http.StatusOK)
+	sealedTask := dbfx.Task(t, agentID, testutil.Cols{"issue_id": f.sealedIssue, "runtime_id": testRuntimeID})
+	getTaskUsageByUser(t, sealedTask, f.outsider, testWorkspaceID).Want(http.StatusNotFound)
+	getTaskUsageByUser(t, sealedTask, f.insider, testWorkspaceID).Want(http.StatusOK)
 }

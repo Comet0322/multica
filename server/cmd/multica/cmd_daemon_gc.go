@@ -163,8 +163,8 @@ func runStandaloneDaemonGC(cmd *cobra.Command, profile, rootOverride string, opt
 	}
 
 	d := daemon.New(cfg, slog.New(slog.NewTextHandler(io.Discard, nil)))
-	if cliCfg, err := cli.LoadCLIConfigForProfile(profile); err == nil && strings.TrimSpace(cliCfg.Token) != "" {
-		d.SetClientToken(cliCfg.Token)
+	if cliCfg, err := cli.LoadCLIConfigForProfile(profile); err == nil && strings.TrimSpace(cliCfg.Ticket) != "" {
+		d.SetClientToken(cliCfg.Ticket)
 	} else {
 		d.SetClientToken("")
 	}

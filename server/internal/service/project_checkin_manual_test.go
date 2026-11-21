@@ -95,9 +95,9 @@ func TestProjectCheckinManual_OffPausedSilentAndReport(t *testing.T) {
 		if err := sharedTestPool(t).QueryRow(t.Context(), `SELECT content FROM chat_message WHERE chat_session_id=$1 AND task_id=$2 AND message_kind='project_checkin'`, f.session, task.ID).Scan(&prompt); err != nil {
 			t.Fatal(err)
 		}
-		for _, token := range []string{"Manual review", "blocked ones", "waiting for my decision or review", "stalled", "unchanged", "checkin-silent", "Do not create issues", "mention://issue/"} {
-			if !strings.Contains(prompt, token) {
-				t.Errorf("missing %q in %s", token, prompt)
+		for _, ticket := range []string{"Manual review", "blocked ones", "waiting for my decision or review", "stalled", "unchanged", "checkin-silent", "Do not create issues", "mention://issue/"} {
+			if !strings.Contains(prompt, ticket) {
+				t.Errorf("missing %q in %s", ticket, prompt)
 			}
 		}
 		if !paused {

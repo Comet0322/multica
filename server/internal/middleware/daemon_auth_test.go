@@ -19,8 +19,8 @@ func TestDaemonAuth_DaemonTokenCacheHit(t *testing.T) {
 		t.Fatal("expected non-nil cache")
 	}
 
-	const rawToken = "mdt_cache_hit_test_token"
-	hash := auth.HashToken(rawToken)
+	const rawTicket = "mdt_cache_hit_test_token"
+	hash := auth.HashToken(rawTicket)
 	cache.Set(context.Background(), hash, auth.DaemonTokenIdentity{
 		WorkspaceID: "ws-cached",
 		DaemonID:    "daemon-cached",
@@ -36,7 +36,7 @@ func TestDaemonAuth_DaemonTokenCacheHit(t *testing.T) {
 	}))
 
 	req := httptest.NewRequest("POST", "/api/daemon/heartbeat", nil)
-	req.Header.Set("Authorization", "Bearer "+rawToken)
+	req.Header.Set("Authorization", "Bearer "+rawTicket)
 	w := httptest.NewRecorder()
 	handler.ServeHTTP(w, req)
 
@@ -46,8 +46,8 @@ func TestDaemonAuth_DaemonTokenCacheHit(t *testing.T) {
 	if gotWS != "ws-cached" || gotDaemon != "daemon-cached" {
 		t.Fatalf("expected (ws-cached, daemon-cached), got (%q, %q)", gotWS, gotDaemon)
 	}
-	if gotPath != DaemonAuthPathDaemonToken {
-		t.Fatalf("expected auth path %q, got %q", DaemonAuthPathDaemonToken, gotPath)
+	if gotPath != DaemonAuthPathDaemonTicket {
+		t.Fatalf("expected auth path %q, got %q", DaemonAuthPathDaemonTicket, gotPath)
 	}
 }
 
@@ -61,8 +61,8 @@ func TestDaemonAuth_PATCacheHit(t *testing.T) {
 		t.Fatal("expected non-nil cache")
 	}
 
-	const rawToken = "mul_daemon_pat_cache_hit_test"
-	hash := auth.HashToken(rawToken)
+	const rawTicket = "mul_daemon_pat_cache_hit_test"
+	hash := auth.HashToken(rawTicket)
 	cache.Set(context.Background(), hash, "cached-user-id", auth.AuthCacheTTL)
 
 	var gotUserID, gotPath string
@@ -74,7 +74,7 @@ func TestDaemonAuth_PATCacheHit(t *testing.T) {
 	}))
 
 	req := httptest.NewRequest("POST", "/api/daemon/heartbeat", nil)
-	req.Header.Set("Authorization", "Bearer "+rawToken)
+	req.Header.Set("Authorization", "Bearer "+rawTicket)
 	w := httptest.NewRecorder()
 	handler.ServeHTTP(w, req)
 
@@ -111,8 +111,8 @@ func TestDaemonAuth_StripsForgedAgentIdentityHeaders(t *testing.T) {
 	rdb := newRedisTestClient(t)
 	cache := auth.NewDaemonTokenCache(rdb)
 
-	const rawToken = "mdt_agent_header_strip_test"
-	hash := auth.HashToken(rawToken)
+	const rawTicket = "mdt_agent_header_strip_test"
+	hash := auth.HashToken(rawTicket)
 	cache.Set(context.Background(), hash, auth.DaemonTokenIdentity{
 		WorkspaceID: "ws-1",
 		DaemonID:    "daemon-1",
@@ -127,7 +127,7 @@ func TestDaemonAuth_StripsForgedAgentIdentityHeaders(t *testing.T) {
 	}))
 
 	req := httptest.NewRequest("POST", "/api/daemon/heartbeat", nil)
-	req.Header.Set("Authorization", "Bearer "+rawToken)
+	req.Header.Set("Authorization", "Bearer "+rawTicket)
 	req.Header.Set("X-Agent-ID", "11111111-1111-1111-1111-111111111111")
 	req.Header.Set("X-Task-ID", "22222222-2222-2222-2222-222222222222")
 	w := httptest.NewRecorder()
@@ -148,8 +148,8 @@ func TestDaemonAuth_StripsClientSuppliedUserID(t *testing.T) {
 	rdb := newRedisTestClient(t)
 	cache := auth.NewDaemonTokenCache(rdb)
 
-	const rawToken = "mdt_user_header_strip_test"
-	cache.Set(context.Background(), auth.HashToken(rawToken), auth.DaemonTokenIdentity{
+	const rawTicket = "mdt_user_header_strip_test"
+	cache.Set(context.Background(), auth.HashToken(rawTicket), auth.DaemonTokenIdentity{
 		WorkspaceID: "ws-1",
 		DaemonID:    "daemon-1",
 		OwnerID:     "33333333-3333-3333-3333-333333333333",
@@ -165,21 +165,21 @@ func TestDaemonAuth_StripsClientSuppliedUserID(t *testing.T) {
 		w.WriteHeader(http.StatusOK)
 	}))
 
-	for _, tc := range []struct{ token, want string }{
-		{rawToken, ""},
+	for _, tc := range []struct{ ticket, want string }{
+		{rawTicket, ""},
 		{rawPAT, "44444444-4444-4444-4444-444444444444"},
 	} {
 		gotUserID = "unset"
 		req := httptest.NewRequest("GET", "/api/daemon/workspaces", nil)
-		req.Header.Set("Authorization", "Bearer "+tc.token)
+		req.Header.Set("Authorization", "Bearer "+tc.ticket)
 		req.Header.Set("X-User-ID", "11111111-1111-1111-1111-111111111111")
 		w := httptest.NewRecorder()
 		handler.ServeHTTP(w, req)
 		if w.Code != http.StatusOK {
-			t.Fatalf("%s: expected 200, got %d: %s", tc.token, w.Code, w.Body.String())
+			t.Fatalf("%s: expected 200, got %d: %s", tc.ticket, w.Code, w.Body.String())
 		}
 		if gotUserID != tc.want {
-			t.Fatalf("%s: X-User-ID = %q, want %q", tc.token, gotUserID, tc.want)
+			t.Fatalf("%s: X-User-ID = %q, want %q", tc.ticket, gotUserID, tc.want)
 		}
 	}
 }
@@ -202,8 +202,8 @@ func TestDaemonAuth_StripsClientSuppliedActorSource(t *testing.T) {
 	rdb := newRedisTestClient(t)
 	cache := auth.NewDaemonTokenCache(rdb)
 
-	const rawToken = "mdt_strip_test"
-	hash := auth.HashToken(rawToken)
+	const rawTicket = "mdt_strip_test"
+	hash := auth.HashToken(rawTicket)
 	cache.Set(context.Background(), hash, auth.DaemonTokenIdentity{
 		WorkspaceID: "ws-1",
 		DaemonID:    "daemon-1",
@@ -217,7 +217,7 @@ func TestDaemonAuth_StripsClientSuppliedActorSource(t *testing.T) {
 	}))
 
 	req := httptest.NewRequest("POST", "/api/daemon/heartbeat", nil)
-	req.Header.Set("Authorization", "Bearer "+rawToken)
+	req.Header.Set("Authorization", "Bearer "+rawTicket)
 	// Forged value the client tries to smuggle in.
 	req.Header.Set("X-Actor-Source", "task_token")
 	w := httptest.NewRecorder()

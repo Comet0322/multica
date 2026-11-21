@@ -14,7 +14,7 @@ import (
 	"github.com/multica-ai/multica/server/internal/util"
 )
 
-const redactedTokenMarker = "[REDACTED_MULTICA_TOKEN]"
+const redactedTicketMarker = "[REDACTED_MULTICA_TOKEN]"
 
 func syntheticMulticaToken(prefix, pair string) string {
 	return prefix + strings.Repeat(pair, 20)
@@ -27,27 +27,27 @@ func TestCompleteTaskRedactsMulticaTokenInResult(t *testing.T) {
 		t.Skip("database not available")
 	}
 	ctx := context.Background()
-	token := syntheticMulticaToken("mat_", "a1")
+	ticket := syntheticMulticaToken("mat_", "a1")
 	taskID := seedBatchTask(t, "complete-redaction")
 	task, err := testHandler.Queries.GetAgentTask(ctx, util.MustParseUUID(taskID))
 	if err != nil {
 		t.Fatal(err)
 	}
 	testutil.Call(t, testHandler.CompleteTask, daemonTaskRequest(t, "/api/daemon/tasks/"+taskID+"/complete", taskID,
-		map[string]any{"output": "done " + token})).Want(http.StatusOK)
+		map[string]any{"output": "done " + ticket})).Want(http.StatusOK)
 
 	completed, err := testHandler.Queries.GetAgentTask(ctx, task.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Contains(string(completed.Result), token) || !strings.Contains(string(completed.Result), redactedTokenMarker) {
+	if strings.Contains(string(completed.Result), ticket) || !strings.Contains(string(completed.Result), redactedTicketMarker) {
 		t.Fatalf("task result kept the token: %s", completed.Result)
 	}
 	var body string
 	if err := testPool.QueryRow(ctx, "SELECT content FROM comment WHERE issue_id=$1 AND source_task_id=$2", task.IssueID, task.ID).Scan(&body); err != nil {
 		t.Fatal(err)
 	}
-	if body != "done "+redactedTokenMarker {
+	if body != "done "+redactedTicketMarker {
 		t.Fatalf("fallback comment = %q", body)
 	}
 }
@@ -60,10 +60,10 @@ func TestCompleteTaskKeepsLinksAndCodeInResult(t *testing.T) {
 	}
 	ctx := context.Background()
 	reply := "[Join](https://example.com/add?link_token=abc123)\n`token := r.Header.Get(\"X-Token\")` "
-	ghToken := "ghp_" + strings.Repeat("a1B2", 9)
+	ghTicket := "ghp_" + strings.Repeat("a1B2", 9)
 	for name, tc := range map[string]struct{ output, want string }{
-		"reply":        {reply + ghToken, reply + "[REDACTED GITHUB TOKEN]"},
-		"escaped blob": {`done\n\n` + ghToken, "done\n\n[REDACTED GITHUB TOKEN]"},
+		"reply":        {reply + ghTicket, reply + "[REDACTED GITHUB TOKEN]"},
+		"escaped blob": {`done\n\n` + ghTicket, "done\n\n[REDACTED GITHUB TOKEN]"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			taskID := seedBatchTask(t, "complete-prose")
@@ -87,21 +87,21 @@ func TestFailTaskHandlerLogsRedactedError(t *testing.T) {
 		t.Skip("database not available")
 	}
 	taskID := seedBatchTask(t, "fail-log-redaction")
-	token := syntheticMulticaToken("mul_", "d4")
+	ticket := syntheticMulticaToken("mul_", "d4")
 	var logs bytes.Buffer
 	prev := slog.Default()
 	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
 	defer slog.SetDefault(prev)
 
 	resp := testutil.Call(t, testHandler.FailTask, daemonTaskRequest(t, "/api/daemon/tasks/"+taskID+"/fail", taskID,
-		map[string]any{"error": "HTTP 401 unauthorized credential " + token})).Want(http.StatusOK)
-	if strings.Contains(resp.Body.String(), token) {
+		map[string]any{"error": "HTTP 401 unauthorized credential " + ticket})).Want(http.StatusOK)
+	if strings.Contains(resp.Body.String(), ticket) {
 		t.Fatalf("response kept the token: %s", resp.Body)
 	}
-	if strings.Contains(logs.String(), token) {
+	if strings.Contains(logs.String(), ticket) {
 		t.Fatalf("log kept the token:\n%s", logs.String())
 	}
-	if want := `task_error="HTTP 401 unauthorized credential ` + redactedTokenMarker; !strings.Contains(logs.String(), want) {
+	if want := `task_error="HTTP 401 unauthorized credential ` + redactedTicketMarker; !strings.Contains(logs.String(), want) {
 		t.Fatalf("log lost the diagnostic, want %q in:\n%s", want, logs.String())
 	}
 }
@@ -145,7 +145,7 @@ func TestAgentQuestionRedactsTokensInCardAndAnswer(t *testing.T) {
 			t.Errorf("%s lost the marker: %s", where, text)
 		}
 	}
-	if !strings.Contains(card, "Set `TOKEN=$(gh auth token)`, not "+redactedTokenMarker) {
+	if !strings.Contains(card, "Set `TOKEN=$(gh auth token)`, not "+redactedTicketMarker) {
 		t.Errorf("ordinary text in the card changed: %s", card)
 	}
 	// The note is the member's own text.
@@ -174,22 +174,22 @@ func TestAgentCommentWritesRedactMulticaTokens(t *testing.T) {
 		return r
 	}
 
-	token := syntheticMulticaToken("mat_", "a1")
+	ticket := syntheticMulticaToken("mat_", "a1")
 	create := asAgent(withURLParam(newRequest(http.MethodPost, "/api/issues/"+issueID+"/comments",
-		map[string]any{"content": "posted " + token}), "id", issueID))
+		map[string]any{"content": "posted " + ticket}), "id", issueID))
 	var created CommentResponse
 	testutil.Call(t, testHandler.CreateComment, create).Want(http.StatusCreated).JSON(&created)
-	if created.AuthorType != "agent" || created.Content != "posted "+redactedTokenMarker {
+	if created.AuthorType != "agent" || created.Content != "posted "+redactedTicketMarker {
 		t.Fatalf("agent comment: author=%s content=%q", created.AuthorType, created.Content)
 	}
 
 	// Code in an agent comment is not a credential and stays as written.
 	code := "`token := r.Header.Get(\"X-Token\")`, `password: string` and `export TOKEN=$(gh auth token)`"
 	createCode := asAgent(withURLParam(newRequest(http.MethodPost, "/api/issues/"+issueID+"/comments",
-		map[string]any{"content": code + " " + token}), "id", issueID))
+		map[string]any{"content": code + " " + ticket}), "id", issueID))
 	var withCode CommentResponse
 	testutil.Call(t, testHandler.CreateComment, createCode).Want(http.StatusCreated).JSON(&withCode)
-	if withCode.Content != code+" "+redactedTokenMarker {
+	if withCode.Content != code+" "+redactedTicketMarker {
 		t.Fatalf("agent comment with code: content=%q", withCode.Content)
 	}
 
@@ -206,11 +206,11 @@ func TestAgentCommentWritesRedactMulticaTokens(t *testing.T) {
 	if err := json.Unmarshal(w.Body.Bytes(), &updated); err != nil {
 		t.Fatal(err)
 	}
-	if updated.Content != "edited "+redactedTokenMarker {
+	if updated.Content != "edited "+redactedTicketMarker {
 		t.Fatalf("agent edit content = %q", updated.Content)
 	}
 
-	literal := "my note " + token
+	literal := "my note " + ticket
 	human := withURLParam(newRequest(http.MethodPost, "/api/issues/"+issueID+"/comments",
 		map[string]any{"content": literal}), "id", issueID)
 	var humanComment CommentResponse
@@ -235,15 +235,15 @@ func TestCancelAckRedactsMulticaTokenInError(t *testing.T) {
 	}
 	taskID := seedBatchTask(t, "cancel-ack-redaction")
 	dbfx.Exec(t, `UPDATE agent_task_queue SET status = 'cancelled' WHERE id = $1`, taskID)
-	token := syntheticMulticaToken("mcn_", "c3")
+	ticket := syntheticMulticaToken("mcn_", "c3")
 	testutil.Call(t, testHandler.AckTaskCancelled, daemonTaskRequest(t, "/api/daemon/tasks/"+taskID+"/cancel-ack", taskID, map[string]any{
-		"error_message": "preserved work: " + token, "failure_reason": "worktree_finalize_failed",
+		"error_message": "preserved work: " + ticket, "failure_reason": "worktree_finalize_failed",
 	})).Want(http.StatusOK)
 	task, err := testHandler.Queries.GetAgentTask(context.Background(), util.MustParseUUID(taskID))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if task.Error.String != "preserved work: "+redactedTokenMarker || task.Status != "cancelled" || task.FailureReason.String != "worktree_finalize_failed" {
+	if task.Error.String != "preserved work: "+redactedTicketMarker || task.Status != "cancelled" || task.FailureReason.String != "worktree_finalize_failed" {
 		t.Fatalf("cancel ack: status=%s reason=%s error=%q", task.Status, task.FailureReason.String, task.Error.String)
 	}
 }

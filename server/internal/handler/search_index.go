@@ -866,7 +866,7 @@ func (h *Handler) ListSearchIndexChanges(w http.ResponseWriter, r *http.Request)
 			AfterXid:       "0",
 			AfterType:      "",
 			AfterID:        pgtype.UUID{Valid: true},
-			PageLimit:      int32(limit + 1),
+			PageLimit:      util.SatInt32(limit + 1),
 		}
 		if cur.Target != "" {
 			params.AfterXid = cur.AfterXid

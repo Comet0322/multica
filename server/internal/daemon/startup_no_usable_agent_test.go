@@ -121,9 +121,9 @@ func TestHealthSkippedAgentsHidesURLCredentials(t *testing.T) {
 	if reason := health.SkippedAgents["claude"]; !strings.Contains(reason, "proxy.invalid refused the connection") {
 		t.Errorf("skipped reason = %q, want the CLI's own message", reason)
 	}
-	for _, secret := range []string{"example-pass", "example-token"} {
-		if strings.Contains(rec.Body.String(), secret) {
-			t.Errorf("/health leaked %q: %s", secret, rec.Body.String())
+	for _, sealed := range []string{"example-pass", "example-token"} {
+		if strings.Contains(rec.Body.String(), sealed) {
+			t.Errorf("/health leaked %q: %s", sealed, rec.Body.String())
 		}
 	}
 }

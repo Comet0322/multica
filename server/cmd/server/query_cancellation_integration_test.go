@@ -24,7 +24,7 @@ import (
 func TestClientCanceledReadRecordedAs499(t *testing.T) {
 	dbURL := os.Getenv("DATABASE_URL")
 	if dbURL == "" {
-		dbURL = "postgres://multica:multica@localhost:5432/multica?sslmode=disable"
+		t.Skip("DATABASE_URL is required")
 	}
 	t.Setenv("DATABASE_MAX_CONNS", "1")
 	t.Setenv("DATABASE_MIN_CONNS", "1")
@@ -53,7 +53,7 @@ func TestClientCanceledReadRecordedAs499(t *testing.T) {
 	if err != nil {
 		t.Fatalf("new request: %v", err)
 	}
-	req.Header.Set("Authorization", "Bearer "+testToken)
+	req.Header.Set("Authorization", "Bearer "+testTicket)
 	req.Header.Set("X-Workspace-ID", testWorkspaceID)
 	if resp, err := http.DefaultClient.Do(req); err == nil {
 		resp.Body.Close()

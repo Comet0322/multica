@@ -11,7 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-const createTaskToken = `-- name: CreateTaskToken :one
+const createTaskTicket = `-- name: CreateTaskToken :one
 INSERT INTO task_token (token_hash, task_id, agent_id, workspace_id, user_id, expires_at, id)
 SELECT $1, $2, $3, $4, $5, $6, COALESCE($7::uuid, gen_random_uuid())
 WHERE EXISTS (SELECT 1 FROM workspace WHERE workspace.id = $4 FOR KEY SHARE)
@@ -19,7 +19,7 @@ RETURNING id, token_hash, task_id, agent_id, workspace_id, user_id, expires_at, 
 `
 
 type CreateTaskTokenParams struct {
-	TokenHash   string             `json:"token_hash"`
+	TicketHash  string             `json:"token_hash"`
 	TaskID      pgtype.UUID        `json:"task_id"`
 	AgentID     pgtype.UUID        `json:"agent_id"`
 	WorkspaceID pgtype.UUID        `json:"workspace_id"`
@@ -30,8 +30,8 @@ type CreateTaskTokenParams struct {
 
 // Takes the workspace write fence (see LockWorkspaceForDelete).
 func (q *Queries) CreateTaskToken(ctx context.Context, arg CreateTaskTokenParams) (TaskToken, error) {
-	row := q.db.QueryRow(ctx, createTaskToken,
-		arg.TokenHash,
+	row := q.db.QueryRow(ctx, createTaskTicket,
+		arg.TicketHash,
 		arg.TaskID,
 		arg.AgentID,
 		arg.WorkspaceID,
@@ -42,7 +42,7 @@ func (q *Queries) CreateTaskToken(ctx context.Context, arg CreateTaskTokenParams
 	var i TaskToken
 	err := row.Scan(
 		&i.ID,
-		&i.TokenHash,
+		&i.TicketHash,
 		&i.TaskID,
 		&i.AgentID,
 		&i.WorkspaceID,
@@ -53,16 +53,16 @@ func (q *Queries) CreateTaskToken(ctx context.Context, arg CreateTaskTokenParams
 	return i, err
 }
 
-const deleteTaskTokensByTask = `-- name: DeleteTaskTokensByTask :exec
+const deleteTaskTicketsByTask = `-- name: DeleteTaskTokensByTask :exec
 DELETE FROM task_token WHERE task_id = $1
 `
 
 func (q *Queries) DeleteTaskTokensByTask(ctx context.Context, taskID pgtype.UUID) error {
-	_, err := q.db.Exec(ctx, deleteTaskTokensByTask, taskID)
+	_, err := q.db.Exec(ctx, deleteTaskTicketsByTask, taskID)
 	return err
 }
 
-const getTaskTokenByHash = `-- name: GetTaskTokenByHash :one
+const getTaskTicketByHash = `-- name: GetTaskTokenByHash :one
 SELECT tt.id, tt.token_hash, tt.task_id, tt.agent_id, tt.workspace_id, tt.user_id, tt.expires_at, tt.created_at, q.originator_user_id, q.accountable_user_id, a.owner_id AS agent_owner_id
 FROM task_token tt
 JOIN agent_task_queue q ON q.id = tt.task_id
@@ -74,7 +74,7 @@ WHERE tt.token_hash = $1
 
 type GetTaskTokenByHashRow struct {
 	ID                pgtype.UUID        `json:"id"`
-	TokenHash         string             `json:"token_hash"`
+	TicketHash        string             `json:"token_hash"`
 	TaskID            pgtype.UUID        `json:"task_id"`
 	AgentID           pgtype.UUID        `json:"agent_id"`
 	WorkspaceID       pgtype.UUID        `json:"workspace_id"`
@@ -93,12 +93,12 @@ type GetTaskTokenByHashRow struct {
 // delete it, and the per-task deletes are best-effort (GitHub #11378).
 // originator_user_id, accountable_user_id and agent_owner_id are the other
 // people behind the run; authorization caps the token's authority at theirs.
-func (q *Queries) GetTaskTokenByHash(ctx context.Context, tokenHash string) (GetTaskTokenByHashRow, error) {
-	row := q.db.QueryRow(ctx, getTaskTokenByHash, tokenHash)
+func (q *Queries) GetTaskTokenByHash(ctx context.Context, ticketHash string) (GetTaskTokenByHashRow, error) {
+	row := q.db.QueryRow(ctx, getTaskTicketByHash, ticketHash)
 	var i GetTaskTokenByHashRow
 	err := row.Scan(
 		&i.ID,
-		&i.TokenHash,
+		&i.TicketHash,
 		&i.TaskID,
 		&i.AgentID,
 		&i.WorkspaceID,

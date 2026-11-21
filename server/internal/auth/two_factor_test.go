@@ -9,7 +9,7 @@ import (
 )
 
 // The RFC 6238 Appendix B secret ("12345678901234567890") in base32.
-const rfc6238Secret = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"
+const rfc6238Sealed = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"
 
 func TestTOTPCodeMatchesRFC6238Vectors(t *testing.T) {
 	// Appendix B lists 8-digit SHA-1 codes; a 6-digit code is their last six
@@ -26,7 +26,7 @@ func TestTOTPCodeMatchesRFC6238Vectors(t *testing.T) {
 		{20000000000, "353130"},
 	}
 	for _, v := range vectors {
-		got, err := TOTPCode(rfc6238Secret, TOTPStep(time.Unix(v.unix, 0)))
+		got, err := TOTPCode(rfc6238Sealed, TOTPStep(time.Unix(v.unix, 0)))
 		if err != nil {
 			t.Fatalf("TOTPCode at %d: %v", v.unix, err)
 		}
@@ -40,11 +40,11 @@ func TestMatchTOTPAcceptsOneStepEitherSide(t *testing.T) {
 	now := time.Unix(1111111111, 0)
 	current := TOTPStep(now)
 	for offset := int64(-2); offset <= 2; offset++ {
-		code, err := TOTPCode(rfc6238Secret, current+offset)
+		code, err := TOTPCode(rfc6238Sealed, current+offset)
 		if err != nil {
 			t.Fatal(err)
 		}
-		step, ok, err := MatchTOTP(rfc6238Secret, code, now)
+		step, ok, err := MatchTOTP(rfc6238Sealed, code, now)
 		if err != nil {
 			t.Fatalf("offset %d: %v", offset, err)
 		}
@@ -61,12 +61,12 @@ func TestMatchTOTPAcceptsOneStepEitherSide(t *testing.T) {
 func TestMatchTOTPRejectsMalformedInput(t *testing.T) {
 	now := time.Unix(1111111111, 0)
 	for _, code := range []string{"", "12345", "1234567", "12345a", "０５０４７１"} {
-		if _, ok, err := MatchTOTP(rfc6238Secret, code, now); ok || err != nil {
+		if _, ok, err := MatchTOTP(rfc6238Sealed, code, now); ok || err != nil {
 			t.Errorf("MatchTOTP(%q) = %v, %v; want no match and no error", code, ok, err)
 		}
 	}
 	// Surrounding whitespace is what a paste adds; it is not a different code.
-	if _, ok, err := MatchTOTP(rfc6238Secret, " 050471\n", now); !ok || err != nil {
+	if _, ok, err := MatchTOTP(rfc6238Sealed, " 050471\n", now); !ok || err != nil {
 		t.Errorf("a padded code should match, got %v, %v", ok, err)
 	}
 	// A secret that is not base32 is reported, whatever the code looks like.
@@ -99,7 +99,7 @@ func TestGenerateTOTPSecret(t *testing.T) {
 }
 
 func TestTOTPURL(t *testing.T) {
-	parsed, err := url.Parse(TOTPURL("person+tag@example.com", rfc6238Secret))
+	parsed, err := url.Parse(TOTPURL("person+tag@example.com", rfc6238Sealed))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -111,7 +111,7 @@ func TestTOTPURL(t *testing.T) {
 	}
 	q := parsed.Query()
 	want := map[string]string{
-		"secret": rfc6238Secret, "issuer": "Multica", "algorithm": "SHA1", "digits": "6", "period": "30",
+		"secret": rfc6238Sealed, "issuer": "Multica", "algorithm": "SHA1", "digits": "6", "period": "30",
 	}
 	for key, value := range want {
 		if q.Get(key) != value {
@@ -178,7 +178,7 @@ func TestNormalizeRecoveryCode(t *testing.T) {
 }
 
 func TestTwoFactorVerificationCodesHaveTheirOwnKey(t *testing.T) {
-	t.Setenv(VerificationCodeSecretEnv, "two-factor-test-secret")
+	t.Setenv(VerificationCodeSealedEnv, "two-factor-test-secret")
 	const email, code = "user@example.com", "123456"
 	setup := HashVerificationCodeFor(VerificationPurposeTwoFactor, email, code)
 	if setup == HashVerificationCodeFor(VerificationPurposeLogin, email, code) ||

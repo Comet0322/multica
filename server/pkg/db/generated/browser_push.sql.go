@@ -88,7 +88,7 @@ type ListBrowserPushRow struct {
 	UserID         pgtype.UUID        `json:"user_id"`
 	LoginID        string             `json:"login_id"`
 	P256dh         string             `json:"p256dh"`
-	AuthSecret     string             `json:"auth_secret"`
+	AuthSealed     string             `json:"auth_secret"`
 	ApplicationKey string             `json:"application_key"`
 	ExpiresAt      pgtype.Timestamptz `json:"expires_at"`
 	FocusedTab     string             `json:"focused_tab"`
@@ -117,7 +117,7 @@ func (q *Queries) ListBrowserPush(ctx context.Context, arg ListBrowserPushParams
 			&i.UserID,
 			&i.LoginID,
 			&i.P256dh,
-			&i.AuthSecret,
+			&i.AuthSealed,
 			&i.ApplicationKey,
 			&i.ExpiresAt,
 			&i.FocusedTab,
@@ -191,7 +191,7 @@ type SubscribeBrowserParams struct {
 	UserID         pgtype.UUID        `json:"user_id"`
 	LoginID        string             `json:"login_id"`
 	P256dh         string             `json:"p256dh"`
-	AuthSecret     string             `json:"auth_secret"`
+	AuthSealed     string             `json:"auth_secret"`
 	ApplicationKey string             `json:"application_key"`
 	ExpiresAt      pgtype.Timestamptz `json:"expires_at"`
 	Classic        bool               `json:"classic"`
@@ -204,7 +204,7 @@ func (q *Queries) SubscribeBrowser(ctx context.Context, arg SubscribeBrowserPara
 		arg.UserID,
 		arg.LoginID,
 		arg.P256dh,
-		arg.AuthSecret,
+		arg.AuthSealed,
 		arg.ApplicationKey,
 		arg.ExpiresAt,
 		arg.Classic,

@@ -27,8 +27,8 @@ import (
 // totals are not affected by rows other tests leave in the shared workspace.
 func searchIndexWorkspace(t *testing.T, prefix string) string {
 	t.Helper()
-	token := fmt.Sprintf("%d", time.Now().UnixNano())
-	wsID := dbfx.Workspace(t, "Search index "+token, "search-index-"+token, testutil.Cols{"issue_prefix": prefix})
+	ticket := fmt.Sprintf("%d", time.Now().UnixNano())
+	wsID := dbfx.Workspace(t, "Search index "+ticket, "search-index-"+ticket, testutil.Cols{"issue_prefix": prefix})
 	// Registered before any fixture row, so it runs after their cleanups and
 	// also removes the change rows those deletes log.
 	t.Cleanup(func() {
@@ -183,7 +183,7 @@ func TestSearchIndexChangesBatchesCommentProjects(t *testing.T) {
 	}
 	inside, outside := cursor(f.insider), cursor(f.outsider)
 	first := dbfx.Comment(t, issue, "first")
-	secret := dbfx.Comment(t, f.secretIssue, "private")
+	sealed := dbfx.Comment(t, f.sealedIssue, "private")
 	unassigned := dbfx.Comment(t, f.publicIssue, "no project")
 	second := dbfx.Comment(t, issue, "second")
 	removed := dbfx.Comment(t, issue, "removed")
@@ -198,8 +198,8 @@ func TestSearchIndexChangesBatchesCommentProjects(t *testing.T) {
 		live, deleted     []string
 		lookups           int
 	}{
-		{"hidden project", f.outsider, outside, []string{first, second, unassigned}, []string{secret, removed}, 1},
-		{"all projects visible", f.insider, inside, []string{first, second, secret, unassigned}, []string{removed}, 0},
+		{"hidden project", f.outsider, outside, []string{first, second, unassigned}, []string{sealed, removed}, 1},
+		{"all projects visible", f.insider, inside, []string{first, second, sealed, unassigned}, []string{removed}, 0},
 		{"no changes", f.outsider, cursor(f.outsider), nil, nil, 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

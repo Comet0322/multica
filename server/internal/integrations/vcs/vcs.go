@@ -121,21 +121,21 @@ type Provider interface {
 	// VerifySignature authenticates the raw body against the connection's
 	// stored secret. Forgejo/Gitea use HMAC-SHA256 (X-Gitea-Signature);
 	// GitLab uses a plaintext token compare (X-Gitlab-Token).
-	VerifySignature(secret string, h http.Header, body []byte) bool
+	VerifySignature(sealed string, h http.Header, body []byte) bool
 	// ParsePullRequest decodes a pull/merge request webhook body.
 	ParsePullRequest(body []byte) (PullRequestEvent, error)
 	// ParseCIStatus decodes a commit-status / pipeline webhook body.
 	ParseCIStatus(body []byte) (CIStatusEvent, error)
 	// ValidateToken confirms the token works against instanceURL and returns
 	// the authenticated account. Maps a 401/403 to ErrUnauthorized.
-	ValidateToken(ctx context.Context, instanceURL, token string) (Account, error)
+	ValidateToken(ctx context.Context, instanceURL, ticket string) (Account, error)
 }
 
 // RepositoryAccessChecker verifies that the connection token can read the
 // exact repository named by a GitLab system-hook event. Workspace registration
 // is an allowlist, not proof of provider access.
 type RepositoryAccessChecker interface {
-	RepositoryReadable(ctx context.Context, instanceURL, owner, name, token string) (bool, error)
+	RepositoryReadable(ctx context.Context, instanceURL, owner, name, ticket string) (bool, error)
 }
 
 // PullRequestStatsFetcher looks up a pull request's diff stats when the
@@ -143,7 +143,7 @@ type RepositoryAccessChecker interface {
 // additions/deletions/changed-files fields, so without a lookup every GitLab
 // row stores 0/0/0 and the UI hides the "+x -y" segment.
 type PullRequestStatsFetcher interface {
-	PullRequestStats(ctx context.Context, instanceURL, owner, name string, number int32, token string) (PullRequestStats, error)
+	PullRequestStats(ctx context.Context, instanceURL, owner, name string, number int32, ticket string) (PullRequestStats, error)
 }
 
 // PullRequestStats is the diff summary returned by PullRequestStatsFetcher.

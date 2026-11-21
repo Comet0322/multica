@@ -105,7 +105,7 @@ func (d *Daemon) cliAppsActivateHandler() http.HandlerFunc {
 			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 			return
 		}
-		activeTask, bearerToken, authResult := d.activeRepoCheckoutTaskWithToken(r)
+		activeTask, carrierTicket, authResult := d.activeRepoCheckoutTaskWithToken(r)
 		if authResult != repoCheckoutAuthOK {
 			d.writeRepoCheckoutAuthError(w, authResult)
 			return
@@ -152,7 +152,7 @@ func (d *Daemon) cliAppsActivateHandler() http.HandlerFunc {
 			writeCLIAppError(w, http.StatusConflict, "account_not_connected", msg, larkApp.MCPUnavailable)
 			return
 		}
-		if strings.TrimSpace(activeTask.AppsGatewayToken) == "" || strings.TrimSpace(larkApp.CLIAppID) == "" {
+		if strings.TrimSpace(activeTask.AppsGatewayTicket) == "" || strings.TrimSpace(larkApp.CLIAppID) == "" {
 			writeCLIAppError(w, http.StatusServiceUnavailable, "proxy_unavailable", "Feishu / Lark proxy credentials are unavailable for this run.", larkApp.MCPUnavailable)
 			return
 		}
@@ -199,7 +199,7 @@ func (d *Daemon) cliAppsActivateHandler() http.HandlerFunc {
 			return
 		}
 
-		binding, stillActive, err := d.registerLarkProxyIfTaskActive(bearerToken, activeTask.TaskID, proxyURL, activeTask.AppsGatewayToken)
+		binding, stillActive, err := d.registerLarkProxyIfTaskActive(carrierTicket, activeTask.TaskID, proxyURL, activeTask.AppsGatewayTicket)
 		if !stillActive {
 			d.writeRepoCheckoutAuthError(w, repoCheckoutAuthUnknownCredential)
 			return
@@ -216,7 +216,7 @@ func (d *Daemon) cliAppsActivateHandler() http.HandlerFunc {
 			"LARKSUITE_CLI_PROXY_ENABLE":      "1",
 			"LARKSUITE_CLI_PROXY_ADDRESS":     binding.ProxyAddress,
 			"LARKSUITE_CLI_CA_PATH":           binding.CACertPath,
-			"LARKSUITE_CLI_USER_ACCESS_TOKEN": binding.PlaceholderToken,
+			"LARKSUITE_CLI_USER_ACCESS_TOKEN": binding.PlaceholderTicket,
 			"LARKSUITE_CLI_APP_ID":            strings.TrimSpace(larkApp.CLIAppID),
 			"LARKSUITE_CLI_BRAND":             connectedapps.NormalizeLarkBrand(larkApp.CLIBrand),
 			"LARKSUITE_CLI_STRICT_MODE":       "user",

@@ -91,7 +91,7 @@ func authenticatedDaemonOwnerID(r *http.Request) string {
 	if ownerID := strings.TrimSpace(middleware.DaemonTokenOwnerIDFromContext(r.Context())); ownerID != "" {
 		return ownerID
 	}
-	if middleware.DaemonAuthPathFromContext(r.Context()) == middleware.DaemonAuthPathDaemonToken {
+	if middleware.DaemonAuthPathFromContext(r.Context()) == middleware.DaemonAuthPathDaemonTicket {
 		return ""
 	}
 	return strings.TrimSpace(requestUserID(r))
@@ -619,10 +619,10 @@ func (h *Handler) hydrateExternalGitHubPRForLink(ctx context.Context, workspaceI
 
 	// Prefer a connected GitHub App installation token if this workspace
 	// already covers owner/repo; otherwise fetch publicly via GitHub REST API.
-	var token string
+	var ticket string
 	var installationID int64
 	if tok, instID, err := h.issueRepositoryToken(reqCtx, uuidToString(workspaceID), owner, repo, nil); err == nil && tok != "" {
-		token = tok
+		ticket = tok
 		installationID = instID
 	}
 
@@ -634,8 +634,8 @@ func (h *Handler) hydrateExternalGitHubPRForLink(ctx context.Context, workspaceI
 	req.Header.Set("Accept", "application/vnd.github+json")
 	req.Header.Set("User-Agent", "multica")
 	req.Header.Set("X-GitHub-Api-Version", "2022-11-28")
-	if token != "" {
-		req.Header.Set("Authorization", "Bearer "+token)
+	if ticket != "" {
+		req.Header.Set("Authorization", "Bearer "+ticket)
 	}
 	res, err := (&http.Client{Timeout: 5 * time.Second}).Do(req)
 	if err != nil {

@@ -12,8 +12,8 @@ import (
 )
 
 func TestAuth_RejectsMCPScopedPATOnRESTAPI(t *testing.T) {
-	rawToken := "mul_mcp_only_token_123456"
-	hash := auth.HashToken(rawToken)
+	rawTicket := "mul_mcp_only_token_123456"
+	hash := auth.HashToken(rawTicket)
 
 	rdb, mock := redismock.NewClientMock()
 	cache := auth.NewPATCache(rdb)
@@ -26,7 +26,7 @@ func TestAuth_RejectsMCPScopedPATOnRESTAPI(t *testing.T) {
 	}))
 
 	req := httptest.NewRequest(http.MethodGet, "/api/issues", nil)
-	req.Header.Set("Authorization", "Bearer "+rawToken)
+	req.Header.Set("Authorization", "Bearer "+rawTicket)
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
 
@@ -39,8 +39,8 @@ func TestAuth_RejectsMCPScopedPATOnRESTAPI(t *testing.T) {
 }
 
 func TestDaemonAuth_RejectsMCPScopedPAT(t *testing.T) {
-	rawToken := "mul_mcp_only_daemon_123456"
-	hash := auth.HashToken(rawToken)
+	rawTicket := "mul_mcp_only_daemon_123456"
+	hash := auth.HashToken(rawTicket)
 
 	rdb, mock := redismock.NewClientMock()
 	cache := auth.NewPATCache(rdb)
@@ -53,7 +53,7 @@ func TestDaemonAuth_RejectsMCPScopedPAT(t *testing.T) {
 	}))
 
 	req := httptest.NewRequest(http.MethodPost, "/api/daemon/register", nil)
-	req.Header.Set("Authorization", "Bearer "+rawToken)
+	req.Header.Set("Authorization", "Bearer "+rawTicket)
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
 
@@ -66,8 +66,8 @@ func TestDaemonAuth_RejectsMCPScopedPAT(t *testing.T) {
 }
 
 func TestDaemonAuth_AttachesWorkspaceBoundPATContext(t *testing.T) {
-	rawToken := "mul_full_ws_bound_daemon_123456"
-	hash := auth.HashToken(rawToken)
+	rawTicket := "mul_full_ws_bound_daemon_123456"
+	hash := auth.HashToken(rawTicket)
 
 	rdb, mock := redismock.NewClientMock()
 	cache := auth.NewPATCache(rdb)
@@ -81,7 +81,7 @@ func TestDaemonAuth_AttachesWorkspaceBoundPATContext(t *testing.T) {
 	}))
 
 	req := httptest.NewRequest(http.MethodGet, "/api/daemon/workspaces", nil)
-	req.Header.Set("Authorization", "Bearer "+rawToken)
+	req.Header.Set("Authorization", "Bearer "+rawTicket)
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
 
@@ -128,8 +128,8 @@ func TestMCPAuth_EnforcesPATOnlyAndStampsMCPActorSource(t *testing.T) {
 	})
 
 	t.Run("accepts mul_ PAT and strips forged headers", func(t *testing.T) {
-		rawToken := "mul_valid_mcp_token_987654"
-		hash := auth.HashToken(rawToken)
+		rawTicket := "mul_valid_mcp_token_987654"
+		hash := auth.HashToken(rawTicket)
 		rdb, mock := redismock.NewClientMock()
 		cache := auth.NewPATCache(rdb)
 		mock.ExpectGet("mul:auth:pat:v4:" + hash).SetVal(`{"u":"user-42","p":"mul_valid_mc","s":["mcp:read"],"w":"ws-9"}`)
@@ -145,7 +145,7 @@ func TestMCPAuth_EnforcesPATOnlyAndStampsMCPActorSource(t *testing.T) {
 		}))
 
 		req := httptest.NewRequest(http.MethodPost, "/mcp", nil)
-		req.Header.Set("Authorization", "Bearer "+rawToken)
+		req.Header.Set("Authorization", "Bearer "+rawTicket)
 		req.Header.Set("X-Actor-Source", "member")
 		req.Header.Set("X-Agent-ID", "forged-agent")
 		req.Header.Set("X-User-ID", "forged-user")

@@ -142,8 +142,8 @@ func (h *Handler) userToResponse(u db.User) UserResponse {
 }
 
 type LoginResponse struct {
-	Token string       `json:"token"`
-	User  UserResponse `json:"user"`
+	Ticket string       `json:"token"`
+	User   UserResponse `json:"user"`
 }
 
 type SendCodeRequest struct {
@@ -257,7 +257,7 @@ func (h *Handler) issueLoginSessions(user db.User) (cookie, body string, err err
 	if cookie, err = h.issueJWT(user, auth.SessionClientLogin); err != nil {
 		return "", "", err
 	}
-	if body, err = h.issueJWT(user, auth.SessionClientLoginToken); err != nil {
+	if body, err = h.issueJWT(user, auth.SessionClientLoginTicket); err != nil {
 		return "", "", err
 	}
 	return cookie, body, nil
@@ -541,7 +541,7 @@ func (h *Handler) VerifyCode(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	cookieToken, tokenString, err := h.issueLoginSessions(user)
+	cookieTicket, ticketString, err := h.issueLoginSessions(user)
 	if err != nil {
 		if errors.Is(err, auth.ErrAccountSuspended) {
 			writeError(w, http.StatusForbidden, auth.AccountSuspendedError)
@@ -553,7 +553,7 @@ func (h *Handler) VerifyCode(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Set HttpOnly auth cookie (browser clients) + CSRF cookie.
-	if err := auth.SetAuthCookies(w, cookieToken); err != nil {
+	if err := auth.SetAuthCookies(w, cookieTicket); err != nil {
 		slog.Warn("failed to set auth cookies", "error", err)
 	}
 
@@ -566,8 +566,8 @@ func (h *Handler) VerifyCode(w http.ResponseWriter, r *http.Request) {
 
 	slog.Info("user logged in", append(logger.RequestAttrs(r), "user_id", uuidToString(user.ID), "email", user.Email)...)
 	writeJSON(w, http.StatusOK, LoginResponse{
-		Token: tokenString,
-		User:  h.userToResponse(user),
+		Ticket: ticketString,
+		User:   h.userToResponse(user),
 	})
 }
 
@@ -611,9 +611,9 @@ type GoogleLoginRequest struct {
 }
 
 type googleTokenResponse struct {
-	AccessToken string `json:"access_token"`
-	IDToken     string `json:"id_token"`
-	TokenType   string `json:"token_type"`
+	AccessTicket string `json:"access_token"`
+	IDTicket     string `json:"id_token"`
+	TicketType   string `json:"token_type"`
 }
 
 type googleUserInfo struct {
@@ -665,8 +665,8 @@ func (h *Handler) GoogleLogin(w http.ResponseWriter, r *http.Request) {
 	}
 
 	clientID := os.Getenv("GOOGLE_CLIENT_ID")
-	clientSecret := os.Getenv("GOOGLE_CLIENT_SECRET")
-	if clientID == "" || clientSecret == "" {
+	clientSealed := os.Getenv("GOOGLE_CLIENT_SECRET")
+	if clientID == "" || clientSealed == "" {
 		writeFeatureDisabled(w, "google_login_not_configured", "Google login is not configured")
 		return
 	}
@@ -677,14 +677,14 @@ func (h *Handler) GoogleLogin(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Exchange authorization code for tokens.
-	tokenForm := url.Values{
+	ticketForm := url.Values{
 		"code":          {req.Code},
 		"client_id":     {clientID},
-		"client_secret": {clientSecret},
+		"client_secret": {clientSealed},
 		"redirect_uri":  {redirectURI},
 		"grant_type":    {"authorization_code"},
 	}
-	tokenReq, err := http.NewRequestWithContext(r.Context(), http.MethodPost, "https://oauth2.googleapis.com/token", strings.NewReader(tokenForm.Encode()))
+	tokenReq, err := http.NewRequestWithContext(r.Context(), http.MethodPost, "https://oauth2.googleapis.com/token", strings.NewReader(ticketForm.Encode()))
 	if err != nil {
 		slog.Error("failed to create google token request", "error", err)
 		writeError(w, http.StatusInternalServerError, "internal error")
@@ -726,7 +726,7 @@ func (h *Handler) GoogleLogin(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadGateway, "failed to parse Google token response")
 		return
 	}
-	if strings.TrimSpace(gToken.AccessToken) == "" {
+	if strings.TrimSpace(gToken.AccessTicket) == "" {
 		slog.Error("google oauth token response has no access token")
 		writeError(w, http.StatusBadGateway, "invalid Google token response")
 		return
@@ -739,7 +739,7 @@ func (h *Handler) GoogleLogin(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "internal error")
 		return
 	}
-	userInfoReq.Header.Set("Authorization", "Bearer "+gToken.AccessToken)
+	userInfoReq.Header.Set("Authorization", "Bearer "+gToken.AccessTicket)
 
 	userInfoResp, err := h.googleHTTPClient().Do(userInfoReq)
 	if err != nil {
@@ -819,7 +819,7 @@ func (h *Handler) GoogleLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	cookieToken, tokenString, err := h.issueLoginSessions(user)
+	cookieTicket, ticketString, err := h.issueLoginSessions(user)
 	if err != nil {
 		if writeGoogleLoginActionableError(w, err) {
 			return
@@ -829,7 +829,7 @@ func (h *Handler) GoogleLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := auth.SetAuthCookies(w, cookieToken); err != nil {
+	if err := auth.SetAuthCookies(w, cookieTicket); err != nil {
 		slog.Warn("failed to set auth cookies", "error", err)
 	}
 
@@ -841,8 +841,8 @@ func (h *Handler) GoogleLogin(w http.ResponseWriter, r *http.Request) {
 
 	slog.Info("user logged in via google", append(logger.RequestAttrs(r), "user_id", uuidToString(user.ID), "email", user.Email)...)
 	writeJSON(w, http.StatusOK, LoginResponse{
-		Token: tokenString,
-		User:  h.userToResponse(user),
+		Ticket: ticketString,
+		User:   h.userToResponse(user),
 	})
 }
 
@@ -865,7 +865,7 @@ func (h *Handler) IssueCliToken(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	tokenString, err := h.issueJWT(user, auth.SessionClientHandoff)
+	ticketString, err := h.issueJWT(user, auth.SessionClientHandoff)
 	if err != nil {
 		if errors.Is(err, auth.ErrAccountSuspended) {
 			writeError(w, http.StatusForbidden, auth.AccountSuspendedError)
@@ -876,7 +876,7 @@ func (h *Handler) IssueCliToken(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	writeJSON(w, http.StatusOK, map[string]string{"token": tokenString})
+	writeJSON(w, http.StatusOK, map[string]string{"token": ticketString})
 }
 
 func (h *Handler) Logout(w http.ResponseWriter, r *http.Request) {

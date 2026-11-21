@@ -22,7 +22,7 @@ func TestTaskTokenRejectedAfterOfflineSweepFailsTask(t *testing.T) {
 
 	issueID, agentID, taskID := setupSweeperTestFixture(t, "running")
 	t.Cleanup(func() { cleanupSweeperFixture(t, issueID, agentID) })
-	token := mintAgentTaskToken(t, agentID, taskID, testUserID)
+	ticket := mintAgentTaskToken(t, agentID, taskID, testUserID)
 
 	getIssue := func(t *testing.T) int {
 		t.Helper()
@@ -30,7 +30,7 @@ func TestTaskTokenRejectedAfterOfflineSweepFailsTask(t *testing.T) {
 		if err != nil {
 			t.Fatalf("create request: %v", err)
 		}
-		req.Header.Set("Authorization", "Bearer "+token)
+		req.Header.Set("Authorization", "Bearer "+ticket)
 		resp, err := http.DefaultClient.Do(req)
 		if err != nil {
 			t.Fatalf("perform request: %v", err)
@@ -64,7 +64,7 @@ func TestTaskTokenRejectedAfterOfflineSweepFailsTask(t *testing.T) {
 	// The precondition the bug needs: the sweep left the token row in place.
 	var rows int
 	if err := testPool.QueryRow(ctx,
-		`SELECT count(*) FROM task_token WHERE token_hash = $1`, auth.HashToken(token),
+		`SELECT count(*) FROM task_token WHERE token_hash = $1`, auth.HashToken(ticket),
 	).Scan(&rows); err != nil {
 		t.Fatalf("count task tokens: %v", err)
 	}
@@ -88,7 +88,7 @@ func TestTaskTokenLiveOnlyWhileTaskIsLive(t *testing.T) {
 
 	issueID, agentID, taskID := setupSweeperTestFixture(t, "running")
 	t.Cleanup(func() { cleanupSweeperFixture(t, issueID, agentID) })
-	token := mintAgentTaskToken(t, agentID, taskID, testUserID)
+	ticket := mintAgentTaskToken(t, agentID, taskID, testUserID)
 	queries := db.New(testPool)
 
 	for _, tc := range []struct {
@@ -110,7 +110,7 @@ func TestTaskTokenLiveOnlyWhileTaskIsLive(t *testing.T) {
 			); err != nil {
 				t.Fatalf("set task status: %v", err)
 			}
-			_, err := queries.GetTaskTokenByHash(ctx, auth.HashToken(token))
+			_, err := queries.GetTaskTokenByHash(ctx, auth.HashToken(ticket))
 			if tc.live && err != nil {
 				t.Fatalf("live task: GetTaskTokenByHash error = %v, want the token", err)
 			}

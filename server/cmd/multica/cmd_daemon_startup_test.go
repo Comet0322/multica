@@ -130,7 +130,7 @@ func TestManualRestartChecksCurrentAccountAndServer(t *testing.T) {
 		fmt.Fprint(w, `{"id":"owner"}`)
 	}))
 	defer api.Close()
-	if err := cli.SaveCLIConfigForProfile(cli.CLIConfig{ServerURL: api.URL, Token: "mul_test"}, profile); err != nil {
+	if err := cli.SaveCLIConfigForProfile(cli.CLIConfig{ServerURL: api.URL, Ticket: "mul_test"}, profile); err != nil {
 		t.Fatal(err)
 	}
 	cmd := newRestartTestCmd(t, profile)

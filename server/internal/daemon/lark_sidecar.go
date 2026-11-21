@@ -53,8 +53,8 @@ const (
 )
 
 var allowedLarkSidecarHosts = map[string]bool{
-	"open.feishu.cn":    true,
-	"mcp.feishu.cn":     true,
+	"open.feishu.cn":     true,
+	"mcp.feishu.cn":      true,
 	"open.larksuite.com": true,
 	"mcp.larksuite.com":  true,
 }
@@ -73,18 +73,18 @@ type larkSidecarOptions struct {
 }
 
 type larkSidecarBroker struct {
-	server           *http.Server
-	handler          *larkSidecarHandler
-	listener         net.Listener
-	cancel           context.CancelFunc
-	proxyKey         string
-	placeholderToken string
-	caCertPath       string
-	ownedCADir       string
-	appID            string
-	brand            string
-	cliBinary        string
-	once             sync.Once
+	server            *http.Server
+	handler           *larkSidecarHandler
+	listener          net.Listener
+	cancel            context.CancelFunc
+	proxyKey          string
+	placeholderTicket string
+	caCertPath        string
+	ownedCADir        string
+	appID             string
+	brand             string
+	cliBinary         string
+	once              sync.Once
 }
 
 func (b *larkSidecarBroker) Close() {
@@ -122,7 +122,7 @@ func (b *larkSidecarBroker) EnvVars() map[string]string {
 		"LARKSUITE_CLI_PROXY_ENABLE":      "1",
 		"LARKSUITE_CLI_PROXY_ADDRESS":     "http://" + b.listener.Addr().String(),
 		"LARKSUITE_CLI_CA_PATH":           b.caCertPath,
-		"LARKSUITE_CLI_USER_ACCESS_TOKEN": b.placeholderToken,
+		"LARKSUITE_CLI_USER_ACCESS_TOKEN": b.placeholderTicket,
 		"LARKSUITE_CLI_APP_ID":            b.appID,
 		"LARKSUITE_CLI_BRAND":             b.brand,
 		"LARKSUITE_CLI_STRICT_MODE":       "user",
@@ -165,7 +165,7 @@ func startTaskLarkSidecar(
 	lifetimeCtx context.Context,
 	taskID string,
 	apps []runtimeapps.ConnectedApp,
-	gatewayToken string,
+	gatewayTicket string,
 	serverBaseURL string,
 	httpClient *http.Client,
 	logger *slog.Logger,
@@ -186,7 +186,7 @@ func startTaskLarkSidecar(
 			break
 		}
 	}
-	if larkApp == nil || strings.TrimSpace(gatewayToken) == "" {
+	if larkApp == nil || strings.TrimSpace(gatewayTicket) == "" {
 		return nil, nil
 	}
 	proxyURL := strings.TrimSpace(larkApp.CLIProxyURL)
@@ -208,7 +208,7 @@ func startTaskLarkSidecar(
 	if _, err := rand.Read(placeholderBytes); err != nil {
 		return nil, fmt.Errorf("lark sidecar: generate placeholder token: %w", err)
 	}
-	placeholderToken := "multica-proxy-" + hex.EncodeToString(placeholderBytes)
+	placeholderTicket := "multica-proxy-" + hex.EncodeToString(placeholderBytes)
 
 	caPEM, leafCert, err := generateTaskLarkSidecarTLS()
 	if err != nil {
@@ -262,18 +262,18 @@ func startTaskLarkSidecar(
 	brokerCtx, brokerCancel := context.WithCancel(lifetimeCtx)
 	brand := connectedapps.NormalizeLarkBrand(larkApp.CLIBrand)
 	handler := &larkSidecarHandler{
-		ctx:              brokerCtx,
-		taskID:           taskID,
-		key:              []byte(proxyKey),
-		placeholderToken: placeholderToken,
-		leafCert:         leafCert,
-		proxyURL:         proxyURL,
-		gatewayToken:     gatewayToken,
-		client:           httpClient,
-		logger:           logger,
-		now:              time.Now,
-		activeConns:      make(map[net.Conn]struct{}),
-		activeInner:      make(map[*http.Server]struct{}),
+		ctx:               brokerCtx,
+		taskID:            taskID,
+		key:               []byte(proxyKey),
+		placeholderTicket: placeholderTicket,
+		leafCert:          leafCert,
+		proxyURL:          proxyURL,
+		gatewayTicket:     gatewayTicket,
+		client:            httpClient,
+		logger:            logger,
+		now:               time.Now,
+		activeConns:       make(map[net.Conn]struct{}),
+		activeInner:       make(map[*http.Server]struct{}),
 	}
 	server := &http.Server{
 		Handler:           handler,
@@ -281,17 +281,17 @@ func startTaskLarkSidecar(
 		BaseContext:       func(net.Listener) context.Context { return brokerCtx },
 	}
 	broker := &larkSidecarBroker{
-		server:           server,
-		handler:          handler,
-		listener:         listener,
-		cancel:           brokerCancel,
-		proxyKey:         proxyKey,
-		placeholderToken: placeholderToken,
-		caCertPath:       caCertPath,
-		ownedCADir:       ownedCADir,
-		appID:            strings.TrimSpace(larkApp.CLIAppID),
-		brand:            brand,
-		cliBinary:        cliBinary,
+		server:            server,
+		handler:           handler,
+		listener:          listener,
+		cancel:            brokerCancel,
+		proxyKey:          proxyKey,
+		placeholderTicket: placeholderTicket,
+		caCertPath:        caCertPath,
+		ownedCADir:        ownedCADir,
+		appID:             strings.TrimSpace(larkApp.CLIAppID),
+		brand:             brand,
+		cliBinary:         cliBinary,
 	}
 	go func() {
 		if serveErr := server.Serve(listener); serveErr != nil && !errors.Is(serveErr, http.ErrServerClosed) && logger != nil {
@@ -374,16 +374,16 @@ func randomCertSerial() (*big.Int, error) {
 }
 
 type larkSidecarHandler struct {
-	ctx              context.Context
-	taskID           string
-	key              []byte
-	placeholderToken string
-	leafCert         tls.Certificate
-	proxyURL         string
-	gatewayToken     string
-	client           *http.Client
-	logger           *slog.Logger
-	now              func() time.Time
+	ctx               context.Context
+	taskID            string
+	key               []byte
+	placeholderTicket string
+	leafCert          tls.Certificate
+	proxyURL          string
+	gatewayTicket     string
+	client            *http.Client
+	logger            *slog.Logger
+	now               func() time.Time
 
 	activeMu    sync.Mutex
 	closed      bool
@@ -554,10 +554,10 @@ func (h *larkSidecarHandler) serveDecryptedProxyRequest(w http.ResponseWriter, r
 }
 
 func (h *larkSidecarHandler) verifyPlaceholderAuth(r *http.Request) (identity, authHeader string, ok bool) {
-	if h.placeholderToken == "" {
+	if h.placeholderTicket == "" {
 		return "", "", false
 	}
-	want := []byte(h.placeholderToken)
+	want := []byte(h.placeholderTicket)
 	if auth := r.Header.Get("Authorization"); auth != "" {
 		if tok, cut := strings.CutPrefix(auth, "Bearer "); cut && hmac.Equal([]byte(tok), want) {
 			return "user", "Authorization", true
@@ -637,7 +637,7 @@ func (h *larkSidecarHandler) forwardToMulticaProxy(
 		http.Error(w, "failed to construct proxy request", http.StatusInternalServerError)
 		return
 	}
-	req.Header.Set("Authorization", "Bearer "+h.gatewayToken)
+	req.Header.Set("Authorization", "Bearer "+h.gatewayTicket)
 	req.Header.Set(connectedapps.HeaderLarkProxyTarget, "https://"+targetHost)
 	req.Header.Set(connectedapps.HeaderLarkProxyMethod, r.Method)
 	req.Header.Set(connectedapps.HeaderLarkProxyPath, r.URL.RequestURI())

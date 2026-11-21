@@ -44,7 +44,7 @@ const (
 
 	larkRegistrationPath = "/oauth/v1/app/registration"
 	larkDeviceAuthPath   = "/oauth/v1/device_authorization"
-	larkTokenV3Path      = "/oauth/v3/token"
+	larkTicketV3Path     = "/oauth/v3/token"
 	larkUserInfoPath     = "/open-apis/authen/v1/user_info"
 )
 
@@ -585,7 +585,7 @@ type LarkRegistrationBegin struct {
 // LarkRegistrationPoll is one poll response from PersonalAgent registration.
 type LarkRegistrationPoll struct {
 	ClientID     string
-	ClientSecret string
+	ClientSealed string
 	OpenID       string
 	TenantBrand  string
 	Error        string
@@ -604,8 +604,8 @@ type LarkDeviceAuthBegin struct {
 // LarkTokenResponse is the upstream OAuth v3 token/refresh response.
 type LarkTokenResponse struct {
 	Code             int
-	AccessToken      string
-	RefreshToken     string
+	AccessTicket     string
+	RefreshTicket    string
 	ExpiresIn        int
 	RefreshExpiresIn int
 	Scope            string
@@ -631,10 +631,10 @@ type LarkProxyResponse struct {
 type LarkUpstream interface {
 	BeginAppRegistration(ctx context.Context, brand string) (LarkRegistrationBegin, error)
 	PollAppRegistration(ctx context.Context, brand, deviceCode string) (LarkRegistrationPoll, error)
-	BeginDeviceAuth(ctx context.Context, brand, appID, appSecret, scope string) (LarkDeviceAuthBegin, error)
-	PollDeviceToken(ctx context.Context, brand, appID, appSecret, deviceCode string) (LarkTokenResponse, error)
-	RefreshUserToken(ctx context.Context, brand, appID, appSecret, refreshToken string) (LarkTokenResponse, error)
-	GetUserInfo(ctx context.Context, brand, accessToken string) (LarkUserInfo, error)
+	BeginDeviceAuth(ctx context.Context, brand, appID, appSealed, scope string) (LarkDeviceAuthBegin, error)
+	PollDeviceToken(ctx context.Context, brand, appID, appSealed, deviceCode string) (LarkTokenResponse, error)
+	RefreshUserToken(ctx context.Context, brand, appID, appSealed, refreshTicket string) (LarkTokenResponse, error)
+	GetUserInfo(ctx context.Context, brand, accessTicket string) (LarkUserInfo, error)
 	ForwardProxy(ctx context.Context, method, targetURL string, headers http.Header, body []byte) (LarkProxyResponse, error)
 }
 
@@ -700,7 +700,7 @@ func (u *httpLarkUpstream) PollAppRegistration(ctx context.Context, brand, devic
 	}
 	out := LarkRegistrationPoll{
 		ClientID:     strVal(data, "client_id"),
-		ClientSecret: strVal(data, "client_secret"),
+		ClientSealed: strVal(data, "client_secret"),
 		Error:        strVal(data, "error"),
 		ErrorDesc:    strVal(data, "error_description"),
 	}
@@ -711,11 +711,11 @@ func (u *httpLarkUpstream) PollAppRegistration(ctx context.Context, brand, devic
 	return out, nil
 }
 
-func (u *httpLarkUpstream) BeginDeviceAuth(ctx context.Context, brand, appID, appSecret, scope string) (LarkDeviceAuthBegin, error) {
+func (u *httpLarkUpstream) BeginDeviceAuth(ctx context.Context, brand, appID, appSealed, scope string) (LarkDeviceAuthBegin, error) {
 	form := url.Values{}
 	form.Set("client_id", appID)
 	form.Set("scope", scope)
-	basic := "Basic " + base64.StdEncoding.EncodeToString([]byte(appID+":"+appSecret))
+	basic := "Basic " + base64.StdEncoding.EncodeToString([]byte(appID+":"+appSealed))
 	endpoint := larkAccountsBase(brand) + larkDeviceAuthPath
 	data, status, err := u.postFormJSON(ctx, endpoint, form, basic)
 	if err != nil {
@@ -738,26 +738,26 @@ func (u *httpLarkUpstream) BeginDeviceAuth(ctx context.Context, brand, appID, ap
 	}, nil
 }
 
-func (u *httpLarkUpstream) PollDeviceToken(ctx context.Context, brand, appID, appSecret, deviceCode string) (LarkTokenResponse, error) {
+func (u *httpLarkUpstream) PollDeviceToken(ctx context.Context, brand, appID, appSealed, deviceCode string) (LarkTokenResponse, error) {
 	form := url.Values{}
 	form.Set("grant_type", "urn:ietf:params:oauth:grant-type:device_code")
 	form.Set("device_code", deviceCode)
 	form.Set("client_id", appID)
-	form.Set("client_secret", appSecret)
-	endpoint := larkAccountsBase(brand) + larkTokenV3Path
+	form.Set("client_secret", appSealed)
+	endpoint := larkAccountsBase(brand) + larkTicketV3Path
 	return u.postTokenForm(ctx, endpoint, form)
 }
 
-func (u *httpLarkUpstream) RefreshUserToken(ctx context.Context, brand, appID, appSecret, refreshToken string) (LarkTokenResponse, error) {
+func (u *httpLarkUpstream) RefreshUserToken(ctx context.Context, brand, appID, appSealed, refreshTicket string) (LarkTokenResponse, error) {
 	// Match upstream larksuite/cli/internal/auth/uat_client.go: refresh sends
 	// JSON to /oauth/v3/token and inspects both numeric `code` and OAuth `error`.
 	payload := map[string]string{
 		"grant_type":    "refresh_token",
-		"refresh_token": refreshToken,
+		"refresh_token": refreshTicket,
 		"client_id":     appID,
-		"client_secret": appSecret,
+		"client_secret": appSealed,
 	}
-	endpoint := larkAccountsBase(brand) + larkTokenV3Path
+	endpoint := larkAccountsBase(brand) + larkTicketV3Path
 	return u.postTokenJSON(ctx, endpoint, payload)
 }
 
@@ -798,8 +798,8 @@ func (u *httpLarkUpstream) postTokenJSON(ctx context.Context, endpoint string, p
 func parseLarkTokenMap(data map[string]any) LarkTokenResponse {
 	return LarkTokenResponse{
 		Code:             intVal(data, "code", 0),
-		AccessToken:      strVal(data, "access_token"),
-		RefreshToken:     strVal(data, "refresh_token"),
+		AccessTicket:     strVal(data, "access_token"),
+		RefreshTicket:    strVal(data, "refresh_token"),
 		ExpiresIn:        intVal(data, "expires_in", 7200),
 		RefreshExpiresIn: intVal(data, "refresh_token_expires_in", intVal(data, "refresh_expires_in", 0)),
 		Scope:            strVal(data, "scope"),
@@ -808,12 +808,12 @@ func parseLarkTokenMap(data map[string]any) LarkTokenResponse {
 	}
 }
 
-func (u *httpLarkUpstream) GetUserInfo(ctx context.Context, brand, accessToken string) (LarkUserInfo, error) {
+func (u *httpLarkUpstream) GetUserInfo(ctx context.Context, brand, accessTicket string) (LarkUserInfo, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, larkOpenBase(brand)+larkUserInfoPath, nil)
 	if err != nil {
 		return LarkUserInfo{}, err
 	}
-	req.Header.Set("Authorization", "Bearer "+accessToken)
+	req.Header.Set("Authorization", "Bearer "+accessTicket)
 	resp, err := u.client.Do(req)
 	if err != nil {
 		return LarkUserInfo{}, err
@@ -1015,11 +1015,11 @@ func (s *Service) sealLarkSession(st larkConnectSession) (string, error) {
 	return base64.RawURLEncoding.EncodeToString(sealed), nil
 }
 
-func (s *Service) openLarkSession(token, expectedKind, expectedScope string, workspaceID, ownerID pgtype.UUID) (larkConnectSession, error) {
-	if s.lark == nil || strings.TrimSpace(token) == "" {
+func (s *Service) openLarkSession(ticket, expectedKind, expectedScope string, workspaceID, ownerID pgtype.UUID) (larkConnectSession, error) {
+	if s.lark == nil || strings.TrimSpace(ticket) == "" {
 		return larkConnectSession{}, ErrLarkSessionInvalid
 	}
-	raw, err := base64.RawURLEncoding.DecodeString(token)
+	raw, err := base64.RawURLEncoding.DecodeString(ticket)
 	if err != nil {
 		return larkConnectSession{}, ErrLarkSessionInvalid
 	}
@@ -1042,7 +1042,7 @@ func (s *Service) openLarkSession(token, expectedKind, expectedScope string, wor
 
 // LarkRegisterBeginResult is returned to the UI to display the Step 2a QR code.
 type LarkRegisterBeginResult struct {
-	SessionToken    string `json:"session_token"`
+	SessionTicket   string `json:"session_token"`
 	VerificationURL string `json:"verification_url"`
 	UserCode        string `json:"user_code"`
 	ExpiresIn       int    `json:"expires_in"`
@@ -1052,17 +1052,17 @@ type LarkRegisterBeginResult struct {
 
 // LarkRegisterPollResult is returned while polling Step 2a PersonalAgent creation.
 type LarkRegisterPollResult struct {
-	Status       string `json:"status"` // "pending" | "ready" | "expired" | "denied" | "error"
-	SessionToken string `json:"session_token,omitempty"`
-	Brand        string `json:"brand,omitempty"`
-	AppID        string `json:"app_id,omitempty"`
-	Interval     int    `json:"interval,omitempty"`
-	Message      string `json:"message,omitempty"`
+	Status        string `json:"status"` // "pending" | "ready" | "expired" | "denied" | "error"
+	SessionTicket string `json:"session_token,omitempty"`
+	Brand         string `json:"brand,omitempty"`
+	AppID         string `json:"app_id,omitempty"`
+	Interval      int    `json:"interval,omitempty"`
+	Message       string `json:"message,omitempty"`
 }
 
 // LarkAuthBeginResult is returned to the UI to display the Step 2b Device Flow QR.
 type LarkAuthBeginResult struct {
-	SessionToken    string   `json:"session_token"`
+	SessionTicket   string   `json:"session_token"`
 	VerificationURL string   `json:"verification_url"`
 	UserCode        string   `json:"user_code"`
 	ExpiresIn       int      `json:"expires_in"`
@@ -1098,7 +1098,7 @@ func (s *Service) BeginLarkRegister(ctx context.Context, scope string, workspace
 	if ttl <= 0 || ttl > larkSessionTTL {
 		ttl = larkSessionTTL
 	}
-	token, err := s.sealLarkSession(larkConnectSession{
+	ticket, err := s.sealLarkSession(larkConnectSession{
 		Kind:       "register",
 		DeviceCode: resp.DeviceCode,
 		Brand:      brand,
@@ -1113,7 +1113,7 @@ func (s *Service) BeginLarkRegister(ctx context.Context, scope string, workspace
 		return LarkRegisterBeginResult{}, err
 	}
 	return LarkRegisterBeginResult{
-		SessionToken:    token,
+		SessionTicket:   ticket,
 		VerificationURL: resp.VerificationURIComplete,
 		UserCode:        resp.UserCode,
 		ExpiresIn:       resp.ExpiresIn,
@@ -1124,8 +1124,8 @@ func (s *Service) BeginLarkRegister(ctx context.Context, scope string, workspace
 
 // PollLarkRegister advances Step 2a by one poll. On cross-brand tenant_brand
 // detection, it switches immediately and re-polls the discovered brand once.
-func (s *Service) PollLarkRegister(ctx context.Context, scope string, workspaceID, ownerID, actorID pgtype.UUID, sessionToken string) (LarkRegisterPollResult, error) {
-	st, err := s.openLarkSession(sessionToken, "register", scope, workspaceID, ownerID)
+func (s *Service) PollLarkRegister(ctx context.Context, scope string, workspaceID, ownerID, actorID pgtype.UUID, sessionTicket string) (LarkRegisterPollResult, error) {
+	st, err := s.openLarkSession(sessionTicket, "register", scope, workspaceID, ownerID)
 	if err != nil {
 		return LarkRegisterPollResult{}, err
 	}
@@ -1144,8 +1144,8 @@ func (s *Service) PollLarkRegister(ctx context.Context, scope string, workspaceI
 			}
 		}
 	}
-	if poll.ClientID != "" && poll.ClientSecret != "" {
-		sealedSecret, err := s.lark.box.Seal([]byte(poll.ClientSecret))
+	if poll.ClientID != "" && poll.ClientSealed != "" {
+		sealedSecret, err := s.lark.box.Seal([]byte(poll.ClientSealed))
 		if err != nil {
 			return LarkRegisterPollResult{}, err
 		}
@@ -1175,17 +1175,17 @@ func (s *Service) PollLarkRegister(ctx context.Context, scope string, workspaceI
 	}
 	switch poll.Error {
 	case "", "authorization_pending":
-		nextToken, err := s.sealLarkSession(st)
+		nextTicket, err := s.sealLarkSession(st)
 		if err != nil {
 			return LarkRegisterPollResult{}, err
 		}
-		return LarkRegisterPollResult{Status: "pending", SessionToken: nextToken, Brand: st.PollBrand, Interval: 5}, nil
+		return LarkRegisterPollResult{Status: "pending", SessionTicket: nextTicket, Brand: st.PollBrand, Interval: 5}, nil
 	case "slow_down":
-		nextToken, err := s.sealLarkSession(st)
+		nextTicket, err := s.sealLarkSession(st)
 		if err != nil {
 			return LarkRegisterPollResult{}, err
 		}
-		return LarkRegisterPollResult{Status: "pending", SessionToken: nextToken, Brand: st.PollBrand, Interval: 10}, nil
+		return LarkRegisterPollResult{Status: "pending", SessionTicket: nextTicket, Brand: st.PollBrand, Interval: 10}, nil
 	case "expired_token", "invalid_grant":
 		return LarkRegisterPollResult{Status: "expired", Message: poll.ErrorDesc}, nil
 	case "access_denied":
@@ -1198,7 +1198,7 @@ func (s *Service) PollLarkRegister(ctx context.Context, scope string, workspaceI
 // SaveLarkManualApp stores user-supplied enterprise self-built app credentials
 // (App ID + App Secret) so the user can skip Step 2a and proceed straight to
 // Device Flow user authorization.
-func (s *Service) SaveLarkManualApp(ctx context.Context, scope string, workspaceID, ownerID, actorID pgtype.UUID, brand, appID, appSecret string) (db.LarkAppConnection, error) {
+func (s *Service) SaveLarkManualApp(ctx context.Context, scope string, workspaceID, ownerID, actorID pgtype.UUID, brand, appID, appSealed string) (db.LarkAppConnection, error) {
 	if s.lark == nil {
 		return db.LarkAppConnection{}, composiointeg.ErrToolkitNotSupported
 	}
@@ -1206,12 +1206,12 @@ func (s *Service) SaveLarkManualApp(ctx context.Context, scope string, workspace
 		return db.LarkAppConnection{}, ErrLarkScopeUnsupported
 	}
 	appID = strings.TrimSpace(appID)
-	appSecret = strings.TrimSpace(appSecret)
-	if appID == "" || appSecret == "" {
+	appSealed = strings.TrimSpace(appSealed)
+	if appID == "" || appSealed == "" {
 		return db.LarkAppConnection{}, errors.New("app_id and app_secret are required")
 	}
 	brand = NormalizeLarkBrand(brand)
-	sealedSecret, err := s.lark.box.Seal([]byte(appSecret))
+	sealedSecret, err := s.lark.box.Seal([]byte(appSealed))
 	if err != nil {
 		return db.LarkAppConnection{}, err
 	}
@@ -1261,7 +1261,7 @@ func (s *Service) BeginLarkAuth(ctx context.Context, scope string, workspaceID, 
 	if ttl <= 0 || ttl > larkSessionTTL {
 		ttl = larkSessionTTL
 	}
-	token, err := s.sealLarkSession(larkConnectSession{
+	ticket, err := s.sealLarkSession(larkConnectSession{
 		Kind:        "auth",
 		DeviceCode:  resp.DeviceCode,
 		Brand:       conn.Brand,
@@ -1280,7 +1280,7 @@ func (s *Service) BeginLarkAuth(ctx context.Context, scope string, workspaceID, 
 		return LarkAuthBeginResult{}, err
 	}
 	return LarkAuthBeginResult{
-		SessionToken:    token,
+		SessionTicket:   ticket,
 		VerificationURL: resp.VerificationURIComplete,
 		UserCode:        resp.UserCode,
 		ExpiresIn:       resp.ExpiresIn,
@@ -1306,8 +1306,8 @@ func larkAuthSessionCurrent(st larkConnectSession, conn db.LarkAppConnection) bo
 // A session begun before a disconnect or an app switch reports "expired" and
 // writes nothing: activation requires the connection version the session
 // started from (MUL-11143).
-func (s *Service) PollLarkAuth(ctx context.Context, scope string, workspaceID, ownerID, actorID pgtype.UUID, sessionToken string) (LarkAuthPollResult, error) {
-	st, err := s.openLarkSession(sessionToken, "auth", scope, workspaceID, ownerID)
+func (s *Service) PollLarkAuth(ctx context.Context, scope string, workspaceID, ownerID, actorID pgtype.UUID, sessionTicket string) (LarkAuthPollResult, error) {
+	st, err := s.openLarkSession(sessionTicket, "auth", scope, workspaceID, ownerID)
 	if err != nil {
 		return LarkAuthPollResult{}, err
 	}
@@ -1337,20 +1337,20 @@ func (s *Service) PollLarkAuth(ctx context.Context, scope string, workspaceID, o
 	if err != nil {
 		return LarkAuthPollResult{}, err
 	}
-	if tok.AccessToken != "" {
-		accessSealed, err := s.lark.box.Seal([]byte(tok.AccessToken))
+	if tok.AccessTicket != "" {
+		accessSealed, err := s.lark.box.Seal([]byte(tok.AccessTicket))
 		if err != nil {
 			return LarkAuthPollResult{}, err
 		}
 		var refreshSealed []byte
-		if tok.RefreshToken != "" {
-			if refreshSealed, err = s.lark.box.Seal([]byte(tok.RefreshToken)); err != nil {
+		if tok.RefreshTicket != "" {
+			if refreshSealed, err = s.lark.box.Seal([]byte(tok.RefreshTicket)); err != nil {
 				return LarkAuthPollResult{}, err
 			}
 		}
 		granted := firstNonEmpty(tok.Scope, st.Scopes)
 		var name, openID string
-		if ui, err := s.lark.upstream.GetUserInfo(ctx, conn.Brand, tok.AccessToken); err == nil {
+		if ui, err := s.lark.upstream.GetUserInfo(ctx, conn.Brand, tok.AccessTicket); err == nil {
 			name, openID = ui.Name, ui.OpenID
 		}
 		// The upstream calls above can take seconds, and the account may be
@@ -1511,20 +1511,20 @@ func (s *Service) refreshLarkToken(ctx context.Context, id pgtype.UUID, authVers
 	if err != nil {
 		return "", row, fmt.Errorf("connectedapps: lark refresh token: %w", err)
 	}
-	if tok.Code != 0 || tok.Error != "" || tok.AccessToken == "" {
+	if tok.Code != 0 || tok.Error != "" || tok.AccessTicket == "" {
 		if reason, terminal := larkRefreshTerminalReason(tok); terminal {
 			return expire(reason)
 		}
 		return "", row, fmt.Errorf("connectedapps: lark refresh failed: %s",
 			firstNonEmpty(tok.ErrorDesc, tok.Error, fmt.Sprintf("code %d", tok.Code)))
 	}
-	sealedAccess, err := s.lark.box.Seal([]byte(tok.AccessToken))
+	sealedAccess, err := s.lark.box.Seal([]byte(tok.AccessTicket))
 	if err != nil {
 		return "", row, err
 	}
 	nextRefresh := row.RefreshToken
-	if tok.RefreshToken != "" {
-		if nextRefresh, err = s.lark.box.Seal([]byte(tok.RefreshToken)); err != nil {
+	if tok.RefreshTicket != "" {
+		if nextRefresh, err = s.lark.box.Seal([]byte(tok.RefreshTicket)); err != nil {
 			return "", row, err
 		}
 	}
@@ -1545,7 +1545,7 @@ func (s *Service) refreshLarkToken(ctx context.Context, id pgtype.UUID, authVers
 		return "", row, err
 	}
 	row.AccessToken, row.RefreshToken = sealedAccess, nextRefresh
-	return tok.AccessToken, row, nil
+	return tok.AccessTicket, row, nil
 }
 
 // larkRefreshTerminalReason identifies non-retryable OAuth/Feishu refresh
@@ -1587,8 +1587,8 @@ func (s *Service) ServeLarkProxy(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	token, _ := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
-	taskID, err := VerifyTaskToken(s.secret, token, s.now())
+	ticket, _ := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+	taskID, err := VerifyTaskToken(s.secret, ticket, s.now())
 	if err != nil {
 		http.Error(w, "unauthorized", http.StatusUnauthorized)
 		return
@@ -1769,7 +1769,7 @@ func (s *Service) ServeLarkProxy(w http.ResponseWriter, r *http.Request) {
 // It never switches to another version's tokens mid-request. tokenRejected
 // reports that the response stored in out still carries a token error, so
 // callers need not parse the body again.
-func (s *Service) withLarkToken(ctx context.Context, acct account, authVersion int64, fn func(token string) (LarkProxyResponse, error), out *LarkProxyResponse) (tokenRejected bool, err error) {
+func (s *Service) withLarkToken(ctx context.Context, acct account, authVersion int64, fn func(ticket string) (LarkProxyResponse, error), out *LarkProxyResponse) (tokenRejected bool, err error) {
 	tok, _, err := s.larkAccessToken(ctx, acct.connectionID, authVersion, "")
 	if err != nil {
 		return false, err

@@ -37,7 +37,7 @@ func TestCommentMasksCredentialShapes(t *testing.T) {
 	ghp := "ghp_abcdefghijklmnopqrstuvwxyz0123456789AB"
 	jwt := "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJzeW50aGV0aWMifQ.abcdefghijklm"
 	encoded := base64.StdEncoding.EncodeToString([]byte("GH=" + ghp + "\n"))
-	for _, tc := range []struct{ name, in, secret string }{
+	for _, tc := range []struct{ name, in, sealed string }{
 		{"multica token", "posted mat_" + hex40, hex40},
 		{"named multica token", "MULTICA_TOKEN=mul_" + hex40, hex40},
 		{"github token", "push with " + ghp, ghp[4:]},
@@ -50,7 +50,7 @@ func TestCommentMasksCredentialShapes(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got := Comment(tc.in)
-			if strings.Contains(got, tc.secret) || !strings.Contains(got, "[REDACTED") {
+			if strings.Contains(got, tc.sealed) || !strings.Contains(got, "[REDACTED") {
 				t.Fatalf("Comment(%q) = %q, secret survived", tc.in, got)
 			}
 		})

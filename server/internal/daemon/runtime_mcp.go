@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/multica-ai/multica/server/internal/util"
 	"os"
 	"path/filepath"
 	"sort"
@@ -154,7 +155,7 @@ func codebuddyUserMcpConfigPath(home string) string {
 		filepath.Join(home, ".codebuddy.json"),
 	}
 	for _, candidate := range candidates {
-		if info, err := os.Stat(candidate); err == nil && !info.IsDir() {
+		if info, err := util.Stat(candidate); err == nil && !info.IsDir() {
 			return candidate
 		}
 	}

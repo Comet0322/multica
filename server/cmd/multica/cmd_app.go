@@ -79,20 +79,20 @@ type daemonCLIAppErrorResponse struct {
 	MCPUnavailable bool   `json:"mcp_unavailable,omitempty"`
 }
 
-func daemonAppEndpoint(path string) (endpoint, token string, err error) {
+func daemonAppEndpoint(path string) (endpoint, ticket string, err error) {
 	daemonPort := strings.TrimSpace(os.Getenv("MULTICA_DAEMON_PORT"))
 	if daemonPort == "" {
 		return "", "", fmt.Errorf("MULTICA_DAEMON_PORT not set (this command is intended to be run by an agent inside a daemon task)")
 	}
-	token = strings.TrimSpace(os.Getenv("MULTICA_TOKEN"))
-	if token == "" {
+	ticket = strings.TrimSpace(os.Getenv("MULTICA_TOKEN"))
+	if ticket == "" {
 		return "", "", fmt.Errorf("MULTICA_TOKEN not set (requires an active task credential)")
 	}
-	return fmt.Sprintf("http://127.0.0.1:%s%s", daemonPort, path), token, nil
+	return fmt.Sprintf("http://127.0.0.1:%s%s", daemonPort, path), ticket, nil
 }
 
 func runAppList(cmd *cobra.Command, _ []string) error {
-	endpoint, token, err := daemonAppEndpoint("/apps/cli/list")
+	endpoint, ticket, err := daemonAppEndpoint("/apps/cli/list")
 	if err != nil {
 		return err
 	}
@@ -100,7 +100,7 @@ func runAppList(cmd *cobra.Command, _ []string) error {
 	if err != nil {
 		return err
 	}
-	req.Header.Set("Authorization", "Bearer "+token)
+	req.Header.Set("Authorization", "Bearer "+ticket)
 
 	httpClient := &http.Client{Timeout: 15 * time.Second}
 	resp, err := httpClient.Do(req)
@@ -225,7 +225,7 @@ func runAppFeishu(_ *cobra.Command, args []string) error {
 		return err
 	}
 
-	endpoint, token, err := daemonAppEndpoint("/apps/cli/activate")
+	endpoint, ticket, err := daemonAppEndpoint("/apps/cli/activate")
 	if err != nil {
 		return err
 	}
@@ -238,7 +238,7 @@ func runAppFeishu(_ *cobra.Command, args []string) error {
 	if err != nil {
 		return err
 	}
-	req.Header.Set("Authorization", "Bearer "+token)
+	req.Header.Set("Authorization", "Bearer "+ticket)
 	req.Header.Set("Content-Type", "application/json")
 
 	httpClient := &http.Client{Timeout: 120 * time.Second}

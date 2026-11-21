@@ -201,7 +201,7 @@ func TestBrowserPushSessionDelivery(t *testing.T) {
 		}
 		return cookie
 	}
-	token, other := login(), login()
+	ticket, other := login(), login()
 	_, deviceKey, err := webpush.GenerateVAPIDKeys()
 	if err != nil {
 		t.Fatal(err)
@@ -221,11 +221,11 @@ func TestBrowserPushSessionDelivery(t *testing.T) {
 		}
 		return out.Active
 	}
-	if call(token, "check", "") || !call(token, "subscribe", "") || !call(token, "subscribe", "") || call(other, "check", "") {
+	if call(ticket, "check", "") || !call(ticket, "subscribe", "") || !call(ticket, "subscribe", "") || call(other, "check", "") {
 		t.Fatal("session binding")
 	}
 	call(other, "unsubscribe", "")
-	if !call(token, "check", "") {
+	if !call(ticket, "check", "") {
 		t.Fatal("other session removed subscription")
 	}
 	pref := func(data string) {
@@ -249,11 +249,11 @@ func TestBrowserPushSessionDelivery(t *testing.T) {
 		}
 		return &http.Response{StatusCode: 410, Body: io.NopCloser(strings.NewReader(""))}, nil
 	})
-	call(token, "focus", "one")
-	call(token, "focus", "two")
-	call(token, "blur", "one")
+	call(ticket, "focus", "one")
+	call(ticket, "focus", "two")
+	call(ticket, "blur", "one")
 	h.deliverBrowserAlert(ctx, a)
-	call(token, "blur", "two")
+	call(ticket, "blur", "two")
 	pref(`{"system_notifications":"muted"}`)
 	h.deliverBrowserAlert(ctx, a)
 	if calls != 0 {
@@ -261,14 +261,14 @@ func TestBrowserPushSessionDelivery(t *testing.T) {
 	}
 	pref("{}")
 	h.deliverBrowserAlert(ctx, a)
-	if calls != 1 || call(token, "check", "") {
+	if calls != 1 || call(ticket, "check", "") {
 		t.Fatalf("deliver and remove expired endpoint, calls=%d", calls)
 	}
-	call(token, "subscribe", "")
+	call(ticket, "subscribe", "")
 	req := newRequest("POST", "/auth/logout", nil)
-	req.AddCookie(&http.Cookie{Name: auth.AuthCookieName, Value: token})
+	req.AddCookie(&http.Cookie{Name: auth.AuthCookieName, Value: ticket})
 	h.Logout(httptest.NewRecorder(), req)
-	if call(token, "check", "") {
+	if call(ticket, "check", "") {
 		t.Fatal("logout did not revoke")
 	}
 }

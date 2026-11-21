@@ -48,7 +48,7 @@ type TypingIndicatorQueries interface {
 // for the cleanup snapshot.
 type TypingCredentials interface {
 	CredentialsResolver
-	SealAppSecret(secret string) ([]byte, error)
+	SealAppSecret(sealed string) ([]byte, error)
 }
 
 // TypingIndicatorManager owns the "processing" reaction lifecycle for
@@ -121,7 +121,7 @@ func (m *TypingIndicatorManager) Add(ctx context.Context, inst Installation, cha
 	// Re-seal rather than copy inst.AppSecretEncrypted: inst may have been read
 	// before the row was re-sealed under a new key, and the snapshot outlives
 	// the previous key.
-	sealedSecret, err := m.credentials.SealAppSecret(creds.AppSecret)
+	sealedSecret, err := m.credentials.SealAppSecret(creds.AppSealed)
 	if err != nil {
 		m.log.Warn("lark typing: seal installation snapshot secret", "err", err)
 		return
@@ -363,13 +363,13 @@ func isMessageTooOld(createTime string) bool {
 }
 
 func (m *TypingIndicatorManager) resolveCredentials(inst Installation) (InstallationCredentials, error) {
-	secret, err := m.credentials.DecryptAppSecret(inst)
+	sealed, err := m.credentials.DecryptAppSecret(inst)
 	if err != nil {
 		return InstallationCredentials{}, err
 	}
 	creds := InstallationCredentials{
 		AppID:     inst.AppID,
-		AppSecret: secret,
+		AppSealed: sealed,
 		Region:    RegionOrDefault(inst.Region),
 	}
 	if inst.TenantKey.Valid {

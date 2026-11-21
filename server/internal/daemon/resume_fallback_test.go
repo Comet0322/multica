@@ -92,7 +92,7 @@ done
 	resume := "[/review](slash://skill/one) original objective"
 	task := chatSkillTask(resume + "\n\ndelivered guidance")
 	task.ID, task.WorkspaceID, task.RuntimeID = "first-task", "test-ws", "test-rt"
-	task.AgentID, task.Agent.ID, task.Agent.Name, task.AuthToken = "test-agent", "test-agent", "test", "mat_test"
+	task.AgentID, task.Agent.ID, task.Agent.Name, task.AuthTicket = "test-agent", "test-agent", "test", "mat_test"
 	task.InitiatorName = "Alex Chen"
 	first, err := d.runTask(t.Context(), task, "codex", 0, logger)
 	if err != nil || first.Status != "completed" || first.SessionID != "prior" {

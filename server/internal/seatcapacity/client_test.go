@@ -151,7 +151,7 @@ func TestClientSendsServiceToken(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client, err := New(Config{BaseURL: server.URL, ServiceToken: "cloud-secret"})
+	client, err := New(Config{BaseURL: server.URL, ServiceTicket: "cloud-secret"})
 	if err != nil {
 		t.Fatal(err)
 	}

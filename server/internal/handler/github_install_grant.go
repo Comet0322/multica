@@ -66,8 +66,8 @@ func githubConnectAuthorizeURL(workspaceID string, installationID int64, connect
 	), nil
 }
 
-func verifyGitHubConnectState(token string) (workspaceID string, installationID int64, connectionID string, ok bool) {
-	body, found := strings.CutPrefix(token, githubConnectStatePrefix)
+func verifyGitHubConnectState(ticket string) (workspaceID string, installationID int64, connectionID string, ok bool) {
+	body, found := strings.CutPrefix(ticket, githubConnectStatePrefix)
 	parts := strings.Split(body, ".")
 	if !found || len(parts) != 4 {
 		return "", 0, "", false
@@ -96,8 +96,8 @@ func signGitHubInstallGrant(grant githubInstallGrant) (string, error) {
 	return payload + "." + signature, nil
 }
 
-func verifyGitHubInstallGrant(token string, now time.Time) (githubInstallGrant, bool) {
-	payload, signature, found := strings.Cut(token, ".")
+func verifyGitHubInstallGrant(ticket string, now time.Time) (githubInstallGrant, bool) {
+	payload, signature, found := strings.Cut(ticket, ".")
 	if !found || !verifyGitHubStateSignature(githubInstallGrantContext+payload, signature) {
 		return githubInstallGrant{}, false
 	}

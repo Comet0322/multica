@@ -183,7 +183,7 @@ func (h *Handler) revokeMember(ctx context.Context, workspaceID, userID, memberI
 		}
 
 		if len(daemonIDs) > 0 {
-			result.RevokedTokenHashes, err = qtx.DeleteDaemonTokensByWorkspaceAndDaemons(ctx, db.DeleteDaemonTokensByWorkspaceAndDaemonsParams{
+			result.RevokedTicketHashes, err = qtx.DeleteDaemonTokensByWorkspaceAndDaemons(ctx, db.DeleteDaemonTokensByWorkspaceAndDaemonsParams{
 				WorkspaceID: workspaceID,
 				DaemonIds:   daemonIDs,
 			})
@@ -468,15 +468,15 @@ func (h *Handler) revokeMember(ctx context.Context, workspaceID, userID, memberI
 // Publishing inside the transaction would let subscribers observe a state the
 // tx might still roll back (see TaskService.BroadcastCancelledTasks docstring).
 type revocationResult struct {
-	Runtimes           []db.AgentRuntime
-	ArchivedAgents     []db.Agent
-	CancelledTasks     []db.AgentTaskQueue
-	OfflineRuntimeIDs  []db.ForceOfflineRuntimesByIDsRow
-	RevokedTokenHashes []string
-	SharedRuntimeCount int
-	SharedTeardown     service.RuntimeTeardownResult
-	ReadyChats         []pgtype.UUID
-	Retired            service.RetiredMemberAssets
+	Runtimes            []db.AgentRuntime
+	ArchivedAgents      []db.Agent
+	CancelledTasks      []db.AgentTaskQueue
+	OfflineRuntimeIDs   []db.ForceOfflineRuntimesByIDsRow
+	RevokedTicketHashes []string
+	SharedRuntimeCount  int
+	SharedTeardown      service.RuntimeTeardownResult
+	ReadyChats          []pgtype.UUID
+	Retired             service.RetiredMemberAssets
 }
 
 func (r revocationResult) isEmpty() bool {
@@ -492,7 +492,7 @@ func (h *Handler) publishRevocation(ctx context.Context, result revocationResult
 		return
 	}
 
-	for _, hash := range result.RevokedTokenHashes {
+	for _, hash := range result.RevokedTicketHashes {
 		h.DaemonTokenCache.Invalidate(ctx, hash)
 	}
 
@@ -563,7 +563,7 @@ func logRevocation(result revocationResult, workspaceID, userID string, attrs ..
 		"agents_archived", len(result.ArchivedAgents),
 		"tasks_cancelled", len(result.CancelledTasks),
 		"runtimes_taken_offline", len(result.OfflineRuntimeIDs),
-		"daemon_tokens_revoked", len(result.RevokedTokenHashes),
+		"daemon_tokens_revoked", len(result.RevokedTicketHashes),
 		"owned_agents_archived", len(result.Retired.ArchivedAgents),
 		"started_tasks_cancelled", len(result.Retired.CancelledTasks),
 		"product_agents_transferred", len(result.Retired.TransferredAgents),

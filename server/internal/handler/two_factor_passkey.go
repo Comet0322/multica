@@ -127,12 +127,12 @@ type DirectPasskeySignInRequest struct {
 // passkeyCeremonyScope is what a ceremony was started for. A sign_in ceremony
 // also belongs to one pending sign-in, named by the digest of its challenge.
 type passkeyCeremonyScope struct {
-	purpose        string
-	loginTokenHash string
+	purpose         string
+	loginTicketHash string
 }
 
 func (s passkeyCeremonyScope) loginToken() pgtype.Text {
-	return pgtype.Text{String: s.loginTokenHash, Valid: s.loginTokenHash != ""}
+	return pgtype.Text{String: s.loginTicketHash, Valid: s.loginTicketHash != ""}
 }
 
 // storedPasskey is a passkey row with its credential record decoded.
@@ -614,9 +614,9 @@ func (h *Handler) BeginPasskeySignIn(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	tokenHash := auth.HashToken(challenge)
+	ticketHash := auth.HashToken(challenge)
 	pending, err := h.Queries.GetLiveLoginChallenge(r.Context(), db.GetLiveLoginChallengeParams{
-		TokenHash: tokenHash, MaxAttempts: loginChallengeMaxAttempts,
+		TicketHash: ticketHash, MaxAttempts: loginChallengeMaxAttempts,
 	})
 	if err != nil {
 		if isNotFound(err) {
@@ -639,7 +639,7 @@ func (h *Handler) BeginPasskeySignIn(w http.ResponseWriter, r *http.Request) {
 		writeLoginChallengeExpired(w)
 		return
 	}
-	h.beginPasskeyAssertion(w, r, user, passkeyCeremonyScope{purpose: passkeyCeremonySignIn, loginTokenHash: tokenHash})
+	h.beginPasskeyAssertion(w, r, user, passkeyCeremonyScope{purpose: passkeyCeremonySignIn, loginTicketHash: ticketHash})
 }
 
 // acceptPasskey checks a passkey's answer to the challenge of a ceremony

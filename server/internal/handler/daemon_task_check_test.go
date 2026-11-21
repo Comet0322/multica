@@ -109,16 +109,16 @@ func TestDaemonRPCTaskCheck_AuthorizesLikeGetTaskStatus(t *testing.T) {
 			request:  stranger,
 		},
 		"PAT bound to another workspace": {
-			identity: daemonws.ClientIdentity{UserID: testUserID, PersonalAccessToken: &daemonws.PersonalAccessToken{TokenPrefix: "mul_test", WorkspaceID: boundPATWorkspaceID}},
+			identity: daemonws.ClientIdentity{UserID: testUserID, PersonalAccessToken: &daemonws.PersonalAccessToken{TicketPrefix: "mul_test", WorkspaceID: boundPATWorkspaceID}},
 			request:  withBoundPAT(newOwnerDaemonRequest(http.MethodGet, "/status", nil), boundPATWorkspaceID),
 		},
 		"daemon token": {
-			identity: daemonws.ClientIdentity{DaemonID: daemonID, WorkspaceID: testWorkspaceID, DaemonTokenOwnerID: testUserID},
+			identity: daemonws.ClientIdentity{DaemonID: daemonID, WorkspaceID: testWorkspaceID, DaemonTicketOwnerID: testUserID},
 			request:  newDaemonTokenRequest(http.MethodGet, "/status", nil, testWorkspaceID, daemonID),
 			want:     []string{mine, unbound},
 		},
 		"daemon token of another workspace": {
-			identity: daemonws.ClientIdentity{DaemonID: daemonID, WorkspaceID: boundPATWorkspaceID, DaemonTokenOwnerID: testUserID},
+			identity: daemonws.ClientIdentity{DaemonID: daemonID, WorkspaceID: boundPATWorkspaceID, DaemonTicketOwnerID: testUserID},
 			request:  newDaemonTokenRequest(http.MethodGet, "/status", nil, boundPATWorkspaceID, daemonID),
 		},
 	} {

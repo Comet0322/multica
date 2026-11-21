@@ -61,7 +61,7 @@ printf '%s\n' '{"type":"step_finish","sessionID":"ses","part":{"type":"step-fini
 				cfg:            Config{WorkspacesRoot: t.TempDir(), AgentTimeout: 20 * time.Second, ServerBaseURL: srv.URL, Agents: map[string]AgentEntry{"opencode": {Path: bin}}},
 			}
 			d.setAgentVersion("opencode", "1.18.31")
-			task := Task{ID: "task-quote", WorkspaceID: "ws-quote", RuntimeID: "rt-quote", IssueID: "issue-quote", AgentID: "agent-quote", AuthToken: "mat_quote", Agent: &AgentData{ID: "agent-quote", Name: "quote-agent", CustomEnv: map[string]string{"FAKE_ANSWER": tc.answer}}}
+			task := Task{ID: "task-quote", WorkspaceID: "ws-quote", RuntimeID: "rt-quote", IssueID: "issue-quote", AgentID: "agent-quote", AuthTicket: "mat_quote", Agent: &AgentData{ID: "agent-quote", Name: "quote-agent", CustomEnv: map[string]string{"FAKE_ANSWER": tc.answer}}}
 			result, err := d.runTask(context.Background(), task, "opencode", 0, logger)
 			if err != nil {
 				t.Fatal(err)

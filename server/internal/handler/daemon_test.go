@@ -123,7 +123,7 @@ func TestRemoteMCPDaemonTokenForClaim(t *testing.T) {
 	if !strings.HasPrefix(raw, "mdt_") {
 		t.Fatalf("raw token has unexpected prefix")
 	}
-	if len(params) != 1 || params[0].TokenHash != auth.HashToken(raw) {
+	if len(params) != 1 || params[0].TicketHash != auth.HashToken(raw) {
 		t.Fatalf("daemon token params do not contain the generated token hash")
 	}
 	if params[0].WorkspaceID != runtime.WorkspaceID || params[0].DaemonID != "daemon-remote-mcp" {
@@ -4458,11 +4458,11 @@ func TestBatchWorkspaceGCCheck_MergedPRHeadsHidePrivateProjects(t *testing.T) {
 	}
 	var all, visible []string
 	for _, tables := range [][2]string{{"github_pull_request", "issue_pull_request"}, {"vcs_pull_request", "issue_vcs_pull_request"}} {
-		secret := insert(tables[0], tables[1], f.secretIssue)
+		sealed := insert(tables[0], tables[1], f.sealedIssue)
 		public := insert(tables[0], tables[1], f.publicIssue)
-		both := insert(tables[0], tables[1], f.secretIssue, f.publicIssue)
+		both := insert(tables[0], tables[1], f.sealedIssue, f.publicIssue)
 		unlinked := insert(tables[0], tables[1])
-		all = append(all, secret, public, both, unlinked)
+		all = append(all, sealed, public, both, unlinked)
 		visible = append(visible, public, both, unlinked)
 	}
 	path := "/api/daemon/workspaces/" + testWorkspaceID + "/gc-check"

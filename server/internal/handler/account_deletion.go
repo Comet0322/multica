@@ -752,8 +752,8 @@ func (h *Handler) commitAccountDeletion(ctx context.Context, userID pgtype.UUID,
 // revokedCredentials are the hashes of deleted tokens the auth caches may
 // still hold.
 type revokedCredentials struct {
-	patHashes         []string
-	daemonTokenHashes []string
+	patHashes          []string
+	daemonTicketHashes []string
 }
 
 // revokeAccountCredentials deletes everything an account can authenticate
@@ -775,7 +775,7 @@ func revokeAccountCredentials(ctx context.Context, qtx *db.Queries, userID pgtyp
 	if err := qtx.DeleteTaskTokensByUser(ctx, userID); err != nil {
 		return out, err
 	}
-	if out.daemonTokenHashes, err = qtx.DeleteDaemonTokensByOwner(ctx, userID); err != nil {
+	if out.daemonTicketHashes, err = qtx.DeleteDaemonTokensByOwner(ctx, userID); err != nil {
 		return out, err
 	}
 	if _, err := qtx.StopCloudAgentConnectionsByOwner(ctx, userID); err != nil {
@@ -789,7 +789,7 @@ func (h *Handler) forgetRevokedCredentials(ctx context.Context, revoked revokedC
 	for _, hash := range revoked.patHashes {
 		h.PATCache.Invalidate(ctx, hash)
 	}
-	for _, hash := range revoked.daemonTokenHashes {
+	for _, hash := range revoked.daemonTicketHashes {
 		h.DaemonTokenCache.Invalidate(ctx, hash)
 	}
 }

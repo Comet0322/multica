@@ -187,8 +187,8 @@ func (b *fakeS3Bucket) list(w http.ResponseWriter, q url.Values) {
 	}
 	sort.Strings(keys)
 	start := 0
-	if token := q.Get("continuation-token"); token != "" {
-		start = sort.SearchStrings(keys, token)
+	if ticket := q.Get("continuation-token"); ticket != "" {
+		start = sort.SearchStrings(keys, ticket)
 	}
 	end := min(start+b.pageSize, len(keys))
 	var out strings.Builder

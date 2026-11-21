@@ -344,7 +344,7 @@ type Attachment struct {
 }
 
 type AuthLoginChallenge struct {
-	TokenHash   string             `json:"token_hash"`
+	TicketHash  string             `json:"token_hash"`
 	UserID      pgtype.UUID        `json:"user_id"`
 	FirstFactor string             `json:"first_factor"`
 	Attempts    int32              `json:"attempts"`
@@ -481,7 +481,7 @@ type BrowserPush struct {
 	UserID         pgtype.UUID        `json:"user_id"`
 	LoginID        string             `json:"login_id"`
 	P256dh         string             `json:"p256dh"`
-	AuthSecret     string             `json:"auth_secret"`
+	AuthSealed     string             `json:"auth_secret"`
 	ApplicationKey string             `json:"application_key"`
 	ExpiresAt      pgtype.Timestamptz `json:"expires_at"`
 	FocusedTab     string             `json:"focused_tab"`
@@ -490,7 +490,7 @@ type BrowserPush struct {
 }
 
 type ChannelBindingToken struct {
-	TokenHash       string             `json:"token_hash"`
+	TicketHash      string             `json:"token_hash"`
 	WorkspaceID     pgtype.UUID        `json:"workspace_id"`
 	InstallationID  pgtype.UUID        `json:"installation_id"`
 	ChannelType     string             `json:"channel_type"`
@@ -949,7 +949,7 @@ type DaemonConnection struct {
 
 type DaemonToken struct {
 	ID          pgtype.UUID        `json:"id"`
-	TokenHash   string             `json:"token_hash"`
+	TicketHash  string             `json:"token_hash"`
 	WorkspaceID pgtype.UUID        `json:"workspace_id"`
 	DaemonID    string             `json:"daemon_id"`
 	ExpiresAt   pgtype.Timestamptz `json:"expires_at"`
@@ -1708,7 +1708,7 @@ type LarkAppConnection struct {
 }
 
 type LarkBindingToken struct {
-	TokenHash      string             `json:"token_hash"`
+	TicketHash     string             `json:"token_hash"`
 	WorkspaceID    pgtype.UUID        `json:"workspace_id"`
 	InstallationID pgtype.UUID        `json:"installation_id"`
 	LarkOpenID     string             `json:"lark_open_id"`
@@ -1816,8 +1816,8 @@ type McpCallLog struct {
 	AuthType        string             `json:"auth_type"`
 	TokenID         pgtype.UUID        `json:"token_id"`
 	GrantID         pgtype.UUID        `json:"grant_id"`
-	TokenName       string             `json:"token_name"`
-	TokenPrefix     string             `json:"token_prefix"`
+	TicketName      string             `json:"token_name"`
+	TicketPrefix    string             `json:"token_prefix"`
 	ClientName      string             `json:"client_name"`
 	ToolName        string             `json:"tool_name"`
 	ActionKind      string             `json:"action_kind"`
@@ -1848,14 +1848,14 @@ type McpOauthAuthCode struct {
 }
 
 type McpOauthClient struct {
-	ClientID                string             `json:"client_id"`
-	ClientSecretHash        pgtype.Text        `json:"client_secret_hash"`
-	ClientName              string             `json:"client_name"`
-	RedirectUris            []byte             `json:"redirect_uris"`
-	TokenEndpointAuthMethod string             `json:"token_endpoint_auth_method"`
-	ClientUri               string             `json:"client_uri"`
-	CreatedAt               pgtype.Timestamptz `json:"created_at"`
-	LastUsedAt              pgtype.Timestamptz `json:"last_used_at"`
+	ClientID                 string             `json:"client_id"`
+	ClientSecretHash         pgtype.Text        `json:"client_secret_hash"`
+	ClientName               string             `json:"client_name"`
+	RedirectUris             []byte             `json:"redirect_uris"`
+	TicketEndpointAuthMethod string             `json:"token_endpoint_auth_method"`
+	ClientUri                string             `json:"client_uri"`
+	CreatedAt                pgtype.Timestamptz `json:"created_at"`
+	LastUsedAt               pgtype.Timestamptz `json:"last_used_at"`
 }
 
 type McpOauthGrant struct {
@@ -1872,17 +1872,17 @@ type McpOauthGrant struct {
 }
 
 type McpOauthToken struct {
-	ID          pgtype.UUID        `json:"id"`
-	GrantID     pgtype.UUID        `json:"grant_id"`
-	UserID      pgtype.UUID        `json:"user_id"`
-	WorkspaceID pgtype.UUID        `json:"workspace_id"`
-	TokenHash   string             `json:"token_hash"`
-	TokenPrefix string             `json:"token_prefix"`
-	TokenType   string             `json:"token_type"`
-	ExpiresAt   pgtype.Timestamptz `json:"expires_at"`
-	RotatedAt   pgtype.Timestamptz `json:"rotated_at"`
-	RevokedAt   pgtype.Timestamptz `json:"revoked_at"`
-	CreatedAt   pgtype.Timestamptz `json:"created_at"`
+	ID           pgtype.UUID        `json:"id"`
+	GrantID      pgtype.UUID        `json:"grant_id"`
+	UserID       pgtype.UUID        `json:"user_id"`
+	WorkspaceID  pgtype.UUID        `json:"workspace_id"`
+	TicketHash   string             `json:"token_hash"`
+	TicketPrefix string             `json:"token_prefix"`
+	TicketType   string             `json:"token_type"`
+	ExpiresAt    pgtype.Timestamptz `json:"expires_at"`
+	RotatedAt    pgtype.Timestamptz `json:"rotated_at"`
+	RevokedAt    pgtype.Timestamptz `json:"revoked_at"`
+	CreatedAt    pgtype.Timestamptz `json:"created_at"`
 }
 
 type Member struct {
@@ -1918,17 +1918,17 @@ type NotificationPreference struct {
 }
 
 type PersonalAccessToken struct {
-	ID          pgtype.UUID        `json:"id"`
-	UserID      pgtype.UUID        `json:"user_id"`
-	Name        string             `json:"name"`
-	TokenHash   string             `json:"token_hash"`
-	TokenPrefix string             `json:"token_prefix"`
-	ExpiresAt   pgtype.Timestamptz `json:"expires_at"`
-	LastUsedAt  pgtype.Timestamptz `json:"last_used_at"`
-	Revoked     bool               `json:"revoked"`
-	CreatedAt   pgtype.Timestamptz `json:"created_at"`
-	Scopes      []string           `json:"scopes"`
-	WorkspaceID pgtype.UUID        `json:"workspace_id"`
+	ID           pgtype.UUID        `json:"id"`
+	UserID       pgtype.UUID        `json:"user_id"`
+	Name         string             `json:"name"`
+	TicketHash   string             `json:"token_hash"`
+	TicketPrefix string             `json:"token_prefix"`
+	ExpiresAt    pgtype.Timestamptz `json:"expires_at"`
+	LastUsedAt   pgtype.Timestamptz `json:"last_used_at"`
+	Revoked      bool               `json:"revoked"`
+	CreatedAt    pgtype.Timestamptz `json:"created_at"`
+	Scopes       []string           `json:"scopes"`
+	WorkspaceID  pgtype.UUID        `json:"workspace_id"`
 }
 
 type PinnedItem struct {
@@ -2227,16 +2227,16 @@ type RemoteAppConnection struct {
 }
 
 type RemoteAppOauthClient struct {
-	ID                      pgtype.UUID        `json:"id"`
-	AppSlug                 string             `json:"app_slug"`
-	RedirectUri             string             `json:"redirect_uri"`
-	AuthorizationEndpoint   string             `json:"authorization_endpoint"`
-	TokenEndpoint           string             `json:"token_endpoint"`
-	Scope                   string             `json:"scope"`
-	ClientID                string             `json:"client_id"`
-	ClientSecret            []byte             `json:"client_secret"`
-	TokenEndpointAuthMethod string             `json:"token_endpoint_auth_method"`
-	CreatedAt               pgtype.Timestamptz `json:"created_at"`
+	ID                       pgtype.UUID        `json:"id"`
+	AppSlug                  string             `json:"app_slug"`
+	RedirectUri              string             `json:"redirect_uri"`
+	AuthorizationEndpoint    string             `json:"authorization_endpoint"`
+	TicketEndpoint           string             `json:"token_endpoint"`
+	Scope                    string             `json:"scope"`
+	ClientID                 string             `json:"client_id"`
+	ClientSecret             []byte             `json:"client_secret"`
+	TicketEndpointAuthMethod string             `json:"token_endpoint_auth_method"`
+	CreatedAt                pgtype.Timestamptz `json:"created_at"`
 }
 
 type RuntimeProfile struct {
@@ -2492,7 +2492,7 @@ type TaskSupplementCapability struct {
 
 type TaskToken struct {
 	ID          pgtype.UUID        `json:"id"`
-	TokenHash   string             `json:"token_hash"`
+	TicketHash  string             `json:"token_hash"`
 	TaskID      pgtype.UUID        `json:"task_id"`
 	AgentID     pgtype.UUID        `json:"agent_id"`
 	WorkspaceID pgtype.UUID        `json:"workspace_id"`
@@ -2728,8 +2728,8 @@ type VcsConnection struct {
 	Provider               string             `json:"provider"`
 	InstanceUrl            string             `json:"instance_url"`
 	AccountLogin           string             `json:"account_login"`
-	AccessTokenEncrypted   string             `json:"access_token_encrypted"`
-	WebhookSecretEncrypted string             `json:"webhook_secret_encrypted"`
+	AccessTicketEncrypted  string             `json:"access_token_encrypted"`
+	WebhookSealedEncrypted string             `json:"webhook_secret_encrypted"`
 	ConnectedByID          pgtype.UUID        `json:"connected_by_id"`
 	CreatedAt              pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt              pgtype.Timestamptz `json:"updated_at"`

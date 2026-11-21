@@ -74,13 +74,13 @@ func (s *roundTripSpy) take() []string {
 // getIssueThroughMiddleware serves GET /api/issues/{ref} the way the router
 // does: Auth for a task token, then the workspace member middleware, with
 // every query going through q.
-func getIssueThroughMiddleware(t *testing.T, h *Handler, q *db.Queries, ref, token string) *testutil.Response {
+func getIssueThroughMiddleware(t *testing.T, h *Handler, q *db.Queries, ref, ticket string) *testutil.Response {
 	t.Helper()
 	serve := middleware.RequireWorkspaceMember(q)(http.HandlerFunc(h.GetIssue))
 	req := testutil.WithHeaders(testutil.JSONRequest(http.MethodGet, "/api/issues/"+ref, nil), "X-Workspace-ID", testWorkspaceID)
 	req = testutil.WithURLParams(req, "id", ref)
-	if token != "" {
-		req.Header.Set("Authorization", "Bearer "+token)
+	if ticket != "" {
+		req.Header.Set("Authorization", "Bearer "+ticket)
 		return testutil.Call(t, middleware.Auth(q, nil, nil)(serve).ServeHTTP, req)
 	}
 	// A cached PAT or a session reaches the workspace middleware without a
@@ -156,7 +156,7 @@ func TestGetIssueRoundTrips(t *testing.T) {
 		hidden   = "ListHiddenProjectIDsForUser"
 		private  = "ListPrivateProjectIDs"
 		prefix   = "GetWorkspace"
-		token    = "GetTaskTokenByHash"
+		ticket   = "GetTaskTokenByHash"
 		statuses = "ListIssueStatusEntries"
 		detail   = "GetIssueSourceContextByIssue+ListIssueBlockersForIssue+ListIssueDependents+ListLabelsForIssues+ListIssueReactions+ListAttachmentsByIssue"
 	)
@@ -170,23 +170,23 @@ func TestGetIssueRoundTrips(t *testing.T) {
 		"runtime_id": runtimeID, "issue_id": plain, "status": "running",
 		"originator_user_id": testUserID, "accountable_user_id": testUserID,
 	})
-	taskToken := inboxTaskCredential(t, taskID, agentID, testWorkspaceID, testUserID)
+	taskTicket := inboxTaskCredential(t, taskID, agentID, testWorkspaceID, testUserID)
 
-	trips := func(t *testing.T, ref, token string, want ...string) []string {
+	trips := func(t *testing.T, ref, ticket string, want ...string) []string {
 		t.Helper()
 		spy := &roundTripSpy{pool: testPool}
 		h := *testHandler
 		h.Queries = db.New(spy)
-		getIssueThroughMiddleware(t, &h, h.Queries, ref, token).Want(http.StatusOK)
+		getIssueThroughMiddleware(t, &h, h.Queries, ref, ticket).Want(http.StatusOK)
 		got := spy.take()
 		if strings.Join(got, " ") != strings.Join(want, " ") {
 			t.Fatalf("round trips (%d):\n  got  %v\n  want %v", len(got), got, want)
 		}
 		return got
 	}
-	check := func(t *testing.T, ref, token string, want ...string) {
+	check := func(t *testing.T, ref, ticket string, want ...string) {
 		t.Helper()
-		if got := trips(t, ref, token, want...); len(got) > 6 {
+		if got := trips(t, ref, ticket, want...); len(got) > 6 {
 			t.Fatalf("%d round trips, want at most 6", len(got))
 		}
 	}
@@ -199,7 +199,7 @@ func TestGetIssueRoundTrips(t *testing.T) {
 		check(t, "HAN-"+strconv.Itoa(number), "", member, prefix, "GetIssueByNumber", hidden, detail)
 	})
 	t.Run("task token", func(t *testing.T) {
-		check(t, plain, taskToken, token, member, issue, private, prefix, detail)
+		check(t, plain, taskTicket, ticket, member, issue, private, prefix, detail)
 	})
 	t.Run("custom status", func(t *testing.T) {
 		createTestCustomStatus(t, "round_trips_custom", "started")
@@ -209,15 +209,15 @@ func TestGetIssueRoundTrips(t *testing.T) {
 	t.Run("private project", func(t *testing.T) {
 		projectID := dbfx.Project(t, "round trips private", testutil.Cols{"visibility": projectaccess.VisibilityPrivate})
 		addProjectMemberRow(t, projectID, testUserID)
-		secret := dbfx.Issue(t, "round trips secret", testutil.Cols{"project_id": projectID})
+		sealed := dbfx.Issue(t, "round trips secret", testutil.Cols{"project_id": projectID})
 		// The issue loader's visibility check reads the hidden projects; the
 		// rest of the request reuses them.
-		check(t, secret, "", member, issue, hidden, prefix, detail)
+		check(t, sealed, "", member, issue, hidden, prefix, detail)
 
 		// A run's hidden projects take their own chain of reads once the
 		// workspace has a private project. It is read once per request now,
 		// not once per step (three times for this issue before).
 		runHidden := []string{private, "GetAgentTask", "GetAgent", private, member, hidden}
-		trips(t, secret, taskToken, append(append([]string{token, member, issue}, runHidden...), prefix, detail)...)
+		trips(t, sealed, taskTicket, append(append([]string{ticket, member, issue}, runHidden...), prefix, detail)...)
 	})
 }

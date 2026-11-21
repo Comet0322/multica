@@ -36,20 +36,20 @@ func (h *Handler) DaemonWebSocket(w http.ResponseWriter, r *http.Request) {
 // this fixed scope without re-reading agent_runtime every 15 seconds.
 func (h *Handler) buildDaemonWebSocketIdentity(w http.ResponseWriter, r *http.Request, runtimeIDs []string, userID string) (daemonws.ClientIdentity, bool) {
 	identity := daemonws.ClientIdentity{
-		DaemonID:           middleware.DaemonIDFromContext(r.Context()),
-		DaemonTokenHash:    daemonTokenHashForRequest(r),
-		DaemonTokenOwnerID: middleware.DaemonTokenOwnerIDFromContext(r.Context()),
-		UserID:             userID,
-		RuntimeIDs:         runtimeIDs,
-		RuntimeLeases:      make(map[string]*daemonws.RuntimeLease, len(runtimeIDs)),
-		ClientVersion:      r.Header.Get("X-Client-Version"),
-		Capabilities:       r.Header.Get("X-Client-Capabilities"),
+		DaemonID:            middleware.DaemonIDFromContext(r.Context()),
+		DaemonTicketHash:    daemonTokenHashForRequest(r),
+		DaemonTicketOwnerID: middleware.DaemonTokenOwnerIDFromContext(r.Context()),
+		UserID:              userID,
+		RuntimeIDs:          runtimeIDs,
+		RuntimeLeases:       make(map[string]*daemonws.RuntimeLease, len(runtimeIDs)),
+		ClientVersion:       r.Header.Get("X-Client-Version"),
+		Capabilities:        r.Header.Get("X-Client-Capabilities"),
 	}
 	if pat, ok := middleware.PersonalAccessTokenFromContext(r.Context()); ok {
 		identity.PersonalAccessToken = &daemonws.PersonalAccessToken{
-			TokenPrefix: pat.TokenPrefix,
-			Scopes:      pat.Scopes,
-			WorkspaceID: pat.WorkspaceID,
+			TicketPrefix: pat.TicketPrefix,
+			Scopes:       pat.Scopes,
+			WorkspaceID:  pat.WorkspaceID,
 		}
 	}
 	if len(runtimeIDs) == 0 {

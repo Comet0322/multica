@@ -33,9 +33,9 @@ type Config struct {
 	BaseURL string
 	// ServiceToken is the shared secret Cloud requires on every request it
 	// accepts from Multica, sent as "Authorization: Bearer <token>".
-	ServiceToken string
-	Timeout      time.Duration
-	HTTPClient   *http.Client
+	ServiceTicket string
+	Timeout       time.Duration
+	HTTPClient    *http.Client
 	// Recorder, when non-nil, receives one observation per Do() call with
 	// the inferred op, status bucket, and elapsed time. Production wires
 	// this to the BusinessMetrics collector; tests leave it nil.
@@ -76,10 +76,10 @@ type Response struct {
 }
 
 type Client struct {
-	baseURL      string
-	serviceToken string
-	httpClient   *http.Client
-	recorder     RequestRecorder
+	baseURL       string
+	serviceTicket string
+	httpClient    *http.Client
+	recorder      RequestRecorder
 }
 
 func NewClient(cfg Config) *Client {
@@ -96,10 +96,10 @@ func NewClient(cfg Config) *Client {
 	// to another URL.
 	httpClient.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	return &Client{
-		baseURL:      strings.TrimRight(strings.TrimSpace(cfg.BaseURL), "/"),
-		serviceToken: strings.TrimSpace(cfg.ServiceToken),
-		httpClient:   httpClient,
-		recorder:     cfg.Recorder,
+		baseURL:       strings.TrimRight(strings.TrimSpace(cfg.BaseURL), "/"),
+		serviceTicket: strings.TrimSpace(cfg.ServiceTicket),
+		httpClient:    httpClient,
+		recorder:      cfg.Recorder,
 	}
 }
 
@@ -176,7 +176,7 @@ func (c *Client) doInner(ctx context.Context, req Request) (*Response, error) {
 			httpReq.Header.Add(k, v)
 		}
 	}
-	SetServiceAuth(httpReq.Header, c.serviceToken)
+	SetServiceAuth(httpReq.Header, c.serviceTicket)
 	if req.UserID != "" {
 		httpReq.Header.Set("X-User-ID", req.UserID)
 	}
@@ -207,9 +207,9 @@ func (c *Client) doInner(ctx context.Context, req Request) (*Response, error) {
 // SetServiceAuth stamps the Cloud service token onto an outbound request.
 // Every Multica client that calls Cloud shares it, so they all authenticate
 // the same way. An empty token leaves the header unset.
-func SetServiceAuth(h http.Header, token string) {
-	if token != "" {
-		h.Set("Authorization", "Bearer "+token)
+func SetServiceAuth(h http.Header, ticket string) {
+	if ticket != "" {
+		h.Set("Authorization", "Bearer "+ticket)
 	}
 }
 

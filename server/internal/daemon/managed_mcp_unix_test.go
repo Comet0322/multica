@@ -66,7 +66,7 @@ printf '%s\n' '{"type":"system","subtype":"init","session_id":"s-1"}' '{"type":"
 			}
 			task := Task{
 				ID: "task-droid", WorkspaceID: "ws-droid", RuntimeID: "rt-droid", IssueID: "issue-droid",
-				AgentID: "agent-droid", AuthToken: "mat_droid_fixture",
+				AgentID: "agent-droid", AuthTicket: "mat_droid_fixture",
 				Agent: &AgentData{
 					ID: "agent-droid", Name: "droid-agent",
 					CustomEnv:         map[string]string{"DROID_PROMPT": promptFile},
@@ -205,7 +205,7 @@ printf '%s\n' '{"event":"result","result":{"conversation_id":"c","status":"SUCCE
 			}
 			task := Task{
 				ID: "task-agy", WorkspaceID: "ws-agy", RuntimeID: "rt-agy", IssueID: "issue-agy",
-				AgentID: "agent-agy", AuthToken: "mat_agy_fixture",
+				AgentID: "agent-agy", AuthTicket: "mat_agy_fixture",
 				Agent: &AgentData{
 					ID: "agent-agy", Name: "agy-agent", CustomEnv: map[string]string{"AGY_OUT": dir},
 					McpConfig: json.RawMessage(tc.mcpConfig), AppsOverlayMerged: tc.overlayMerged,

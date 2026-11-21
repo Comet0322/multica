@@ -18,13 +18,13 @@ func mintRunToken(t *testing.T, db *dbfx.Fixture, runtimeOwner, runtimeID, agent
 		"runtime_id": runtimeID, "status": "running",
 		"originator_user_id": originator, "accountable_user_id": originator,
 	})
-	token := "mat_" + uuid.NewString()
+	ticket := "mat_" + uuid.NewString()
 	db.InsertNoID(t, "task_token", dbfx.Cols{
-		"token_hash": auth.HashToken(token), "task_id": task, "agent_id": agentID,
+		"token_hash": auth.HashToken(ticket), "task_id": task, "agent_id": agentID,
 		"workspace_id": db.WorkspaceID, "user_id": runtimeOwner,
 		"expires_at": dbfx.Raw("now() + interval '1 hour'"),
-	}, "token_hash = $1", auth.HashToken(token))
-	return token
+	}, "token_hash = $1", auth.HashToken(ticket))
+	return ticket
 }
 
 func createdID(t *testing.T, name string, rec interface{ Bytes() []byte }) string {

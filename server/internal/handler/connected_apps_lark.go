@@ -161,8 +161,8 @@ func (h *Handler) PollLarkAppRegister(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req struct {
-		Scope        string `json:"scope"`
-		SessionToken string `json:"session_token"`
+		Scope         string `json:"scope"`
+		SessionTicket string `json:"session_token"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid request body")
@@ -171,7 +171,7 @@ func (h *Handler) PollLarkAppRegister(w http.ResponseWriter, r *http.Request) {
 	if req.Scope == "" {
 		req.Scope = connectedapps.ScopePersonal
 	}
-	res, err := h.ConnectedApps.PollLarkRegister(r.Context(), req.Scope, workspaceID, member.UserID, member.UserID, req.SessionToken)
+	res, err := h.ConnectedApps.PollLarkRegister(r.Context(), req.Scope, workspaceID, member.UserID, member.UserID, req.SessionTicket)
 	if err != nil {
 		writeLarkConnectError(w, r, err)
 		return
@@ -197,7 +197,7 @@ func (h *Handler) SaveLarkManualApp(w http.ResponseWriter, r *http.Request) {
 		Scope     string `json:"scope"`
 		Brand     string `json:"brand"`
 		AppID     string `json:"app_id"`
-		AppSecret string `json:"app_secret"`
+		AppSealed string `json:"app_secret"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid request body")
@@ -206,7 +206,7 @@ func (h *Handler) SaveLarkManualApp(w http.ResponseWriter, r *http.Request) {
 	if req.Scope == "" {
 		req.Scope = connectedapps.ScopePersonal
 	}
-	row, err := h.ConnectedApps.SaveLarkManualApp(r.Context(), req.Scope, workspaceID, member.UserID, member.UserID, req.Brand, req.AppID, req.AppSecret)
+	row, err := h.ConnectedApps.SaveLarkManualApp(r.Context(), req.Scope, workspaceID, member.UserID, member.UserID, req.Brand, req.AppID, req.AppSealed)
 	if err != nil {
 		writeLarkConnectError(w, r, err)
 		return
@@ -260,8 +260,8 @@ func (h *Handler) PollLarkAppAuth(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req struct {
-		Scope        string `json:"scope"`
-		SessionToken string `json:"session_token"`
+		Scope         string `json:"scope"`
+		SessionTicket string `json:"session_token"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid request body")
@@ -270,7 +270,7 @@ func (h *Handler) PollLarkAppAuth(w http.ResponseWriter, r *http.Request) {
 	if req.Scope == "" {
 		req.Scope = connectedapps.ScopePersonal
 	}
-	res, err := h.ConnectedApps.PollLarkAuth(r.Context(), req.Scope, workspaceID, member.UserID, member.UserID, req.SessionToken)
+	res, err := h.ConnectedApps.PollLarkAuth(r.Context(), req.Scope, workspaceID, member.UserID, member.UserID, req.SessionTicket)
 	if err != nil {
 		writeLarkConnectError(w, r, err)
 		return

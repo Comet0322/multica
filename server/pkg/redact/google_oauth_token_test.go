@@ -78,8 +78,8 @@ func TestFindGoogleOAuthToken(t *testing.T) {
 		} {
 			t.Run(string(rune('0'+i))+"/"+tc.name, func(t *testing.T) {
 				ms := FindBoundedMarkdownEscaped(tc.input, 1<<20)
-				if len(ms) != 1 || ms[0].Rule != RuleGoogleOAuthToken || ms[0].Value != tok {
-					t.Fatalf("FindBoundedMarkdownEscaped = %+v, want one %s match for %q", ms, RuleGoogleOAuthToken, tok)
+				if len(ms) != 1 || ms[0].Rule != RuleGoogleOAuthTicket || ms[0].Value != tok {
+					t.Fatalf("FindBoundedMarkdownEscaped = %+v, want one %s match for %q", ms, RuleGoogleOAuthTicket, tok)
 				}
 				if got := Replace(tc.input, ms); got != tc.want {
 					t.Errorf("Replace = %q, want %q", got, tc.want)
@@ -142,7 +142,7 @@ func TestRedactGoogleOAuthTokenMarkdownEscapedUnderscore(t *testing.T) {
 				{"FindBoundedMarkdownEscaped", func(s string) []Match { return FindBoundedMarkdownEscaped(s, 1<<20) }},
 			} {
 				ms := find.fn("use " + tc.escaped)
-				if len(ms) != 1 || ms[0].Rule != RuleGoogleOAuthToken || ms[0].Value != tc.tok {
+				if len(ms) != 1 || ms[0].Rule != RuleGoogleOAuthTicket || ms[0].Value != tc.tok {
 					t.Fatalf("%s = %+v, want one match with Value %q", find.name, ms, tc.tok)
 				}
 				if got := Replace("use "+tc.escaped, ms); got != "use "+marker {
@@ -184,10 +184,10 @@ func TestGitLabMarkdownEscapedTailFingerprintUnchanged(t *testing.T) {
 	escaped := body + `\_` + "tail"
 	msBound := FindBounded(escaped, 1<<20)
 	msEsc := FindBoundedMarkdownEscaped(escaped, 1<<20)
-	if len(msBound) != 1 || msBound[0].Rule != RuleGitLabToken || msBound[0].Value != body {
+	if len(msBound) != 1 || msBound[0].Rule != RuleGitLabTicket || msBound[0].Value != body {
 		t.Fatalf("FindBounded = %+v, want Value %q", msBound, body)
 	}
-	if len(msEsc) != 1 || msEsc[0].Rule != RuleGitLabToken || msEsc[0].Value != body {
+	if len(msEsc) != 1 || msEsc[0].Rule != RuleGitLabTicket || msEsc[0].Value != body {
 		t.Fatalf("FindBoundedMarkdownEscaped = %+v, want Value %q (same as main)", msEsc, body)
 	}
 }
@@ -220,7 +220,7 @@ func TestRedactGoogleOAuthTokenMarkdownEscapedHyphen(t *testing.T) {
 				{"FindBoundedMarkdownEscaped", func(s string) []Match { return FindBoundedMarkdownEscaped(s, 1<<20) }},
 			} {
 				ms := find.fn("use " + tc.escaped)
-				if len(ms) != 1 || ms[0].Rule != RuleGoogleOAuthToken || ms[0].Value != tc.tok {
+				if len(ms) != 1 || ms[0].Rule != RuleGoogleOAuthTicket || ms[0].Value != tc.tok {
 					t.Fatalf("%s = %+v, want one match with Value %q", find.name, ms, tc.tok)
 				}
 				if got := Replace("use "+tc.escaped, ms); got != "use "+marker {

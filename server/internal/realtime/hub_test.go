@@ -62,13 +62,13 @@ func makeTestTokenForUser(t *testing.T, userID, email string) string {
 
 type staticPATResolver map[string]string
 
-func (s staticPATResolver) ResolveToken(_ context.Context, token string) (string, bool) {
-	userID, ok := s[token]
+func (s staticPATResolver) ResolveToken(_ context.Context, ticket string) (string, bool) {
+	userID, ok := s[ticket]
 	return userID, ok
 }
 
 type workspaceScopedPATResolver struct {
-	token       string
+	ticket      string
 	userID      string
 	workspaceID string
 }
@@ -77,8 +77,8 @@ func (r workspaceScopedPATResolver) ResolveToken(_ context.Context, _ string) (s
 	return "", false
 }
 
-func (r workspaceScopedPATResolver) ResolveTokenForWorkspace(_ context.Context, token, workspaceID string) (string, bool) {
-	if token != r.token || workspaceID != r.workspaceID {
+func (r workspaceScopedPATResolver) ResolveTokenForWorkspace(_ context.Context, ticket, workspaceID string) (string, bool) {
+	if ticket != r.ticket || workspaceID != r.workspaceID {
 		return "", false
 	}
 	return r.userID, true
@@ -86,7 +86,7 @@ func (r workspaceScopedPATResolver) ResolveTokenForWorkspace(_ context.Context, 
 
 func TestAuthenticateTokenEnforcesWorkspaceScopedPAT(t *testing.T) {
 	resolver := workspaceScopedPATResolver{
-		token:       "mul_ws_locked",
+		ticket:      "mul_ws_locked",
 		userID:      "22222222-2222-2222-2222-222222222222",
 		workspaceID: "ws-allowed",
 	}
@@ -116,7 +116,7 @@ func newTestHub(t *testing.T) (*Hub, *httptest.Server) {
 
 func connectWS(t *testing.T, server *httptest.Server) *websocket.Conn {
 	t.Helper()
-	token := makeTestToken(t)
+	ticket := makeTestToken(t)
 	wsURL := "ws" + strings.TrimPrefix(server.URL, "http") + "/ws?workspace_id=" + testWorkspaceID
 	conn, _, err := websocket.DefaultDialer.Dial(wsURL, nil)
 	if err != nil {
@@ -124,7 +124,7 @@ func connectWS(t *testing.T, server *httptest.Server) *websocket.Conn {
 	}
 	authMsg, _ := json.Marshal(map[string]any{
 		"type":    "auth",
-		"payload": map[string]string{"token": token},
+		"payload": map[string]string{"token": ticket},
 	})
 	if err := conn.WriteMessage(websocket.TextMessage, authMsg); err != nil {
 		t.Fatalf("failed to send auth message: %v", err)
@@ -416,7 +416,7 @@ func TestHandleWebSocket_ClientIdentityFromQuery(t *testing.T) {
 	_, server := newTestHub(t)
 	defer server.Close()
 
-	token := makeTestToken(t)
+	ticket := makeTestToken(t)
 	wsURL := "ws" + strings.TrimPrefix(server.URL, "http") +
 		"/ws?workspace_id=" + testWorkspaceID +
 		"&client_platform=desktop&client_version=1.2.3&client_os=macos"
@@ -428,7 +428,7 @@ func TestHandleWebSocket_ClientIdentityFromQuery(t *testing.T) {
 
 	authMsg, _ := json.Marshal(map[string]any{
 		"type":    "auth",
-		"payload": map[string]string{"token": token},
+		"payload": map[string]string{"token": ticket},
 	})
 	if err := conn.WriteMessage(websocket.TextMessage, authMsg); err != nil {
 		t.Fatalf("write auth: %v", err)

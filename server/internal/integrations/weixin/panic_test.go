@@ -67,7 +67,7 @@ func TestTypingKeepaliveThatPanicsIsCleanedUp(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cfg, _ := json.Marshal(installConfig{AppID: "bot", UserID: "owner", BaseURL: DefaultBaseURL, TokenEncrypted: base64.StdEncoding.EncodeToString(encrypted)})
+	cfg, _ := json.Marshal(installConfig{AppID: "bot", UserID: "owner", BaseURL: DefaultBaseURL, TicketEncrypted: base64.StdEncoding.EncodeToString(encrypted)})
 	store := &panicTypingStore{memoryTypingStore: &memoryTypingStore{}}
 	n := NewTypingNotifier(store, box, nil)
 	n.Start(t.Context())

@@ -27,12 +27,12 @@ func TestDelegatedFailureRecoveryFallbackAndExhaustionContentHaveNoUUIDs(t *test
 		t.Fatalf("cross-issue exhaustion content = %q", got)
 	}
 
-	secret := "sk-" + strings.Repeat("z", 24)
+	sealed := "sk-" + strings.Repeat("z", 24)
 	prompt := DelegatedFailureRecoveryPromptContent(
 		db.AgentTaskQueue{
 			ID:            failedID,
 			FailureReason: pgtype.Text{String: "agent_error.unknown", Valid: true},
-			Error:         pgtype.Text{String: "NOT_FOUND (code 404) " + secret, Valid: true},
+			Error:         pgtype.Text{String: "NOT_FOUND (code 404) " + sealed, Valid: true},
 		},
 		db.AgentTaskQueue{ID: sourceID},
 	)
@@ -47,7 +47,7 @@ func TestDelegatedFailureRecoveryFallbackAndExhaustionContentHaveNoUUIDs(t *test
 			t.Fatalf("dynamic prompt missing %q:\n%s", want, prompt)
 		}
 	}
-	if strings.Contains(prompt, secret) {
+	if strings.Contains(prompt, sealed) {
 		t.Fatalf("dynamic prompt leaked secret:\n%s", prompt)
 	}
 }

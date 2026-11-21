@@ -108,8 +108,8 @@ func TestDshBackendReportsMaxTokensStopAsFailure(t *testing.T) {
 	}{
 		{"completed", "completed", "done", "completed", ""},
 		{"no stop reason", "", "done", "completed", ""},
-		{"max-tokens with no text", "max-tokens", "", "failed", dshMaxTokensError},
-		{"max-tokens with partial text", "max-tokens", "partial", "failed", dshMaxTokensError},
+		{"max-tokens with no text", "max-tokens", "", "failed", dshMaxTicketsError},
+		{"max-tokens with partial text", "max-tokens", "partial", "failed", dshMaxTicketsError},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			stop := ""

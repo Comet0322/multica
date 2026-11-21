@@ -57,29 +57,29 @@ func TestActivityIssueRef(t *testing.T) {
 }
 
 func TestStripActivityMultiAndProjectRefs(t *testing.T) {
-	const secretID = "00000000-0000-0000-0000-000000000001"
+	const sealedID = "00000000-0000-0000-0000-000000000001"
 	const publicID = "00000000-0000-0000-0000-000000000002"
 
 	// parent_changed carries both ends: stripping only secretID preserves publicID.
-	parentRaw := `{"from_id":"` + secretID + `","from_identifier":"SEC-1","to_id":"` + publicID + `","to_identifier":"PUB-2"}`
-	gotParent := string(StripActivityIssueRefs("parent_changed", []byte(parentRaw), func(id string) bool { return id == secretID }))
+	parentRaw := `{"from_id":"` + sealedID + `","from_identifier":"SEC-1","to_id":"` + publicID + `","to_identifier":"PUB-2"}`
+	gotParent := string(StripActivityIssueRefs("parent_changed", []byte(parentRaw), func(id string) bool { return id == sealedID }))
 	wantParent := `{"to_id":"` + publicID + `","to_identifier":"PUB-2"}`
 	if gotParent != wantParent {
 		t.Errorf("StripActivityIssueRefs(parent_changed) = %s, want %s", gotParent, wantParent)
 	}
 
 	// blocker_added strips hidden blocker.
-	blockerRaw := `{"blocker_id":"` + secretID + `","blocker_identifier":"SEC-1"}`
-	if got := string(StripActivityIssueRefs("blocker_added", []byte(blockerRaw), func(id string) bool { return id == secretID })); got != `{}` {
+	blockerRaw := `{"blocker_id":"` + sealedID + `","blocker_identifier":"SEC-1"}`
+	if got := string(StripActivityIssueRefs("blocker_added", []byte(blockerRaw), func(id string) bool { return id == sealedID })); got != `{}` {
 		t.Errorf("StripActivityIssueRefs(blocker_added) = %s, want {}", got)
 	}
 
 	// project_changed strips only the hidden end while keeping the visible project.
-	projRaw := `{"from_id":"` + secretID + `","from_name":"Secret Proj","to_id":"` + publicID + `","to_name":"Public Proj"}`
+	projRaw := `{"from_id":"` + sealedID + `","from_name":"Secret Proj","to_id":"` + publicID + `","to_name":"Public Proj"}`
 	if ids, named := ActivityProjectRefs("project_changed", []byte(projRaw)); !named || len(ids) != 2 {
 		t.Fatalf("ActivityProjectRefs(project_changed) = (%v, %v), want 2 refs", ids, named)
 	}
-	gotProj := string(StripActivityProjectRefs("project_changed", []byte(projRaw), func(id string) bool { return id == secretID }))
+	gotProj := string(StripActivityProjectRefs("project_changed", []byte(projRaw), func(id string) bool { return id == sealedID }))
 	wantProj := `{"to_id":"` + publicID + `","to_name":"Public Proj"}`
 	if gotProj != wantProj {
 		t.Errorf("StripActivityProjectRefs(project_changed) = %s, want %s", gotProj, wantProj)
@@ -107,8 +107,8 @@ func TestActivityRefsToHiddenIssuesAreRedacted(t *testing.T) {
 			VALUES ($1, $2, 'member', $3, $4, $5::jsonb)
 		`, testWorkspaceID, issueID, testUserID, action, string(body))
 	}
-	insertActivity(openIssue, "duplicate_marked", map[string]string{"original_id": f.secretIssue, "original_identifier": "SECRET-1"})
-	insertActivity(f.publicIssue, "duplicate_added", map[string]string{"duplicate_id": f.secretIssue, "duplicate_identifier": "SECRET-1"})
+	insertActivity(openIssue, "duplicate_marked", map[string]string{"original_id": f.sealedIssue, "original_identifier": "SECRET-1"})
+	insertActivity(f.publicIssue, "duplicate_added", map[string]string{"duplicate_id": f.sealedIssue, "duplicate_identifier": "SECRET-1"})
 	insertActivity(f.publicIssue, "duplicate_removed", map[string]string{"duplicate_id": openIssue, "duplicate_identifier": "OPEN-1"})
 
 	projectFeed := func(userID string) map[string]map[string]string {
@@ -174,10 +174,10 @@ func TestActivityRefsToHiddenIssuesAreRedacted(t *testing.T) {
 	}
 
 	t.Run("insider", func(t *testing.T) {
-		if d := projectFeed(f.insider)["duplicate_marked"]; d["original_id"] != f.secretIssue || d["original_identifier"] != "SECRET-1" {
+		if d := projectFeed(f.insider)["duplicate_marked"]; d["original_id"] != f.sealedIssue || d["original_identifier"] != "SECRET-1" {
 			t.Errorf("project feed duplicate_marked = %v, want the original kept", d)
 		}
-		if d := timeline(f.insider, f.publicIssue)["duplicate_added"]; d["duplicate_id"] != f.secretIssue || d["duplicate_identifier"] != "SECRET-1" {
+		if d := timeline(f.insider, f.publicIssue)["duplicate_added"]; d["duplicate_id"] != f.sealedIssue || d["duplicate_identifier"] != "SECRET-1" {
 			t.Errorf("timeline duplicate_added = %v, want the duplicate kept", d)
 		}
 	})

@@ -37,10 +37,10 @@ func TestDiscoveryMetadataEndpoints(t *testing.T) {
 				t.Fatalf("%s: status = %d, want 200", tc.path, rec.Code)
 			}
 			var body struct {
-				Resource               string   `json:"resource"`
-				AuthorizationServers   []string `json:"authorization_servers"`
-				ScopesSupported        []string `json:"scopes_supported"`
-				BearerMethodsSupported []string `json:"bearer_methods_supported"`
+				Resource                string   `json:"resource"`
+				AuthorizationServers    []string `json:"authorization_servers"`
+				ScopesSupported         []string `json:"scopes_supported"`
+				CarrierMethodsSupported []string `json:"bearer_methods_supported"`
 			}
 			if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
 				t.Fatalf("%s: unmarshal: %v", tc.path, err)

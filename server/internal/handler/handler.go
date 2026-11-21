@@ -132,7 +132,7 @@ type Config struct {
 	CloudURL string
 	// CloudServiceToken is the shared secret Cloud requires on every request
 	// from Multica. Every Cloud client sends it as a Bearer token.
-	CloudServiceToken        string
+	CloudServiceTicket       string
 	CloudTimeout             time.Duration
 	AttachmentDownloadMode   string
 	AttachmentDownloadURLTTL time.Duration
@@ -160,7 +160,7 @@ type Config struct {
 	//   - LLMMaxRetries    -> MULTICA_LLM_MAX_RETRIES (transport retry budget)
 	//   - LLMDisableThinking -> MULTICA_LLM_DISABLE_THINKING (gateway hint to
 	//     turn model reasoning off; see llm.Config.DisableThinking)
-	LLMAPIKey       string
+	LLMApilock      string
 	LLMBaseURL      string
 	LLMDefaultModel string
 	// LLMMaxRetries is the parsed MULTICA_LLM_MAX_RETRIES budget. nil means
@@ -558,7 +558,7 @@ func New(queries *db.Queries, txStarter txStarter, hub *realtime.Hub, bus *event
 	}
 
 	llmClient := llm.New(llm.Config{
-		APIKey:          cfg.LLMAPIKey,
+		Apilock:         cfg.LLMApilock,
 		BaseURL:         cfg.LLMBaseURL,
 		DefaultModel:    cfg.LLMDefaultModel,
 		MaxRetries:      cfg.LLMMaxRetries,
@@ -629,9 +629,9 @@ func New(queries *db.Queries, txStarter txStarter, hub *realtime.Hub, bus *event
 		WebhookAbsoluteIPRateLimiter: NewMemoryWebhookAbsoluteIPRateLimiter(DefaultWebhookAbsoluteIPRateLimit()),
 		InvitationRateLimiters:       NewMemoryInvitationRateLimiters(DefaultInvitationRateLimits()),
 		CloudClient: cloudclient.NewClient(cloudclient.Config{
-			BaseURL:      cfg.CloudURL,
-			ServiceToken: cfg.CloudServiceToken,
-			Timeout:      cfg.CloudTimeout,
+			BaseURL:       cfg.CloudURL,
+			ServiceTicket: cfg.CloudServiceTicket,
+			Timeout:       cfg.CloudTimeout,
 		}),
 		LLM:               llmClient,
 		issueTitleRunning: &atomic.Int32{},

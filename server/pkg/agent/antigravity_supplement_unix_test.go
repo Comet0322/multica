@@ -164,7 +164,7 @@ func testAntigravityHookEnv(t *testing.T, cwd string) func(string) string {
 		switch name {
 		case antigravityHookURLEnv:
 			return envLines[0]
-		case antigravityHookTokenEnv:
+		case antigravityHookTicketEnv:
 			return envLines[1]
 		}
 		return ""

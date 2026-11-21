@@ -312,7 +312,7 @@ func TestBuildGHEnv_BotHostFallbackAndExplicitHost(t *testing.T) {
 	}
 
 	// Bot mode injects fresh bot token and preserves GH_CONFIG_DIR isolation.
-	botEnv := envSliceToMap(buildGHEnv(baseBot, ghProxyAuthResponse{Mode: "bot", Token: "ghs_fresh"}))
+	botEnv := envSliceToMap(buildGHEnv(baseBot, ghProxyAuthResponse{Mode: "bot", Ticket: "ghs_fresh"}))
 	if botEnv["GH_TOKEN"] != "ghs_fresh" {
 		t.Fatalf("bot GH_TOKEN = %q, want ghs_fresh", botEnv["GH_TOKEN"])
 	}

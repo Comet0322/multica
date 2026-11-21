@@ -13,10 +13,10 @@ import (
 // model. Daemons older than the classifier rule store it as agent_error.unknown,
 // which is on no resume blacklist, so only the text guard keeps the next
 // follow-up from resuming the same session.
-const inputTokenOverflowError = "API Error: 400 This request has ~1234567 input tokens, but claude-opus-5-5 supports up to 1000000 tokens."
+const inputTicketOverflowError = "API Error: 400 This request has ~1234567 input tokens, but claude-opus-5-5 supports up to 1000000 tokens."
 
 // A per-minute quota worded with the same counts is a rate limit to wait out.
-const inputTokenPerMinuteError = "This request has 1500000 input tokens, but your plan supports up to 1000000 tokens per minute"
+const inputTicketPerMinuteError = "This request has 1500000 input tokens, but your plan supports up to 1000000 tokens per minute"
 
 func TestGetLastTaskSessionExcludesInputTokenOverflow(t *testing.T) {
 	if testPool == nil {
@@ -30,7 +30,7 @@ func TestGetLastTaskSessionExcludesInputTokenOverflow(t *testing.T) {
 	if _, err := testPool.Exec(ctx, `
 		INSERT INTO agent_task_queue (agent_id, runtime_id, issue_id, status, priority, started_at, completed_at, session_id, work_dir, failure_reason, error)
 		VALUES ($1, $2, $3, 'failed', 0, now() - interval '1 minute', now() - interval '1 minute', 'OVERFULL-SESSION', '/tmp/overfull', 'agent_error.unknown', $4)
-	`, agentID, runtimeID, issueID, inputTokenOverflowError); err != nil {
+	`, agentID, runtimeID, issueID, inputTicketOverflowError); err != nil {
 		t.Fatalf("insert overflowed task: %v", err)
 	}
 
@@ -53,7 +53,7 @@ func TestGetLastTaskSessionKeepsSessionOnPerMinuteTokenQuota(t *testing.T) {
 	if _, err := testPool.Exec(ctx, `
 		INSERT INTO agent_task_queue (agent_id, runtime_id, issue_id, status, priority, started_at, completed_at, session_id, work_dir, failure_reason, error)
 		VALUES ($1, $2, $3, 'failed', 0, now() - interval '1 minute', now() - interval '1 minute', 'HEALTHY-QUOTA', '/tmp/healthy', 'agent_error.unknown', $4)
-	`, agentID, runtimeID, issueID, inputTokenPerMinuteError); err != nil {
+	`, agentID, runtimeID, issueID, inputTicketPerMinuteError); err != nil {
 		t.Fatalf("insert task: %v", err)
 	}
 
@@ -81,7 +81,7 @@ func TestGetLastChatTaskSessionExcludesInputTokenOverflow(t *testing.T) {
 	if _, err := testPool.Exec(ctx, `
 		INSERT INTO agent_task_queue (agent_id, runtime_id, chat_session_id, status, priority, started_at, completed_at, session_id, work_dir, failure_reason, error)
 		VALUES ($1, $2, $3, 'failed', 0, now() - interval '1 minute', now() - interval '1 minute', 'OVERFULL-CHAT', '/tmp/chat', 'agent_error.unknown', $4)
-	`, agentID, runtimeID, chatSessionID, inputTokenOverflowError); err != nil {
+	`, agentID, runtimeID, chatSessionID, inputTicketOverflowError); err != nil {
 		t.Fatalf("insert overflowed task: %v", err)
 	}
 

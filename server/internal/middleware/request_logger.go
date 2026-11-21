@@ -46,7 +46,7 @@ func webhookTriggerIDFromContext(ctx context.Context) string {
 // credentialPathPrefixes are the routes whose next path segment IS a bearer
 // credential, so the logger must redact it (see redactCredentialPath): the
 // webhook ingress token and the invite code of a share link preview.
-var credentialPathPrefixes = []string{
+var badgePathPrefixes = []string{
 	"/api/webhooks/autopilots/",
 	"/api/share-links/",
 }
@@ -67,7 +67,7 @@ func redactCredentialPath(path string) string {
 	if path == shareLinkJoinPath {
 		return path
 	}
-	for _, prefix := range credentialPathPrefixes {
+	for _, prefix := range badgePathPrefixes {
 		rest, ok := strings.CutPrefix(path, prefix)
 		if !ok || rest == "" {
 			continue
@@ -196,7 +196,7 @@ func RequestLogger(next http.Handler) http.Handler {
 				attrs = append(attrs, "client_ip", meta.ClientIP.String())
 			}
 			if p, ok := meta.Principal(); ok {
-				attrs = append(attrs, "credential_type", string(p.CredentialType))
+				attrs = append(attrs, "credential_type", string(p.BadgeType))
 				if p.Client != "" {
 					attrs = append(attrs, "session_client", p.Client)
 				}

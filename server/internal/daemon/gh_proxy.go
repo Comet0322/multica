@@ -27,7 +27,7 @@ const (
 
 type cachedGHToken struct {
 	taskID    string
-	token     string
+	ticket    string
 	expiresAt time.Time
 }
 
@@ -38,7 +38,7 @@ type ghAuthRequest struct {
 
 type ghAuthResponse struct {
 	Mode   string `json:"mode"` // "bot" | "host" | "host_fallback" | "blocked"
-	Token  string `json:"token,omitempty"`
+	Ticket string `json:"token,omitempty"`
 	Reason string `json:"reason,omitempty"`
 }
 
@@ -53,41 +53,41 @@ func (d *Daemon) cachedGHRepoToken(taskID, repoURL string) (string, bool) {
 	key := ghTokenCacheKey(taskID, repoURL)
 	d.ghTokenCacheMu.Lock()
 	defer d.ghTokenCacheMu.Unlock()
-	if d.ghTokenCache == nil {
+	if d.ghTicketCache == nil {
 		return "", false
 	}
-	entry, ok := d.ghTokenCache[key]
+	entry, ok := d.ghTicketCache[key]
 	if !ok {
 		return "", false
 	}
 	if time.Now().After(entry.expiresAt) {
-		delete(d.ghTokenCache, key)
+		delete(d.ghTicketCache, key)
 		return "", false
 	}
-	return entry.token, true
+	return entry.ticket, true
 }
 
-func (d *Daemon) storeGHRepoToken(taskID, repoURL, token string) {
-	if taskID == "" || token == "" {
+func (d *Daemon) storeGHRepoToken(taskID, repoURL, ticket string) {
+	if taskID == "" || ticket == "" {
 		return
 	}
 	key := ghTokenCacheKey(taskID, repoURL)
 	now := time.Now()
 	d.ghTokenCacheMu.Lock()
 	defer d.ghTokenCacheMu.Unlock()
-	if d.ghTokenCache == nil {
-		d.ghTokenCache = make(map[string]cachedGHToken)
+	if d.ghTicketCache == nil {
+		d.ghTicketCache = make(map[string]cachedGHToken)
 	}
-	if len(d.ghTokenCache) >= 64 {
-		for k, v := range d.ghTokenCache {
+	if len(d.ghTicketCache) >= 64 {
+		for k, v := range d.ghTicketCache {
 			if now.After(v.expiresAt) {
-				delete(d.ghTokenCache, k)
+				delete(d.ghTicketCache, k)
 			}
 		}
 	}
-	d.ghTokenCache[key] = cachedGHToken{
+	d.ghTicketCache[key] = cachedGHToken{
 		taskID:    taskID,
-		token:     token,
+		ticket:    ticket,
 		expiresAt: now.Add(ghTokenCacheTTL),
 	}
 }
@@ -101,9 +101,9 @@ func (d *Daemon) clearGHRepoTokensForTask(taskID string) {
 	}
 	d.ghTokenCacheMu.Lock()
 	defer d.ghTokenCacheMu.Unlock()
-	for k, v := range d.ghTokenCache {
+	for k, v := range d.ghTicketCache {
 		if v.taskID == taskID {
-			delete(d.ghTokenCache, k)
+			delete(d.ghTicketCache, k)
 		}
 	}
 }
@@ -130,23 +130,23 @@ func canUsePersonalLocalFallback(task activeRepoCheckoutTask) bool {
 
 // isActiveRepoCheckoutTask reports whether bearerToken still belongs to an
 // active taskID whose turn context has not been cancelled.
-func (d *Daemon) isActiveRepoCheckoutTask(bearerToken, taskID string) bool {
-	if bearerToken == "" {
+func (d *Daemon) isActiveRepoCheckoutTask(carrierTicket, taskID string) bool {
+	if carrierTicket == "" {
 		return true
 	}
 	d.repoCheckoutTasksMu.RLock()
 	defer d.repoCheckoutTasksMu.RUnlock()
-	cur, ok := d.repoCheckoutTasks[bearerToken]
+	cur, ok := d.repoCheckoutTasks[carrierTicket]
 	return ok && cur.TaskID == taskID && (cur.TaskCtx == nil || cur.TaskCtx.Err() == nil)
 }
 
 // cachedGHRepoTokenIfTaskActive returns a cached repository token only while
 // bearerToken still refers to an active, uncancelled taskID.
-func (d *Daemon) cachedGHRepoTokenIfTaskActive(bearerToken, taskID, repoURL string) (string, bool, bool) {
-	if bearerToken != "" {
+func (d *Daemon) cachedGHRepoTokenIfTaskActive(carrierTicket, taskID, repoURL string) (string, bool, bool) {
+	if carrierTicket != "" {
 		d.repoCheckoutTasksMu.RLock()
 		defer d.repoCheckoutTasksMu.RUnlock()
-		cur, ok := d.repoCheckoutTasks[bearerToken]
+		cur, ok := d.repoCheckoutTasks[carrierTicket]
 		if !ok || cur.TaskID != taskID || (cur.TaskCtx != nil && cur.TaskCtx.Err() != nil) {
 			return "", false, false
 		}
@@ -161,16 +161,16 @@ func (d *Daemon) cachedGHRepoTokenIfTaskActive(bearerToken, taskID, repoURL stri
 // clearActiveRepoCheckoutTask (which holds repoCheckoutTasksMu.Lock across
 // task removal, turn cancellation, and cache eviction) cannot race past
 // eviction and leave a finished task's token cached.
-func (d *Daemon) storeGHRepoTokenIfTaskActive(bearerToken, taskID, repoURL, token string) bool {
-	if bearerToken != "" {
+func (d *Daemon) storeGHRepoTokenIfTaskActive(carrierTicket, taskID, repoURL, ticket string) bool {
+	if carrierTicket != "" {
 		d.repoCheckoutTasksMu.RLock()
 		defer d.repoCheckoutTasksMu.RUnlock()
-		cur, ok := d.repoCheckoutTasks[bearerToken]
+		cur, ok := d.repoCheckoutTasks[carrierTicket]
 		if !ok || cur.TaskID != taskID || (cur.TaskCtx != nil && cur.TaskCtx.Err() != nil) {
 			return false
 		}
 	}
-	d.storeGHRepoToken(taskID, repoURL, token)
+	d.storeGHRepoToken(taskID, repoURL, ticket)
 	return true
 }
 
@@ -185,7 +185,7 @@ func (d *Daemon) ghAuthHandler() http.HandlerFunc {
 			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 			return
 		}
-		activeTask, bearerToken, authResult := d.activeRepoCheckoutTaskWithToken(r)
+		activeTask, carrierTicket, authResult := d.activeRepoCheckoutTaskWithToken(r)
 		if authResult != repoCheckoutAuthOK {
 			d.writeRepoCheckoutAuthError(w, authResult)
 			return
@@ -196,7 +196,7 @@ func (d *Daemon) ghAuthHandler() http.HandlerFunc {
 			return
 		}
 
-		resp, stillActive := d.resolveGHAuthForBearer(r.Context(), bearerToken, activeTask, req)
+		resp, stillActive := d.resolveGHAuthForBearer(r.Context(), carrierTicket, activeTask, req)
 		if !stillActive {
 			d.writeRepoCheckoutAuthError(w, repoCheckoutAuthUnknownCredential)
 			return
@@ -211,12 +211,12 @@ func (d *Daemon) resolveGHAuth(ctx context.Context, task activeRepoCheckoutTask,
 	return resp
 }
 
-func (d *Daemon) resolveGHAuthForBearer(ctx context.Context, bearerToken string, task activeRepoCheckoutTask, req ghAuthRequest) (ghAuthResponse, bool) {
+func (d *Daemon) resolveGHAuthForBearer(ctx context.Context, carrierTicket string, task activeRepoCheckoutTask, req ghAuthRequest) (ghAuthResponse, bool) {
 	checkActive := func() bool {
 		if task.TaskCtx != nil && task.TaskCtx.Err() != nil {
 			return false
 		}
-		return d.isActiveRepoCheckoutTask(bearerToken, task.TaskID)
+		return d.isActiveRepoCheckoutTask(carrierTicket, task.TaskID)
 	}
 	if !checkActive() {
 		return ghAuthResponse{Mode: "blocked", Reason: "task is no longer active"}, false
@@ -266,10 +266,10 @@ func (d *Daemon) resolveGHAuthForBearer(ctx context.Context, bearerToken string,
 
 	repoURL := strings.TrimSpace(req.RepoURL)
 	if repoURL != "" && d.client != nil && strings.Contains(strings.ToLower(repoURL), "github.com") {
-		if tok, ok, active := d.cachedGHRepoTokenIfTaskActive(bearerToken, task.TaskID, repoURL); !active {
+		if tok, ok, active := d.cachedGHRepoTokenIfTaskActive(carrierTicket, task.TaskID, repoURL); !active {
 			return ghAuthResponse{Mode: "blocked", Reason: "task is no longer active"}, false
 		} else if ok {
-			return ghAuthResponse{Mode: "bot", Token: tok}, true
+			return ghAuthResponse{Mode: "bot", Ticket: tok}, true
 		}
 
 		// Bind the upstream repo-token call to both the HTTP request context
@@ -306,11 +306,11 @@ func (d *Daemon) resolveGHAuthForBearer(ctx context.Context, bearerToken string,
 				Reason: "failed to verify workspace GitHub App access for this repository: " + err.Error(),
 			}, true
 		}
-		if tokenResp != nil && tokenResp.Managed && tokenResp.Token != "" {
-			if !d.storeGHRepoTokenIfTaskActive(bearerToken, task.TaskID, repoURL, tokenResp.Token) {
+		if tokenResp != nil && tokenResp.Managed && tokenResp.Ticket != "" {
+			if !d.storeGHRepoTokenIfTaskActive(carrierTicket, task.TaskID, repoURL, tokenResp.Ticket) {
 				return ghAuthResponse{Mode: "blocked", Reason: "task is no longer active"}, false
 			}
-			return ghAuthResponse{Mode: "bot", Token: tokenResp.Token}, true
+			return ghAuthResponse{Mode: "bot", Ticket: tokenResp.Ticket}, true
 		}
 		if tokenResp != nil && tokenResp.PermissionsMissing {
 			if !allowPersonalFallback {

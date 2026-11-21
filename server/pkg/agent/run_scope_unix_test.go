@@ -333,8 +333,8 @@ func TestStopProcessGroupStopsWhatLeftTheGroup(t *testing.T) {
 	t.Parallel() // Waits out the SIGTERM grace.
 
 	cmd, writerPID := sessionLeaderFixture(t)
-	token := newRunScopeToken()
-	cmd.Env = withRunScopeEnv(cmd.Env, token)
+	ticket := newRunScopeToken()
+	cmd.Env = withRunScopeEnv(cmd.Env, ticket)
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
@@ -344,7 +344,7 @@ func TestStopProcessGroupStopsWhatLeftTheGroup(t *testing.T) {
 	if !runs(t, writer) {
 		t.Fatal("the writer exited by itself")
 	}
-	g := ProcessGroup{Owner: exitedProcess(t), Leader: leader, Boot: bootID(), Scope: token}
+	g := ProcessGroup{Owner: exitedProcess(t), Leader: leader, Boot: bootID(), Scope: ticket}
 	if stopped, err := StopProcessGroup(t.Context(), g, ignoreSave); err != nil || !stopped {
 		t.Fatalf("stopped=%v err=%v", stopped, err)
 	}
@@ -399,7 +399,7 @@ func TestHelperRunScopeProcess(t *testing.T) {
 
 // startRunScopeHelper starts TestHelperRunScopeProcess in role as the leader
 // of a process group with token in its environment.
-func startRunScopeHelper(t *testing.T, role, token string) (cmd *exec.Cmd, pidFile string) {
+func startRunScopeHelper(t *testing.T, role, ticket string) (cmd *exec.Cmd, pidFile string) {
 	t.Helper()
 	exe, err := os.Executable()
 	if err != nil {
@@ -410,7 +410,7 @@ func startRunScopeHelper(t *testing.T, role, token string) (cmd *exec.Cmd, pidFi
 		t.Fatal(err)
 	}
 	cmd = exec.Command(exe, "-test.run=^TestHelperRunScopeProcess$")
-	cmd.Env = withRunScopeEnv(append(os.Environ(), "MULTICA_TEST_RUN_SCOPE_ROLE="+role, "MULTICA_TEST_RUN_SCOPE_PIDS="+pidFile), token)
+	cmd.Env = withRunScopeEnv(append(os.Environ(), "MULTICA_TEST_RUN_SCOPE_ROLE="+role, "MULTICA_TEST_RUN_SCOPE_PIDS="+pidFile), ticket)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
@@ -426,8 +426,8 @@ func startRunScopeHelper(t *testing.T, role, token string) (cmd *exec.Cmd, pidFi
 func TestStopProcessGroupStopsWhatTheLeaderStartsWhileStopping(t *testing.T) {
 	t.Parallel() // Waits out the SIGTERM grace.
 
-	token := newRunScopeToken()
-	cmd, pidFile := startRunScopeHelper(t, "detach-on-term", token)
+	ticket := newRunScopeToken()
+	cmd, pidFile := startRunScopeHelper(t, "detach-on-term", ticket)
 	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(10 * time.Millisecond) {
 		if _, err := os.Stat(pidFile + ".ready"); err == nil {
 			break
@@ -437,7 +437,7 @@ func TestStopProcessGroupStopsWhatTheLeaderStartsWhileStopping(t *testing.T) {
 		}
 	}
 	go func() { _ = cmd.Wait() }()
-	g := ProcessGroup{Owner: exitedProcess(t), Leader: identify(t, cmd.Process.Pid), Boot: bootID(), Scope: token}
+	g := ProcessGroup{Owner: exitedProcess(t), Leader: identify(t, cmd.Process.Pid), Boot: bootID(), Scope: ticket}
 	if stopped, err := StopProcessGroup(t.Context(), g, ignoreSave); err != nil || !stopped {
 		t.Fatalf("stopped=%v err=%v", stopped, err)
 	}
@@ -453,15 +453,15 @@ func TestStopProcessGroupStopsWhatTheLeaderStartsWhileStopping(t *testing.T) {
 func TestStopProcessGroupStopsWhatTheLeaderLeftInItsGroup(t *testing.T) {
 	t.Parallel()
 
-	token := newRunScopeToken()
-	cmd, pidFile := startRunScopeHelper(t, "leave-child", token)
+	ticket := newRunScopeToken()
+	cmd, pidFile := startRunScopeHelper(t, "leave-child", ticket)
 	leader := identify(t, cmd.Process.Pid)
 	_ = cmd.Wait()
 	pids := readRunScopePIDs(t, pidFile)
 	if len(pids) != 1 || !runs(t, pids[0]) {
 		t.Fatalf("pids = %v, want the child the leader left running", pids)
 	}
-	g := ProcessGroup{Owner: exitedProcess(t), Leader: leader, Boot: bootID(), Scope: token}
+	g := ProcessGroup{Owner: exitedProcess(t), Leader: leader, Boot: bootID(), Scope: ticket}
 	if stopped, err := StopProcessGroup(t.Context(), g, ignoreSave); err != nil || !stopped {
 		t.Fatalf("stopped=%v err=%v", stopped, err)
 	}

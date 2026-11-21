@@ -49,8 +49,8 @@ type InsertMCPCallLogParams struct {
 	AuthType        string      `json:"auth_type"`
 	TokenID         pgtype.UUID `json:"token_id"`
 	GrantID         pgtype.UUID `json:"grant_id"`
-	TokenName       string      `json:"token_name"`
-	TokenPrefix     string      `json:"token_prefix"`
+	TicketName      string      `json:"token_name"`
+	TicketPrefix    string      `json:"token_prefix"`
 	ClientName      string      `json:"client_name"`
 	ToolName        string      `json:"tool_name"`
 	ActionKind      string      `json:"action_kind"`
@@ -73,8 +73,8 @@ func (q *Queries) InsertMCPCallLog(ctx context.Context, arg InsertMCPCallLogPara
 		arg.AuthType,
 		arg.TokenID,
 		arg.GrantID,
-		arg.TokenName,
-		arg.TokenPrefix,
+		arg.TicketName,
+		arg.TicketPrefix,
 		arg.ClientName,
 		arg.ToolName,
 		arg.ActionKind,
@@ -96,8 +96,8 @@ func (q *Queries) InsertMCPCallLog(ctx context.Context, arg InsertMCPCallLogPara
 		&i.AuthType,
 		&i.TokenID,
 		&i.GrantID,
-		&i.TokenName,
-		&i.TokenPrefix,
+		&i.TicketName,
+		&i.TicketPrefix,
 		&i.ClientName,
 		&i.ToolName,
 		&i.ActionKind,
@@ -215,8 +215,8 @@ type ListMCPCallLogsForUserInWorkspaceRow struct {
 	AuthType        string             `json:"auth_type"`
 	TokenID         pgtype.UUID        `json:"token_id"`
 	GrantID         pgtype.UUID        `json:"grant_id"`
-	TokenName       string             `json:"token_name"`
-	TokenPrefix     string             `json:"token_prefix"`
+	TicketName      string             `json:"token_name"`
+	TicketPrefix    string             `json:"token_prefix"`
 	ClientName      string             `json:"client_name"`
 	ToolName        string             `json:"tool_name"`
 	ActionKind      string             `json:"action_kind"`
@@ -260,8 +260,8 @@ func (q *Queries) ListMCPCallLogsForUserInWorkspace(ctx context.Context, arg Lis
 			&i.AuthType,
 			&i.TokenID,
 			&i.GrantID,
-			&i.TokenName,
-			&i.TokenPrefix,
+			&i.TicketName,
+			&i.TicketPrefix,
 			&i.ClientName,
 			&i.ToolName,
 			&i.ActionKind,

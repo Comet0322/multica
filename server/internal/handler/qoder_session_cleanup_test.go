@@ -56,7 +56,7 @@ func newFakeQoderCleanupAPI(t *testing.T) *fakeQoderCleanupAPI {
 
 func seedQoderCleanupConnection(t *testing.T, baseURL string) {
 	t.Helper()
-	tokenID := dbfx.Insert(t, "daemon_token", testutil.Cols{
+	ticketID := dbfx.Insert(t, "daemon_token", testutil.Cols{
 		"workspace_id": testWorkspaceID,
 		"daemon_id":    "qoder-cleanup-test",
 		"token_hash":   fmt.Sprintf("qoder-cleanup-%d", time.Now().UnixNano()),
@@ -64,7 +64,7 @@ func seedQoderCleanupConnection(t *testing.T, baseURL string) {
 	})
 	raw, err := json.Marshal(qoderSettings{
 		Name: "cleanup test", BaseURL: baseURL, EnvironmentID: "env_test",
-		QoderToken: "qca-test-token", MulticaToken: "mdt_test-token",
+		QoderTicket: "qca-test-token", MulticaTicket: "mdt_test-token",
 	})
 	if err != nil {
 		t.Fatalf("marshal settings: %v", err)
@@ -77,7 +77,7 @@ func seedQoderCleanupConnection(t *testing.T, baseURL string) {
 		"workspace_id":     testWorkspaceID,
 		"provider":         "qoder_cloud",
 		"owner_id":         testUserID,
-		"token_id":         tokenID,
+		"token_id":         ticketID,
 		"config_encrypted": sealed,
 	}, "workspace_id = $1 AND provider = 'qoder_cloud'", testWorkspaceID)
 }

@@ -59,12 +59,12 @@ type daemonLarkCA struct {
 }
 
 type larkTaskRoute struct {
-	taskID           string
-	placeholderToken string
-	proxyURL         string
-	gatewayToken     string
-	ctx              context.Context
-	cancel           context.CancelFunc
+	taskID            string
+	placeholderTicket string
+	proxyURL          string
+	gatewayTicket     string
+	ctx               context.Context
+	cancel            context.CancelFunc
 
 	activeMu    sync.Mutex
 	closed      bool
@@ -132,9 +132,9 @@ func (r *larkTaskRoute) closeTunnels() {
 }
 
 type larkProxyBinding struct {
-	ProxyAddress     string
-	CACertPath       string
-	PlaceholderToken string
+	ProxyAddress      string
+	CACertPath        string
+	PlaceholderTicket string
 }
 
 // daemonLarkProxy is a single lazily-started daemon-level loopback HTTP CONNECT
@@ -147,23 +147,23 @@ type larkProxyBinding struct {
 // providing full multi-user / multi-task isolation and immediate fail-closed
 // revocation on task completion.
 type daemonLarkProxy struct {
-	mu            sync.RWMutex
-	closed        bool
-	listener      net.Listener
-	server        *http.Server
-	addr          string
-	caDir         string
-	caCertPath    string
-	prevCA        *daemonLarkCA
-	activeCA      *daemonLarkCA
-	nextCA        *daemonLarkCA
-	leafCert      tls.Certificate
-	certExpiresAt time.Time
-	routesByToken map[string]*larkTaskRoute
-	routesByTask  map[string]*larkTaskRoute
-	client        *http.Client
-	logger        *slog.Logger
-	now           func() time.Time
+	mu             sync.RWMutex
+	closed         bool
+	listener       net.Listener
+	server         *http.Server
+	addr           string
+	caDir          string
+	caCertPath     string
+	prevCA         *daemonLarkCA
+	activeCA       *daemonLarkCA
+	nextCA         *daemonLarkCA
+	leafCert       tls.Certificate
+	certExpiresAt  time.Time
+	routesByTicket map[string]*larkTaskRoute
+	routesByTask   map[string]*larkTaskRoute
+	client         *http.Client
+	logger         *slog.Logger
+	now            func() time.Time
 }
 
 func newDaemonLarkProxy(httpClient *http.Client, logger *slog.Logger) *daemonLarkProxy {
@@ -171,11 +171,11 @@ func newDaemonLarkProxy(httpClient *http.Client, logger *slog.Logger) *daemonLar
 		httpClient = &http.Client{Timeout: 65 * time.Second, Transport: newAPITransport()}
 	}
 	return &daemonLarkProxy{
-		routesByToken: make(map[string]*larkTaskRoute),
-		routesByTask:  make(map[string]*larkTaskRoute),
-		client:        httpClient,
-		logger:        logger,
-		now:           time.Now,
+		routesByTicket: make(map[string]*larkTaskRoute),
+		routesByTask:   make(map[string]*larkTaskRoute),
+		client:         httpClient,
+		logger:         logger,
+		now:            time.Now,
 	}
 }
 
@@ -403,8 +403,8 @@ func (p *daemonLarkProxy) ensureFreshTLSLocked() error {
 
 // RegisterTask lazily ensures the shared proxy and TLS certificate are ready,
 // then binds (or reuses) a task-scoped placeholder token for taskID.
-func (p *daemonLarkProxy) RegisterTask(lifetimeCtx context.Context, taskID, proxyURL, gatewayToken string) (larkProxyBinding, error) {
-	if strings.TrimSpace(taskID) == "" || strings.TrimSpace(proxyURL) == "" || strings.TrimSpace(gatewayToken) == "" {
+func (p *daemonLarkProxy) RegisterTask(lifetimeCtx context.Context, taskID, proxyURL, gatewayTicket string) (larkProxyBinding, error) {
+	if strings.TrimSpace(taskID) == "" || strings.TrimSpace(proxyURL) == "" || strings.TrimSpace(gatewayTicket) == "" {
 		return larkProxyBinding{}, errors.New("daemon lark proxy: missing task route parameters")
 	}
 	if lifetimeCtx == nil {
@@ -420,11 +420,11 @@ func (p *daemonLarkProxy) RegisterTask(lifetimeCtx context.Context, taskID, prox
 	if err := p.ensureStartedLocked(); err != nil {
 		return larkProxyBinding{}, err
 	}
-	if existing, ok := p.routesByTask[taskID]; ok && existing.ctx.Err() == nil && existing.gatewayToken == gatewayToken && existing.proxyURL == proxyURL {
+	if existing, ok := p.routesByTask[taskID]; ok && existing.ctx.Err() == nil && existing.gatewayTicket == gatewayTicket && existing.proxyURL == proxyURL {
 		return larkProxyBinding{
-			ProxyAddress:     "http://" + p.addr,
-			CACertPath:       p.caCertPath,
-			PlaceholderToken: existing.placeholderToken,
+			ProxyAddress:      "http://" + p.addr,
+			CACertPath:        p.caCertPath,
+			PlaceholderTicket: existing.placeholderTicket,
 		}, nil
 	}
 
@@ -432,36 +432,36 @@ func (p *daemonLarkProxy) RegisterTask(lifetimeCtx context.Context, taskID, prox
 	if _, err := rand.Read(placeholderBytes); err != nil {
 		return larkProxyBinding{}, fmt.Errorf("daemon lark proxy: generate placeholder token: %w", err)
 	}
-	placeholderToken := "multica-proxy-" + hex.EncodeToString(placeholderBytes)
+	placeholderTicket := "multica-proxy-" + hex.EncodeToString(placeholderBytes)
 
 	routeCtx, routeCancel := context.WithCancel(lifetimeCtx)
 	route := &larkTaskRoute{
-		taskID:           taskID,
-		placeholderToken: placeholderToken,
-		proxyURL:         proxyURL,
-		gatewayToken:     gatewayToken,
-		ctx:              routeCtx,
-		cancel:           routeCancel,
-		activeConns:      make(map[net.Conn]struct{}),
-		activeInner:      make(map[*http.Server]struct{}),
+		taskID:            taskID,
+		placeholderTicket: placeholderTicket,
+		proxyURL:          proxyURL,
+		gatewayTicket:     gatewayTicket,
+		ctx:               routeCtx,
+		cancel:            routeCancel,
+		activeConns:       make(map[net.Conn]struct{}),
+		activeInner:       make(map[*http.Server]struct{}),
 	}
 
 	if old, ok := p.routesByTask[taskID]; ok {
-		delete(p.routesByToken, old.placeholderToken)
+		delete(p.routesByTicket, old.placeholderTicket)
 		old.cancel()
 		go old.closeTunnels()
 	}
 	p.routesByTask[taskID] = route
-	p.routesByToken[placeholderToken] = route
+	p.routesByTicket[placeholderTicket] = route
 
 	context.AfterFunc(lifetimeCtx, func() {
 		p.unregisterExactRoute(route)
 	})
 
 	return larkProxyBinding{
-		ProxyAddress:     "http://" + p.addr,
-		CACertPath:       p.caCertPath,
-		PlaceholderToken: placeholderToken,
+		ProxyAddress:      "http://" + p.addr,
+		CACertPath:        p.caCertPath,
+		PlaceholderTicket: placeholderTicket,
 	}, nil
 }
 
@@ -475,7 +475,7 @@ func (p *daemonLarkProxy) UnregisterTask(taskID string) {
 	route, ok := p.routesByTask[taskID]
 	if ok {
 		delete(p.routesByTask, taskID)
-		delete(p.routesByToken, route.placeholderToken)
+		delete(p.routesByTicket, route.placeholderTicket)
 	}
 	p.mu.Unlock()
 	if ok {
@@ -495,7 +495,7 @@ func (p *daemonLarkProxy) unregisterExactRoute(target *larkTaskRoute) {
 		return
 	}
 	delete(p.routesByTask, target.taskID)
-	delete(p.routesByToken, target.placeholderToken)
+	delete(p.routesByTicket, target.placeholderTicket)
 	p.mu.Unlock()
 	target.cancel()
 	target.closeTunnels()
@@ -529,7 +529,7 @@ func (p *daemonLarkProxy) Close() {
 	routes := make([]*larkTaskRoute, 0, len(p.routesByTask))
 	for id, route := range p.routesByTask {
 		delete(p.routesByTask, id)
-		delete(p.routesByToken, route.placeholderToken)
+		delete(p.routesByTicket, route.placeholderTicket)
 		routes = append(routes, route)
 	}
 	p.mu.Unlock()
@@ -607,12 +607,12 @@ func (p *daemonLarkProxy) resolveRoute(r *http.Request) (route *larkTaskRoute, i
 	}
 
 	p.mu.RLock()
-	found := p.routesByToken[candidate]
+	found := p.routesByTicket[candidate]
 	p.mu.RUnlock()
 	if found == nil {
 		return nil, "", "", false
 	}
-	if !hmac.Equal([]byte(candidate), []byte(found.placeholderToken)) {
+	if !hmac.Equal([]byte(candidate), []byte(found.placeholderTicket)) {
 		return nil, "", "", false
 	}
 	if found.ctx.Err() != nil {
@@ -743,7 +743,7 @@ func (p *daemonLarkProxy) forwardToMulticaProxy(
 		http.Error(w, "failed to construct proxy request", http.StatusInternalServerError)
 		return
 	}
-	req.Header.Set("Authorization", "Bearer "+route.gatewayToken)
+	req.Header.Set("Authorization", "Bearer "+route.gatewayTicket)
 	req.Header.Set(connectedapps.HeaderLarkProxyTarget, "https://"+targetHost)
 	req.Header.Set(connectedapps.HeaderLarkProxyMethod, r.Method)
 	req.Header.Set(connectedapps.HeaderLarkProxyPath, r.URL.RequestURI())

@@ -140,9 +140,9 @@ func newPluginConsentFixture(t *testing.T) *pluginConsentFixture {
 		upload: upload.String(), contentType: mw.FormDataContentType()}
 }
 
-func (f *pluginConsentFixture) request(method, path, token string, body any) *http.Request {
+func (f *pluginConsentFixture) request(method, path, ticket string, body any) *http.Request {
 	req := dbfx.JSONRequest(method, path, body)
-	req.Header.Set("Authorization", "Bearer "+token)
+	req.Header.Set("Authorization", "Bearer "+ticket)
 	req.Header.Set("X-Workspace-ID", f.db.WorkspaceID)
 	// Auth must discard this client assertion for both machine auth branches.
 	req.Header.Set("X-Actor-Source", "member")
@@ -214,24 +214,24 @@ func TestPluginManagementRejectsMachineCredentials(t *testing.T) {
 }
 
 func TestPluginManagementPreservesHumanAuthorization(t *testing.T) {
-	for _, credential := range []string{"jwt", "pat"} {
-		t.Run(credential, func(t *testing.T) {
+	for _, badge := range []string{"jwt", "pat"} {
+		t.Run(badge, func(t *testing.T) {
 			f := newPluginConsentFixture(t)
-			token := testToken
-			if credential == "pat" {
-				token = f.pat
+			ticket := testTicket
+			if badge == "pat" {
+				ticket = f.pat
 			}
 			base, installation := f.base(), f.base()+"/"+f.installationID
 			do := func(method, path string, body any, status int) *dbfx.Response {
-				return dbfx.Call(t, f.router.ServeHTTP, f.request(method, path, token, body)).Want(status)
+				return dbfx.Call(t, f.router.ServeHTTP, f.request(method, path, ticket, body)).Want(status)
 			}
 			outsiderID := f.db.User(t, "Outside plugin workspace", uuid.NewString()+"@example.test")
-			outsiderToken, err := generateTestJWT(outsiderID, "outside@example.test", "Outside")
+			outsiderTicket, err := generateTestJWT(outsiderID, "outside@example.test", "Outside")
 			if err != nil {
 				t.Fatal(err)
 			}
 			before := f.snapshot(t)
-			dbfx.Call(t, f.router.ServeHTTP, f.request(http.MethodPost, installation+"/token", outsiderToken, nil)).Want(http.StatusNotFound)
+			dbfx.Call(t, f.router.ServeHTTP, f.request(http.MethodPost, installation+"/token", outsiderTicket, nil)).Want(http.StatusNotFound)
 			if f.snapshot(t) != before {
 				t.Fatal("user outside the workspace changed plugin state")
 			}
@@ -260,10 +260,10 @@ func TestPluginManagementPreservesHumanAuthorization(t *testing.T) {
 			do(http.MethodPost, installation+"/disable", nil, http.StatusOK)
 			do(http.MethodPost, installation+"/enable", nil, http.StatusOK)
 			var credentials struct {
-				Token string `json:"token"`
+				Ticket string `json:"token"`
 			}
 			do(http.MethodPost, installation+"/token", nil, http.StatusOK).JSON(&credentials)
-			dbfx.Call(t, f.router.ServeHTTP, f.request(http.MethodGet, "/v1/context", credentials.Token, nil)).Want(http.StatusOK)
+			dbfx.Call(t, f.router.ServeHTTP, f.request(http.MethodGet, "/v1/context", credentials.Ticket, nil)).Want(http.StatusOK)
 			workspaceID, _ := util.ParseUUID(f.db.WorkspaceID)
 			installed, err := f.h.PluginService.InstallationForWorkspace(context.Background(), workspaceID, f.installationID)
 			if err != nil {

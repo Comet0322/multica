@@ -32,7 +32,7 @@ var operatorTimeouts = map[string]string{
 // or database default would apply them.
 func openSessionTestPool(t *testing.T, appName string, settings map[string]string) *pgxpool.Pool {
 	t.Helper()
-	cfg, err := pgxpool.ParseConfig(testDatabaseURL())
+	cfg, err := pgxpool.ParseConfig(testDatabaseURL(t))
 	if err != nil {
 		t.Fatalf("parse test database URL: %v", err)
 	}

@@ -72,14 +72,14 @@ func TestPrivateIssueTaskCompletionPrivacy(t *testing.T) {
 	t.Cleanup(server.Close)
 
 	ownerConn, _ := realtimeMembershipConn(t, server, ownerID, testWorkspaceID)
-	outsiderConn, outsiderToken := realtimeMembershipConn(t, server, outsiderID, testWorkspaceID)
+	outsiderConn, outsiderTicket := realtimeMembershipConn(t, server, outsiderID, testWorkspaceID)
 
 	// Confirm the outsider genuinely cannot read the private issue over HTTP.
 	req, err := http.NewRequest(http.MethodGet, server.URL+"/api/issues/"+memberIssueID, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	req.Header.Set("Authorization", "Bearer "+outsiderToken)
+	req.Header.Set("Authorization", "Bearer "+outsiderTicket)
 	req.Header.Set("X-Workspace-ID", testWorkspaceID)
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {

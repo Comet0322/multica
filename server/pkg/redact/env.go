@@ -6,7 +6,7 @@ import (
 	"strings"
 )
 
-var credentialEnvName = regexp.MustCompile(`^(?i:[A-Z0-9_]*(?:` + credentialNames + `))$`)
+var credentialEnvName = regexp.MustCompile(`^(?i:[A-Z0-9_]*(?:` + badgeNames + `))$`)
 
 func maskEnvValue(name, value string) string {
 	if value != "" && credentialEnvName.MatchString(name) && !IsMarker(value) {

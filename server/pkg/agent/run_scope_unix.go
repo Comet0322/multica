@@ -25,7 +25,7 @@ type runScope struct {
 	// process group every descendant starts in.
 	leader ProcessIdentity
 	// token is this scope's runScopeEnv entry; empty in group-only mode.
-	token string
+	ticket string
 
 	// cancelled records that the run's context ended before the leader was
 	// reaped, so whatever is left gets SIGKILL straight away.
@@ -93,8 +93,8 @@ func prepareRunScope(cmd *exec.Cmd, logger *slog.Logger) *runScope {
 	}
 	s := &runScope{cmd: cmd, logger: logger}
 	if !runScopeGroupOnly() {
-		s.token = newRunScopeToken()
-		cmd.Env = withRunScopeEnv(cmd.Environ(), s.token)
+		s.ticket = newRunScopeToken()
+		cmd.Env = withRunScopeEnv(cmd.Environ(), s.ticket)
 	}
 	if cancel := cmd.Cancel; cancel != nil {
 		cmd.Cancel = func() error {
@@ -120,7 +120,7 @@ func (s *runScope) attach() {
 	}
 	s.leader = ProcessIdentity{PID: info.pid, Start: info.start}
 	runScopes.Store(s.cmd, s)
-	if s.token != "" {
+	if s.ticket != "" {
 		trackRunScopeLineage(s)
 	}
 }
@@ -258,8 +258,8 @@ func reapRunScopeOrphans(cmd *exec.Cmd) {
 // on the runtime's behalf (an ACP terminal), so the runtime's exit stops
 // whatever that process leaves behind.
 func withOwnerRunScope(owner *exec.Cmd, env []string) []string {
-	if s := lookupRunScope(owner); s != nil && s.token != "" {
-		return withRunScopeEnv(env, s.token)
+	if s := lookupRunScope(owner); s != nil && s.ticket != "" {
+		return withRunScopeEnv(env, s.ticket)
 	}
 	return env
 }
@@ -282,8 +282,8 @@ func joinRunScope(owner, member *exec.Cmd) {
 // with the rest of their process groups. StopProcessGroup stops since's group
 // first. It reports whether it found any, and an error for those it could not
 // stop.
-func stopRunScopeLeftovers(ctx context.Context, token string, since ProcessIdentity) (found bool, err error) {
-	s := &runScope{logger: slog.Default(), leader: since, token: token, stopCtx: ctx}
+func stopRunScopeLeftovers(ctx context.Context, ticket string, since ProcessIdentity) (found bool, err error) {
+	s := &runScope{logger: slog.Default(), leader: since, ticket: ticket, stopCtx: ctx}
 	if targets, err := s.scan(false); err != nil || len(targets) == 0 {
 		return false, err
 	}
@@ -366,7 +366,7 @@ func (s *runScope) stop(gentle, orphans bool) []runScopeProcess {
 	termed := make(map[ProcessIdentity]bool)
 	groupTermed := false
 	reported := false
-	if s.cmd != nil && s.token != "" {
+	if s.cmd != nil && s.ticket != "" {
 		flushRunScopeLineage()
 	}
 	for {
@@ -583,7 +583,7 @@ func (s *runScope) descendsFromLeader(info cursorUnixProcessInfo, byPID map[int]
 }
 
 func (s *runScope) marker(info cursorUnixProcessInfo) runScopeMarker {
-	if s.token == "" {
+	if s.ticket == "" {
 		return markerAbsent
 	}
 	id := ProcessIdentity{PID: info.pid, Start: info.start}
@@ -600,7 +600,7 @@ func (s *runScope) marker(info cursorUnixProcessInfo) runScopeMarker {
 		// Gone, or not ours to read. Not cached: a process that vanished
 		// between the listing and this read is not worth remembering.
 		return markerUnknown
-	case runScopeValueHas(value, s.token):
+	case runScopeValueHas(value, s.ticket):
 		marker = markerPresent
 	case known:
 		marker = markerAbsent

@@ -446,18 +446,18 @@ func TestOutboundStepsOmitRestrictedToolDetails(t *testing.T) {
 // chat. The step keeps that marker whole instead of masking half of it again,
 // and still masks anything that is not exactly one of the server's markers.
 func TestStepForKeepsServerRedactionMarkers(t *testing.T) {
-	token := "mul_" + strings.Repeat("0123456789abcdef", 3)[:40]
+	ticket := "mul_" + strings.Repeat("0123456789abcdef", 3)[:40]
 	cases := []struct{ command, want string }{
-		{"MULTICA_TOKEN=" + token + " multica issue list", "Running MULTICA_TOKEN=[REDACTED_MULTICA_TOKEN] multica issue list"},
+		{"MULTICA_TOKEN=" + ticket + " multica issue list", "Running MULTICA_TOKEN=[REDACTED_MULTICA_TOKEN] multica issue list"},
 		{"export GITHUB_TOKEN=ghp_" + strings.Repeat("a1B2", 9), "Running export GITHUB_TOKEN=[REDACTED GITHUB TOKEN]"},
 		{"mysql -u root --password=hunter2 app", "Running mysql -u root --password=[REDACTED CREDENTIAL] app"},
-		{"multica login --token " + token, "Running multica login --token [REDACTED_MULTICA_TOKEN]"},
+		{"multica login --token " + ticket, "Running multica login --token [REDACTED_MULTICA_TOKEN]"},
 		// Text that only looks like a marker is masked, as before.
 		{"mysql --password [REDACTED_DEMO123] app", "Running mysql --password ███ app"},
 		{"mysql --password [REDACTED]demo app", "Running mysql --password ███ app"},
 		{`mysql --password "[REDACTED CREDENTIAL] hunter2" app`, "Running mysql --password ███ app"},
 		// A marker does not shield a raw secret elsewhere on the line.
-		{"TOKEN=" + token + " mysql --password hunter2", "Running TOKEN=[REDACTED_MULTICA_TOKEN] mysql --password ███"},
+		{"TOKEN=" + ticket + " mysql --password hunter2", "Running TOKEN=[REDACTED_MULTICA_TOKEN] mysql --password ███"},
 	}
 	o := &Outbound{progress: ProgressDetail}
 	for _, tc := range cases {

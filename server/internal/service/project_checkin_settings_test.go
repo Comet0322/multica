@@ -113,11 +113,11 @@ func TestProjectCheckinInstructionsReachThePrompt(t *testing.T) {
 		}
 		return text
 	}
-	assert := func(text string, want bool, tokens ...string) {
+	assert := func(text string, want bool, tickets ...string) {
 		t.Helper()
-		for _, token := range tokens {
-			if strings.Contains(text, token) != want {
-				t.Fatalf("contains %q = %t, want %t:\n%s", token, !want, want, text)
+		for _, ticket := range tickets {
+			if strings.Contains(text, ticket) != want {
+				t.Fatalf("contains %q = %t, want %t:\n%s", ticket, !want, want, text)
 			}
 		}
 	}

@@ -262,7 +262,7 @@ func TestDocDetachRequiresAcknowledgementAndCurrentRevision(t *testing.T) {
 		if !strings.HasSuffix(r.URL.Path, "/detach") {
 			t.Errorf("unexpected %s", r.URL.Path)
 		}
-		if r.Header.Get(collab.SecretHeader) == "" {
+		if r.Header.Get(collab.SealedHeader) == "" {
 			t.Error("missing secret")
 		}
 		w.WriteHeader(http.StatusNotFound)

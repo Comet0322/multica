@@ -19,9 +19,9 @@ const canvaServerTOML = "[mcp_servers.canva]\nurl = \"https://mcp.canva.com/mcp\
 // codexSetCredential saves one login the way Codex does, or removes it when
 // token is empty: it refuses links, rewrites the file in place, and deletes the
 // file instead when no entry is left.
-func codexSetCredential(t *testing.T, home, key, token string) {
+func codexSetCredential(t *testing.T, home, key, ticket string) {
 	t.Helper()
-	path := filepath.Join(home, codexMcpCredentialsFile)
+	path := filepath.Join(home, codexMcpBadgesFile)
 	info, err := os.Lstat(path)
 	if err != nil {
 		t.Fatal(err)
@@ -33,10 +33,10 @@ func codexSetCredential(t *testing.T, home, key, token string) {
 	if err := json.Unmarshal([]byte(readCredentials(t, home)), &entries); err != nil {
 		t.Fatal(err)
 	}
-	if token == "" {
+	if ticket == "" {
 		delete(entries, key)
 	} else {
-		entries[key] = map[string]any{"access_token": token}
+		entries[key] = map[string]any{"access_token": ticket}
 	}
 	if len(entries) == 0 {
 		if err := os.Remove(path); err != nil {
@@ -56,7 +56,7 @@ func codexSetCredential(t *testing.T, home, key, token string) {
 
 func readCredentials(t *testing.T, home string) string {
 	t.Helper()
-	data, err := os.ReadFile(filepath.Join(home, codexMcpCredentialsFile))
+	data, err := os.ReadFile(filepath.Join(home, codexMcpBadgesFile))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -79,7 +79,7 @@ func TestCodexMcpLoginIsSharedByAnAgentsTasks(t *testing.T) {
 	authHome := CodexMcpAuthHome(root, "agent-1")
 
 	first := prepareTestCodexHome(t, root, "task-1", authHome, "linux")
-	if got := readCredentials(t, first); got != codexMcpCredentialsSeed {
+	if got := readCredentials(t, first); got != codexMcpBadgesSeed {
 		t.Fatalf("a new agent should start without logins, got %q", got)
 	}
 
@@ -101,7 +101,7 @@ func TestCodexMcpLoginIsSharedByAnAgentsTasks(t *testing.T) {
 
 	// Another agent has its own logins.
 	other := prepareTestCodexHome(t, root, "task-4", CodexMcpAuthHome(root, "agent-2"), "linux")
-	if got := readCredentials(t, other); got != codexMcpCredentialsSeed {
+	if got := readCredentials(t, other); got != codexMcpBadgesSeed {
 		t.Fatalf("another agent sees the login: %s", got)
 	}
 
@@ -178,7 +178,7 @@ func TestCodexMcpRefreshLocksAreShared(t *testing.T) {
 			t.Fatalf("%s does not use the shared lock directory: %v", home, err)
 		}
 	}
-	if _, err := os.Lstat(filepath.Join(homes[1], codexMcpCredentialsFile)); !os.IsNotExist(err) {
+	if _, err := os.Lstat(filepath.Join(homes[1], codexMcpBadgesFile)); !os.IsNotExist(err) {
 		t.Fatalf("a task without an agent should keep its logins local: %v", err)
 	}
 }
@@ -321,7 +321,7 @@ env = { KEY = "stdio-secret" }
 	}
 
 	// A file store the task does not share would swallow the login.
-	if err := os.Remove(filepath.Join(home, codexMcpCredentialsFile)); err != nil {
+	if err := os.Remove(filepath.Join(home, codexMcpBadgesFile)); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := PrepareCodexMcpLogin(home, authHome, "canva", "windows"); err == nil {

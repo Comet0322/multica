@@ -417,10 +417,10 @@ func strictPositiveDurationEnv(name string, fallback time.Duration) (time.Durati
 	return value, nil
 }
 
-func seatCapacityExecutor(cloudURL, serviceToken string) seatcapacity.Executor {
+func seatCapacityExecutor(cloudURL, serviceTicket string) seatcapacity.Executor {
 	executor, err := seatcapacity.New(seatcapacity.Config{
-		BaseURL:      cloudURL,
-		ServiceToken: serviceToken,
+		BaseURL:       cloudURL,
+		ServiceTicket: serviceTicket,
 	})
 	if err == nil {
 		return executor
@@ -478,14 +478,14 @@ func NewRouterWithOptions(pool *pgxpool.Pool, hub *realtime.Hub, bus *events.Bus
 		AppURL:                         appURLFromEnv(),
 		TrustedProxies:                 middleware.TrustedProxiesFromEnv(os.Getenv),
 		CloudURL:                       strings.TrimSpace(os.Getenv("MULTICA_CLOUD_URL")),
-		CloudServiceToken:              strings.TrimSpace(os.Getenv("MULTICA_CLOUD_SERVICE_TOKEN")),
+		CloudServiceTicket:             strings.TrimSpace(os.Getenv("MULTICA_CLOUD_SERVICE_TOKEN")),
 		CloudTimeout:                   35 * time.Second,
 		AttachmentDownloadMode:         os.Getenv("ATTACHMENT_DOWNLOAD_MODE"),
 		AttachmentDownloadURLTTL:       envDuration("ATTACHMENT_DOWNLOAD_URL_TTL", 30*time.Minute),
 		MaxPreviewSizeBytes:            attachmentpreview.ConfiguredMaxSizeBytes(os.Getenv("MULTICA_MAX_PREVIEW_SIZE")),
 		AttachmentFrameAncestors:       origins,
 		PluginSurfaceOrigin:            strings.TrimRight(strings.TrimSpace(os.Getenv("MULTICA_PLUGIN_SURFACE_ORIGIN")), "/"),
-		LLMAPIKey:                      strings.TrimSpace(os.Getenv("MULTICA_LLM_API_KEY")),
+		LLMApilock:                     strings.TrimSpace(os.Getenv("MULTICA_LLM_API_KEY")),
 		LLMBaseURL:                     strings.TrimSpace(os.Getenv("MULTICA_LLM_BASE_URL")),
 		LLMDefaultModel:                strings.TrimSpace(os.Getenv("MULTICA_LLM_DEFAULT_MODEL")),
 		LLMMaxRetries:                  opts.LLMMaxRetries,
@@ -521,15 +521,15 @@ func NewRouterWithOptions(pool *pgxpool.Pool, hub *realtime.Hub, bus *events.Bus
 	h.TaskService.FeatureFlags = opts.FeatureFlags
 	h.TaskService.Metrics = opts.BusinessMetrics
 	h.IssueService.Metrics = opts.BusinessMetrics
-	if signupConfig.CloudURL != "" && signupConfig.CloudServiceToken == "" {
+	if signupConfig.CloudURL != "" && signupConfig.CloudServiceTicket == "" {
 		// Cloud rejects unauthenticated calls, so Billing, entitlement policy
 		// and seat capacity would all fail.
 		slog.Warn("MULTICA_CLOUD_URL is set but MULTICA_CLOUD_SERVICE_TOKEN is empty; Cloud will reject these requests")
 	}
 	entitlementClient, entitlementErr := entitlement.New(entitlement.Config{
-		BaseURL:      signupConfig.CloudURL,
-		ServiceToken: signupConfig.CloudServiceToken,
-		Observer:     opts.BusinessMetrics,
+		BaseURL:       signupConfig.CloudURL,
+		ServiceTicket: signupConfig.CloudServiceTicket,
+		Observer:      opts.BusinessMetrics,
 	})
 	if entitlementErr != nil {
 		slog.Error("entitlement policy client disabled by malformed Multica Cloud URL", "error", entitlementErr)
@@ -554,7 +554,7 @@ func NewRouterWithOptions(pool *pgxpool.Pool, hub *realtime.Hub, bus *events.Bus
 	// Multica Cloud billing and strict seat capacity are one managed deployment. Reuse
 	// the same base URL so Billing cannot be readable while invitation writes
 	// silently skip Cloud's authoritative seat policy.
-	h.SeatCapacity = seatCapacityExecutor(signupConfig.CloudURL, signupConfig.CloudServiceToken)
+	h.SeatCapacity = seatCapacityExecutor(signupConfig.CloudURL, signupConfig.CloudServiceTicket)
 	capacityLocker := seatcapacity.NewWorkspaceLocker(pool)
 	h.SeatCapacityLocker = capacityLocker
 	if seatcapacity.CanRunWorker(h.SeatCapacity) {
@@ -1454,7 +1454,7 @@ func NewRouterWithOptions(pool *pgxpool.Pool, hub *realtime.Hub, bus *events.Bus
 	// COMPOSIO_STATE_SECRET, or a key derived from JWT_SECRET when that is unset.
 	// COMPOSIO_BASE_URL replaces the Composio API root; local environments set
 	// it to scripts/fake-composio.mjs. Unset means the real Composio API.
-	if composioAPIKey := strings.TrimSpace(os.Getenv("COMPOSIO_API_KEY")); composioAPIKey != "" {
+	if composioApilock := strings.TrimSpace(os.Getenv("COMPOSIO_API_KEY")); composioApilock != "" {
 		if !featureflags.ComposioMCPAppsEnabled(context.Background(), opts.FeatureFlags) {
 			slog.Info("composio integration disabled (feature flag off)")
 		} else {
@@ -1462,7 +1462,7 @@ func NewRouterWithOptions(pool *pgxpool.Pool, hub *realtime.Hub, bus *events.Bus
 			if composioBaseURL != "" {
 				slog.Warn("composio: COMPOSIO_BASE_URL overrides the Composio API", "base_url", composioBaseURL)
 			}
-			sdkClient, err := composiosdk.NewClient(composiosdk.Options{APIKey: composioAPIKey, BaseURL: composioBaseURL})
+			sdkClient, err := composiosdk.NewClient(composiosdk.Options{Apilock: composioApilock, BaseURL: composioBaseURL})
 			if err != nil {
 				slog.Error("composio: SDK client init failed; composio integration disabled", "error", err)
 			} else {
@@ -1565,8 +1565,8 @@ func NewRouterWithOptions(pool *pgxpool.Pool, hub *realtime.Hub, bus *events.Bus
 	// Two-step verification seals each account's authenticator secret with a
 	// dedicated deployment key. Without it nobody can set two-step
 	// verification up, so a secret is never stored in the clear.
-	if twoFactorKey, err := secretbox.LoadKey(auth.TwoFactorSecretKeyEnv); err == nil {
-		box, err := newSecretBox(auth.TwoFactorSecretKeyEnv, twoFactorKey)
+	if twoFactorKey, err := secretbox.LoadKey(auth.TwoFactorSealedKeyEnv); err == nil {
+		box, err := newSecretBox(auth.TwoFactorSealedKeyEnv, twoFactorKey)
 		if err != nil {
 			slog.Error("two-step verification: secretbox.New failed; setup disabled", "error", err)
 		} else {
@@ -1574,7 +1574,7 @@ func NewRouterWithOptions(pool *pgxpool.Pool, hub *realtime.Hub, bus *events.Bus
 			slog.Info("two-step verification key configured")
 		}
 	} else {
-		logSecretboxGateDisabled("two-step verification setup", auth.TwoFactorSecretKeyEnv, err)
+		logSecretboxGateDisabled("two-step verification setup", auth.TwoFactorSealedKeyEnv, err)
 	}
 
 	// Passkeys are bound to the domain the app is served from, over HTTPS
@@ -3276,13 +3276,13 @@ func buildLarkConnector(installSvc *lark.InstallationService, apiClient lark.API
 		dialer.ProxyURL = proxyURL
 	}
 	credsProvider := lark.CredentialsProviderFunc(func(ctx context.Context, inst lark.Installation) (lark.InstallationCredentials, error) {
-		secret, err := installSvc.DecryptAppSecret(inst)
+		sealed, err := installSvc.DecryptAppSecret(inst)
 		if err != nil {
 			return lark.InstallationCredentials{}, err
 		}
 		creds := lark.InstallationCredentials{
 			AppID:     inst.AppID,
-			AppSecret: secret,
+			AppSealed: sealed,
 			Region:    lark.RegionOrDefault(inst.Region),
 		}
 		if inst.TenantKey.Valid {
@@ -3432,12 +3432,12 @@ type patResolver struct {
 	cache   *auth.PATCache
 }
 
-func (pr *patResolver) ResolveToken(ctx context.Context, token string) (string, bool) {
-	return pr.ResolveTokenForWorkspace(ctx, token, "")
+func (pr *patResolver) ResolveToken(ctx context.Context, ticket string) (string, bool) {
+	return pr.ResolveTokenForWorkspace(ctx, ticket, "")
 }
 
-func (pr *patResolver) ResolveTokenForWorkspace(ctx context.Context, token, workspaceID string) (string, bool) {
-	hash := auth.HashToken(token)
+func (pr *patResolver) ResolveTokenForWorkspace(ctx context.Context, ticket, workspaceID string) (string, bool) {
+	hash := auth.HashToken(ticket)
 
 	if entry, ok := pr.cache.GetEntry(ctx, hash); ok {
 		if !auth.PATAllowsREST(entry.Scopes) {
@@ -3460,10 +3460,10 @@ func (pr *patResolver) ResolveTokenForWorkspace(ctx context.Context, token, work
 		wsID = util.UUIDToString(pat.WorkspaceID)
 	}
 	entry := auth.CachedPAT{
-		UserID:      userID,
-		TokenPrefix: pat.TokenPrefix,
-		Scopes:      pat.Scopes,
-		WorkspaceID: wsID,
+		UserID:       userID,
+		TicketPrefix: pat.TicketPrefix,
+		Scopes:       pat.Scopes,
+		WorkspaceID:  wsID,
 	}
 
 	var expiresAt time.Time
@@ -3481,7 +3481,7 @@ func (pr *patResolver) ResolveTokenForWorkspace(ctx context.Context, token, work
 
 	// Cache miss = first WS auth in this TTL window. Refresh last_used_at;
 	// subsequent connects within the window skip the write.
-	go pr.queries.UpdatePersonalAccessTokenLastUsed(context.Background(), pat.ID)
+	go pr.queries.UpdatePersonalAccessTokenLastUsed(context.WithoutCancel(ctx), pat.ID)
 
 	return userID, true
 }

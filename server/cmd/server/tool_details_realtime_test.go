@@ -255,7 +255,7 @@ func TestRestrictedToolCallUsesPrivateIssueAudience(t *testing.T) {
 	for _, known := range []bool{false, true} {
 		e := restrictedToolEvent("")
 		payload := e.Payload.(protocol.TaskMessagePayload)
-		payload.IssueID = ppSecretIssue
+		payload.IssueID = ppSealedIssue
 		e.Payload = payload
 		e.ToolDetailReaders = map[string]bool{ppMember: true, ppPlain: true}
 		if known {

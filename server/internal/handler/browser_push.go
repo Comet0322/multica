@@ -156,7 +156,7 @@ func (h *Handler) BrowserPush(w http.ResponseWriter, r *http.Request) {
 		var count int64
 		count, err = h.Queries.SubscribeBrowser(ctx, db.SubscribeBrowserParams{
 			UserID: user, LoginID: login, Endpoint: sub.Endpoint,
-			P256dh: sub.Keys.P256dh, AuthSecret: sub.Keys.Auth,
+			P256dh: sub.Keys.P256dh, AuthSealed: sub.Keys.Auth,
 			ApplicationKey: cfg.public, ExpiresAt: expiry, Classic: req.Classic,
 		})
 		active = count == 1

@@ -29,8 +29,8 @@ func TestRepoCheckoutHandler_ManagedBotClonesEmptyCacheWithoutHostCredentials(t 
 	}
 	isolateHostGitCredentials(t)
 
-	const token = "ghs_clone_token_12723"
-	wantAuth := "Basic " + base64.StdEncoding.EncodeToString([]byte("x-access-token:"+token))
+	const ticket = "ghs_clone_token_12723"
+	wantAuth := "Basic " + base64.StdEncoding.EncodeToString([]byte("x-access-token:"+ticket))
 
 	// A private Git remote that only accepts the GitHub App token.
 	projectRoot := t.TempDir()
@@ -79,7 +79,7 @@ func TestRepoCheckoutHandler_ManagedBotClonesEmptyCacheWithoutHostCredentials(t 
 			tokenMints.Add(1)
 			_ = json.NewEncoder(w).Encode(GitHubRepoTokenResponse{
 				Managed:  true,
-				Token:    token,
+				Ticket:   ticket,
 				BotLogin: "multica[bot]",
 				BotEmail: "1+multica[bot]@users.noreply.github.com",
 				Owner:    "acme",
@@ -101,8 +101,8 @@ func TestRepoCheckoutHandler_ManagedBotClonesEmptyCacheWithoutHostCredentials(t 
 	checkout := func(taskID, mode string) repocache.WorktreeResult {
 		t.Helper()
 		workDir := t.TempDir()
-		tokenName := "mat_" + taskID
-		d.registerActiveRepoCheckoutTask(tokenName, activeRepoCheckoutTask{
+		ticketName := "mat_" + taskID
+		d.registerActiveRepoCheckoutTask(ticketName, activeRepoCheckoutTask{
 			WorkspaceID:          "ws-1",
 			TaskID:               taskID,
 			AgentName:            "Emacs",
@@ -113,7 +113,7 @@ func TestRepoCheckoutHandler_ManagedBotClonesEmptyCacheWithoutHostCredentials(t 
 		})
 		payload, _ := json.Marshal(repoCheckoutRequest{URL: repoURL, WorkspaceID: "ws-1", TaskID: taskID, WorkDir: workDir, CheckoutMode: mode})
 		req := httptest.NewRequest(http.MethodPost, "/repo/checkout", bytes.NewReader(payload))
-		req.Header.Set("Authorization", "Bearer "+tokenName)
+		req.Header.Set("Authorization", "Bearer "+ticketName)
 		rec := httptest.NewRecorder()
 		d.repoCheckoutHandler().ServeHTTP(rec, req)
 		if rec.Code != http.StatusOK {
@@ -180,7 +180,7 @@ func TestRepoCheckoutHandler_ManagedBotClonesEmptyCacheWithoutHostCredentials(t 
 				return nil
 			}
 			raw, _ := os.ReadFile(path)
-			if strings.Contains(string(raw), token) || strings.Contains(strings.ToLower(string(raw)), "extraheader") {
+			if strings.Contains(string(raw), ticket) || strings.Contains(strings.ToLower(string(raw)), "extraheader") {
 				t.Fatalf("managed token persisted in %s:\n%s", path, raw)
 			}
 			return nil
@@ -274,7 +274,7 @@ func TestRepoCheckoutHandler_IdentityModeFollowsRefreshedSettings(t *testing.T) 
 	})
 
 	t.Run("bot to host checks out with host identity", func(t *testing.T) {
-		rec, cache, mints := run(t, "bot", "host", GitHubRepoTokenResponse{Managed: true, Token: "ghs_unused"})
+		rec, cache, mints := run(t, "bot", "host", GitHubRepoTokenResponse{Managed: true, Ticket: "ghs_unused"})
 		if rec.Code != http.StatusOK {
 			t.Fatalf("status = %d, body = %q; want 200", rec.Code, rec.Body.String())
 		}

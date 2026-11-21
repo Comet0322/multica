@@ -331,7 +331,7 @@ func decodeToolPayload(t *testing.T, rec *httptest.ResponseRecorder) (map[string
 func TestInitializeAndProtocolNegotiation(t *testing.T) {
 	var calls []recordedCall
 	svc := New(Config{Backend: newFakeBackend(t, &calls), AppURL: "https://multica.ai"})
-	pat := middleware.PATAuth{UserID: "user-1", TokenPrefix: "mul_test1234", Scopes: []string{auth.PATScopeMCPRead}}
+	pat := middleware.PATAuth{UserID: "user-1", TicketPrefix: "mul_test1234", Scopes: []string{auth.PATScopeMCPRead}}
 
 	rec := postMCP(t, svc, "/mcp", pat, map[string]any{
 		"jsonrpc": "2.0",
@@ -620,9 +620,9 @@ func TestAll14ToolsHappyPathAndActorStamp(t *testing.T) {
 	var calls []recordedCall
 	svc := New(Config{Backend: newFakeBackend(t, &calls), AppURL: "https://multica.ai"})
 	rwPAT := middleware.PATAuth{
-		UserID:      "user-1",
-		TokenPrefix: "mul_rw123456",
-		Scopes:      []string{auth.PATScopeMCPRead, auth.PATScopeMCPWrite},
+		UserID:       "user-1",
+		TicketPrefix: "mul_rw123456",
+		Scopes:       []string{auth.PATScopeMCPRead, auth.PATScopeMCPWrite},
 	}
 
 	// 1. tools/list returns all 14 tools

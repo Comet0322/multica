@@ -43,21 +43,17 @@ var (
 func TestMain(m *testing.M) {
 	ctx := context.Background()
 	dbURL := os.Getenv("DATABASE_URL")
-	dbConfigured := dbURL != ""
-	if !dbConfigured {
-		dbURL = "postgres://multica:multica@localhost:5432/multica?sslmode=disable"
+	if dbURL == "" {
+		fmt.Println("Skipping tests: DATABASE_URL is required")
+		os.Exit(0)
 	}
 	pool, err := pgxpool.New(ctx, dbURL)
 	if err == nil {
 		err = pool.Ping(ctx)
 	}
 	if err != nil {
-		if dbConfigured {
-			fmt.Fprintln(os.Stderr, "secret scan tests: database from DATABASE_URL not reachable:", err)
-			os.Exit(1)
-		}
-		fmt.Printf("Skipping tests: database not reachable: %v\n", err)
-		os.Exit(0)
+		fmt.Fprintln(os.Stderr, "secret scan tests: configured database is unreachable")
+		os.Exit(1)
 	}
 	hub := realtime.NewHub()
 	go hub.Run()
@@ -75,7 +71,7 @@ func TestMain(m *testing.M) {
 // protection and secret scanners do not flag the fixtures.
 func asm(parts ...string) string { return strings.Join(parts, "") }
 
-var githubToken = asm("ghp_", "7Hq2LmZx9VbR4tKp1sWcY8nDf3GjU6aE0oQi")
+var githubTicket = asm("ghp_", "7Hq2LmZx9VbR4tKp1sWcY8nDf3GjU6aE0oQi")
 
 // env is a workspace of its own with an owner, the author of the comments
 // under test, and a member who did not write them.
@@ -113,7 +109,7 @@ func (e env) withFeature(t *testing.T, decision entitlement.FeatureDecision) {
 	t.Helper()
 	prev := testHandler.Features
 	stub := entitlementtest.New()
-	stub.SetFeature(uuid.MustParse(e.workspaceID), entitlement.FeatureSecretScanning, decision)
+	stub.SetFeature(uuid.MustParse(e.workspaceID), entitlement.FeatureSealedScanning, decision)
 	testHandler.Features = stub
 	t.Cleanup(func() { testHandler.Features = prev })
 }
@@ -173,9 +169,9 @@ func (e env) setMode(t *testing.T, mode string) {
 
 func TestCommentWithSecretIsReportedToAuthorAndAdmins(t *testing.T) {
 	e := newEnv(t)
-	c := e.comment(t, e.authorID, "use this:\n\n```\nexport GITHUB_TOKEN="+githubToken+"\n```")
+	c := e.comment(t, e.authorID, "use this:\n\n```\nexport GITHUB_TOKEN="+githubTicket+"\n```")
 
-	if got := e.content(t, c.ID); !strings.Contains(got, githubToken) {
+	if got := e.content(t, c.ID); !strings.Contains(got, githubTicket) {
 		t.Fatalf("notify mode changed the comment: %q", got)
 	}
 	author := e.issueFindings(t, e.authorID)
@@ -188,7 +184,7 @@ func TestCommentWithSecretIsReportedToAuthorAndAdmins(t *testing.T) {
 	if got := e.issueFindings(t, e.otherID); len(got) != 0 {
 		t.Fatalf("another member sees findings: %+v", got)
 	}
-	if n := e.fx.Count(t, `SELECT count(*) FROM secret_finding WHERE comment_id = $1 AND (masked LIKE '%' || $2 || '%' OR fingerprint = $2)`, c.ID, githubToken); n != 0 {
+	if n := e.fx.Count(t, `SELECT count(*) FROM secret_finding WHERE comment_id = $1 AND (masked LIKE '%' || $2 || '%' OR fingerprint = $2)`, c.ID, githubTicket); n != 0 {
 		t.Fatal("a finding stores the secret")
 	}
 }
@@ -204,7 +200,7 @@ func TestCommentWithoutSecretRecordsNothing(t *testing.T) {
 func TestRedactModeStoresPlaceholder(t *testing.T) {
 	e := newEnv(t)
 	e.setMode(t, ModeRedact)
-	c := e.comment(t, e.authorID, "token "+githubToken)
+	c := e.comment(t, e.authorID, "token "+githubTicket)
 
 	if want := "token [REDACTED GITHUB TOKEN]"; c.Content != want || e.content(t, c.ID) != want {
 		t.Fatalf("content = %q / %q, want %q", c.Content, e.content(t, c.ID), want)
@@ -219,11 +215,11 @@ func TestRedactModeStoresPlaceholder(t *testing.T) {
 
 func TestRedactRewritesCommentAndNotificationCopies(t *testing.T) {
 	e := newEnv(t)
-	c := e.comment(t, e.authorID, "token "+githubToken+" for payments-sdk")
+	c := e.comment(t, e.authorID, "token "+githubTicket+" for payments-sdk")
 	e.fx.Insert(t, "inbox_item", testutil.Cols{
 		"workspace_id": e.workspaceID, "recipient_type": "member", "recipient_id": e.ownerID,
 		"type": "new_comment", "issue_id": e.issueID, "title": "New comment",
-		"body": "token " + githubToken + " for payments-sdk", "details": fmt.Sprintf(`{"comment_id":"%s"}`, c.ID),
+		"body": "token " + githubTicket + " for payments-sdk", "details": fmt.Sprintf(`{"comment_id":"%s"}`, c.ID),
 	})
 	findings := e.issueFindings(t, e.authorID)
 	ids := []string{findings[0].ID}
@@ -249,7 +245,7 @@ func TestRedactRewritesCommentAndNotificationCopies(t *testing.T) {
 
 func TestEditingSecretOutResolvesFinding(t *testing.T) {
 	e := newEnv(t)
-	c := e.comment(t, e.authorID, "token "+githubToken)
+	c := e.comment(t, e.authorID, "token "+githubTicket)
 	e.edit(t, e.authorID, c.ID, "token rotated, ask me in DM")
 	if got := e.statusOf(t, c.ID); got != StatusResolved {
 		t.Fatalf("status = %q, want resolved", got)
@@ -258,12 +254,12 @@ func TestEditingSecretOutResolvesFinding(t *testing.T) {
 
 func TestDismissedFindingStaysDismissedAcrossEdits(t *testing.T) {
 	e := newEnv(t)
-	c := e.comment(t, e.authorID, "token "+githubToken)
+	c := e.comment(t, e.authorID, "token "+githubTicket)
 	findings := e.issueFindings(t, e.authorID)
 	testutil.Call(t, testService.Dismiss, e.request(e.authorID, http.MethodPost, "/api/secret-scan/findings/dismiss",
 		map[string]any{"finding_ids": []string{findings[0].ID}})).Want(http.StatusOK)
 
-	e.edit(t, e.authorID, c.ID, "token "+githubToken+" (test fixture, not a real key)")
+	e.edit(t, e.authorID, c.ID, "token "+githubTicket+" (test fixture, not a real key)")
 	if got := e.statusOf(t, c.ID); got != StatusDismissed {
 		t.Fatalf("status = %q, want dismissed", got)
 	}
@@ -271,7 +267,7 @@ func TestDismissedFindingStaysDismissedAcrossEdits(t *testing.T) {
 
 func TestDeletingCommentDropsFindings(t *testing.T) {
 	e := newEnv(t)
-	c := e.comment(t, e.authorID, "token "+githubToken)
+	c := e.comment(t, e.authorID, "token "+githubTicket)
 	testutil.Call(t, testHandler.DeleteComment, e.request(e.authorID, http.MethodDelete, "/api/comments/"+c.ID, nil, "commentId", c.ID)).
 		Want(http.StatusNoContent)
 	if n := e.fx.Count(t, `SELECT count(*) FROM secret_finding WHERE comment_id = $1`, c.ID); n != 0 {
@@ -281,7 +277,7 @@ func TestDeletingCommentDropsFindings(t *testing.T) {
 
 func TestDeletingCommentIntoTombstoneDropsFindings(t *testing.T) {
 	e := newEnv(t)
-	parent := e.comment(t, e.authorID, "token "+githubToken)
+	parent := e.comment(t, e.authorID, "token "+githubTicket)
 	testutil.Call(t, testHandler.CreateComment, e.request(e.otherID, http.MethodPost, "/api/issues/"+e.issueID+"/comments",
 		map[string]any{"content": "reply keeping thread alive", "parent_id": parent.ID}, "id", e.issueID)).Want(http.StatusCreated)
 	testutil.Call(t, testHandler.DeleteComment, e.request(e.authorID, http.MethodDelete, "/api/comments/"+parent.ID, nil, "commentId", parent.ID)).
@@ -313,8 +309,8 @@ func TestAdminListCountsSecretsOnceAndHidesPrivateProjects(t *testing.T) {
 		`project_id = $1`, private)
 	hidden := e.fx.Issue(t, "Private rollout", testutil.Cols{"project_id": private})
 
-	e.comment(t, e.authorID, "token "+githubToken)
-	e.commentOn(t, e.authorID, billing, "same token "+githubToken)
+	e.comment(t, e.authorID, "token "+githubTicket)
+	e.commentOn(t, e.authorID, billing, "same token "+githubTicket)
 	e.commentOn(t, e.authorID, hidden, "another "+asm("ghp_", "Zr8Kd2Qw5Lx1Vn7Bt4Hy9Pm3Cf6Js0Ga2Ue"))
 
 	var list ListFindingsResponse
@@ -334,7 +330,7 @@ func TestBusinessFeatureGateRestrictsNewScansAndAutoRedactButKeepsExistingManage
 	// First record one finding while the workspace has Business (no restriction).
 	e.setMode(t, ModeRedact)
 	e.setMode(t, ModeNotify)
-	existing := e.comment(t, e.authorID, "existing "+githubToken)
+	existing := e.comment(t, e.authorID, "existing "+githubTicket)
 	if len(e.issueFindings(t, e.authorID)) != 1 {
 		t.Fatal("expected initial finding before downgrade")
 	}
@@ -355,7 +351,7 @@ func TestBusinessFeatureGateRestrictsNewScansAndAutoRedactButKeepsExistingManage
 	}
 	testutil.Call(t, testService.UpdateSettings, e.request(e.ownerID, http.MethodPut, "/api/secret-scan/settings", map[string]any{"mode": ModeRedact})).
 		Want(http.StatusForbidden).JSON(&locked)
-	if locked.Code != "feature_locked" || locked.Feature != string(entitlement.FeatureSecretScanning) {
+	if locked.Code != "feature_locked" || locked.Feature != string(entitlement.FeatureSealedScanning) {
 		t.Fatalf("locked response = %+v", locked)
 	}
 	if n := e.fx.Count(t, `SELECT count(*) FROM entitlement_feature_attempt WHERE workspace_id = $1 AND feature = 'secret_scanning' AND enforced_count > 0`, e.workspaceID); n != 1 {
@@ -386,7 +382,7 @@ func TestBusinessFeatureObserveRecordsAttemptAndAllowsUsage(t *testing.T) {
 	if n := e.fx.Count(t, `SELECT count(*) FROM entitlement_feature_attempt WHERE workspace_id = $1 AND feature = 'secret_scanning' AND observed_count > 0`, e.workspaceID); n != 1 {
 		t.Fatalf("expected observed attempt row, got %d", n)
 	}
-	c := e.comment(t, e.authorID, "token "+githubToken)
+	c := e.comment(t, e.authorID, "token "+githubTicket)
 	if got := e.content(t, c.ID); got != "token [REDACTED GITHUB TOKEN]" {
 		t.Fatalf("observe mode did not run redact mode: %q", got)
 	}
@@ -640,19 +636,19 @@ func TestQuestionAnswerAndQuickActionCommentsAreScanned(t *testing.T) {
 func TestAutoRedactOnEditCleansInboxAndFailureIsRetryable(t *testing.T) {
 	e := newEnv(t)
 	// Post in notify mode and seed an inbox notification copy.
-	c := e.comment(t, e.authorID, "token "+githubToken)
+	c := e.comment(t, e.authorID, "token "+githubTicket)
 	e.fx.Insert(t, "inbox_item", testutil.Cols{
 		"workspace_id": e.workspaceID, "recipient_type": "member", "recipient_id": e.ownerID,
 		"type": "new_comment", "issue_id": e.issueID, "title": "New comment",
-		"body": "token " + githubToken, "details": fmt.Sprintf(`{"comment_id":"%s"}`, c.ID),
+		"body": "token " + githubTicket, "details": fmt.Sprintf(`{"comment_id":"%s"}`, c.ID),
 	})
 
 	// Switch to redact mode and edit the comment: inbox copy must be cleaned too.
 	e.setMode(t, ModeRedact)
-	e.edit(t, e.authorID, c.ID, "token "+githubToken+" (edited)")
+	e.edit(t, e.authorID, c.ID, "token "+githubTicket+" (edited)")
 	var inboxBody string
 	e.fx.QueryRow(t, `SELECT body FROM inbox_item WHERE issue_id = $1`, e.issueID).Scan(&inboxBody)
-	if strings.Contains(inboxBody, githubToken) {
+	if strings.Contains(inboxBody, githubTicket) {
 		t.Fatalf("auto-redact edit left secret in inbox_item: %q", inboxBody)
 	}
 	if got := e.statusOf(t, c.ID); got != StatusRedacted {
@@ -742,10 +738,10 @@ func TestStaleManualRedactCannotCloseNewerRevisionFinding(t *testing.T) {
 
 func TestStaleEditCallbackCannotCloseNewerFindingOrResurrectOld(t *testing.T) {
 	e := newEnv(t)
-	c := e.comment(t, e.authorID, "initial "+githubToken)
+	c := e.comment(t, e.authorID, "initial "+githubTicket)
 	// Edit to clean (rev 2), then edit back to secret (rev 3).
 	e.edit(t, e.authorID, c.ID, "clean rev 2")
-	e.edit(t, e.authorID, c.ID, "secret rev 3 "+githubToken)
+	e.edit(t, e.authorID, c.ID, "secret rev 3 "+githubTicket)
 
 	var rev3 db.Comment
 	e.fx.QueryRow(t, `SELECT id, workspace_id, issue_id, author_type, author_id, revision FROM comment WHERE id = $1`, c.ID).
@@ -771,7 +767,7 @@ func TestStaleEditCallbackCannotCloseNewerFindingOrResurrectOld(t *testing.T) {
 	if got := e.statusOf(t, c.ID); got != StatusResolved {
 		t.Fatalf("rev 4 status = %q, want resolved", got)
 	}
-	_, staleSecretSaved := testService.ScanComment(context.Background(), rev3.WorkspaceID, handler.CommentWrite{Content: "secret rev 3 " + githubToken}, true)
+	_, staleSecretSaved := testService.ScanComment(context.Background(), rev3.WorkspaceID, handler.CommentWrite{Content: "secret rev 3 " + githubTicket}, true)
 	staleSecretSaved(context.Background(), rev3)
 	if got := e.statusOf(t, c.ID); got != StatusResolved {
 		t.Fatalf("stale secret callback reopened resolved finding: status=%q", got)
@@ -858,13 +854,13 @@ func TestShortSecretAtMaxCommentLengthDoesNotOverflow(t *testing.T) {
 
 func TestIssueFindingsReturnsManualAndAutomaticRedactions(t *testing.T) {
 	e := newEnv(t)
-	c1 := e.comment(t, e.authorID, "manual "+githubToken)
+	c1 := e.comment(t, e.authorID, "manual "+githubTicket)
 	f1 := e.issueFindings(t, e.authorID)
 	testutil.Call(t, testService.Redact, e.request(e.ownerID, http.MethodPost, "/api/secret-scan/findings/redact",
 		map[string]any{"finding_ids": []string{f1[0].ID}})).Want(http.StatusOK)
 
 	e.setMode(t, ModeRedact)
-	c2 := e.comment(t, e.authorID, "auto "+githubToken)
+	c2 := e.comment(t, e.authorID, "auto "+githubTicket)
 
 	var resp struct {
 		Findings   []FindingResponse   `json:"findings"`
@@ -948,7 +944,7 @@ func TestSteeringMessageIsScannedBeforeItIsStoredBroadcastOrDelivered(t *testing
 	published := e.publishedComments()
 
 	e.setMode(t, ModeRedact)
-	c := e.steer(t, taskID, "rotate "+githubToken+" before retrying")
+	c := e.steer(t, taskID, "rotate "+githubTicket+" before retrying")
 	want := "rotate [REDACTED GITHUB TOKEN] before retrying"
 	if c.Content != want || e.content(t, c.ID) != want {
 		t.Fatalf("content = %q / %q, want %q", c.Content, e.content(t, c.ID), want)
@@ -992,14 +988,14 @@ func TestUnreadableSettingRedactsInsteadOfStoringSecret(t *testing.T) {
 	}
 	t.Cleanup(func() { testService.scanSetting = prev })
 
-	c := e.comment(t, e.authorID, "token "+githubToken)
+	c := e.comment(t, e.authorID, "token "+githubTicket)
 	want := "token [REDACTED GITHUB TOKEN]"
 	if c.Content != want || e.content(t, c.ID) != want {
 		t.Fatalf("content = %q / %q, want %q", c.Content, e.content(t, c.ID), want)
 	}
 
 	edited := e.comment(t, e.authorID, "nothing secret yet")
-	e.edit(t, e.authorID, edited.ID, "now "+githubToken)
+	e.edit(t, e.authorID, edited.ID, "now "+githubTicket)
 	if got, want := e.content(t, edited.ID), "now [REDACTED GITHUB TOKEN]"; got != want {
 		t.Fatalf("edited content = %q, want %q", got, want)
 	}

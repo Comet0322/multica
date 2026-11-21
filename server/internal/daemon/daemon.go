@@ -177,14 +177,14 @@ func validateTaskIdentity(task Task) error {
 }
 
 func taskScopedAuthToken(task Task) (string, error) {
-	token := strings.TrimSpace(task.AuthToken)
-	if token == "" {
+	ticket := strings.TrimSpace(task.AuthTicket)
+	if ticket == "" {
 		return "", errors.New("server did not provide task-scoped auth token")
 	}
-	if !strings.HasPrefix(token, "mat_") {
+	if !strings.HasPrefix(ticket, "mat_") {
 		return "", errors.New("server provided non-task-scoped auth token")
 	}
-	return token, nil
+	return ticket, nil
 }
 
 // taskMessageFlushInterval bounds how often live transcript chunks are batched
@@ -219,9 +219,9 @@ func clampTaskMessageFlushInterval(next, current time.Duration) time.Duration {
 	return min(max(next, minTaskMessageFlushInterval), maxTaskMessageFlushInterval)
 }
 
-func taskMulticaEnvironment(task Task, provider, agentName, token, configRoot, workspacesRoot, serverURL string, healthPort, slot int, tempDir string) map[string]string {
+func taskMulticaEnvironment(task Task, provider, agentName, ticket, configRoot, workspacesRoot, serverURL string, healthPort, slot int, tempDir string) map[string]string {
 	env := map[string]string{
-		"MULTICA_TOKEN":        token,
+		"MULTICA_TOKEN":        ticket,
 		cli.TaskConfigRootEnv:  configRoot,
 		TaskWorkspacesRootEnv:  workspacesRoot,
 		"MULTICA_SERVER_URL":   serverURL,
@@ -940,7 +940,7 @@ type Daemon struct {
 	// ghTokenCache caches per-task, per-repository GitHub App installation tokens
 	// minted on demand for the task `gh` proxy (45m TTL inside GitHub's 60m window).
 	ghTokenCacheMu sync.Mutex
-	ghTokenCache   map[string]cachedGHToken
+	ghTicketCache  map[string]cachedGHToken
 
 	// localPRPollCursor tracks per-workspace keyset pagination for local `gh` PR
 	// polling so persistently failing PRs yield to the rest of the queue.
@@ -1101,14 +1101,14 @@ func New(cfg Config, logger *slog.Logger) *Daemon {
 // (such as offline/stopped-daemon `multica daemon gc`). Passing an empty token
 // disables server gc-check requests so local-only cleanup never stalls on
 // unauthenticated network calls.
-func (d *Daemon) SetClientToken(token string) {
-	token = strings.TrimSpace(token)
-	if token == "" {
+func (d *Daemon) SetClientToken(ticket string) {
+	ticket = strings.TrimSpace(ticket)
+	if ticket == "" {
 		d.client = nil
 		return
 	}
 	if d.client != nil {
-		d.client.SetToken(token)
+		d.client.SetToken(ticket)
 	}
 }
 
@@ -2553,7 +2553,7 @@ func (d *Daemon) resolveAuth() error {
 	if err != nil {
 		return fmt.Errorf("load CLI config: %w", err)
 	}
-	if cfg.Token == "" {
+	if cfg.Ticket == "" {
 		loginHint := "'multica login'"
 		if d.cfg.Profile != "" {
 			loginHint = fmt.Sprintf("'multica login --profile %s'", d.cfg.Profile)
@@ -2561,9 +2561,9 @@ func (d *Daemon) resolveAuth() error {
 		d.logger.Warn("not authenticated — run " + loginHint + " to authenticate, then restart the daemon")
 		return fmt.Errorf("not authenticated: run %s first", loginHint)
 	}
-	d.client.SetToken(cfg.Token)
+	d.client.SetToken(cfg.Ticket)
 	d.logger.Info("authenticated")
-	d.logger.Debug("auth token loaded", "profile", d.cfg.Profile, "token_len", len(cfg.Token))
+	d.logger.Debug("auth token loaded", "profile", d.cfg.Profile, "token_len", len(cfg.Ticket))
 	return nil
 }
 
@@ -3966,7 +3966,7 @@ func (d *Daemon) resolveTaskManagedGitHubToken(ctx context.Context, task Task) (
 	if err != nil || resp == nil || !resp.Managed {
 		return "", true
 	}
-	return resp.Token, true
+	return resp.Ticket, true
 }
 
 // registerTaskRepos merges task-scoped repos (e.g. project github_repo
@@ -6769,7 +6769,7 @@ func downwardJitterDuration(interval time.Duration) time.Duration {
 	if minReduction <= 0 || maxReduction <= minReduction {
 		return interval
 	}
-	reduction := minReduction + time.Duration(rand.Int63n(int64(maxReduction-minReduction)+1))
+	reduction := minReduction + time.Duration(util.RandInt63n(int64(maxReduction-minReduction)+1))
 	return interval - reduction
 }
 
@@ -9921,8 +9921,8 @@ func (d *Daemon) runTask(ctx context.Context, task Task, provider string, slot i
 	var cursorUserDataDir string
 	var sessionProxy *daemonSessionMCPProxy
 	var unbindSessionMCP func()
-	var activeMCPSlotToken string
-	var buildSessionMCPConfig func(proxyAddr, slotToken string) (json.RawMessage, map[string]sessionMCPRoute, error)
+	var activeMCPSlotTicket string
+	var buildSessionMCPConfig func(proxyAddr, slotTicket string) (json.RawMessage, map[string]sessionMCPRoute, error)
 	usesDeferredSessionMCP := provider == "claude" || provider == "codex"
 	if isQuickCreate {
 		// Pin an explicitly empty managed MCP set for runtimes with strict
@@ -9937,7 +9937,7 @@ func (d *Daemon) runTask(ctx context.Context, task Task, provider string, slot i
 		remoteMCPHandlers, remoteMCPDiagnostics, remoteMCPErr := prepareTaskRemoteMCPHandlers(
 			prepareCtx, task.ID, provider, task.RemoteMCPConnections,
 			func(resolveCtx context.Context, contributionID string) (http.Header, error) {
-				return d.client.ResolveRemoteMCPCredential(resolveCtx, task.RemoteMCPDaemonToken, task.ID, contributionID)
+				return d.client.ResolveRemoteMCPCredential(resolveCtx, task.RemoteMCPDaemonTicket, task.ID, contributionID)
 			},
 			sessionProxy.discoveryCache,
 			taskLog,
@@ -9962,7 +9962,7 @@ func (d *Daemon) runTask(ctx context.Context, task Task, provider string, slot i
 		pluginHookHandler, acceptedPluginHookTools := newPluginHookMCPHandler(
 			task.ID, pluginHookTools,
 			func(callCtx context.Context, taskID, installationID, hookKey string, input json.RawMessage) (json.RawMessage, error) {
-				return d.client.InvokeAgentPluginHook(callCtx, task.RemoteMCPDaemonToken, taskID, installationID, hookKey, input)
+				return d.client.InvokeAgentPluginHook(callCtx, task.RemoteMCPDaemonTicket, taskID, installationID, hookKey, input)
 			},
 			taskLog,
 		)
@@ -10006,7 +10006,7 @@ func (d *Daemon) runTask(ctx context.Context, task Task, provider string, slot i
 				hasAppsOverlayHTTPServers(effectiveMcpConfig, true, task.ConnectedApps, d.cfg.ServerBaseURL)
 			if hasExtraLocalMCP || needsAppsSessionProxy {
 				baseMcpConfig := append(json.RawMessage(nil), effectiveMcpConfig...)
-				buildSessionMCPConfig = func(proxyAddr, slotToken string) (json.RawMessage, map[string]sessionMCPRoute, error) {
+				buildSessionMCPConfig = func(proxyAddr, slotTicket string) (json.RawMessage, map[string]sessionMCPRoute, error) {
 					cfg := append(json.RawMessage(nil), baseMcpConfig...)
 					routes := make(map[string]sessionMCPRoute)
 					localServers := make(map[string]any)
@@ -10019,7 +10019,7 @@ func (d *Daemon) runTask(ctx context.Context, task Task, provider string, slot i
 						}
 						localServers[item.serverName] = map[string]any{
 							"type": "http",
-							"url":  "http://" + proxyAddr + "/s/" + slotToken + "/" + routePath,
+							"url":  "http://" + proxyAddr + "/s/" + slotTicket + "/" + routePath,
 						}
 					}
 					if pluginHookHandler != nil {
@@ -10031,7 +10031,7 @@ func (d *Daemon) runTask(ctx context.Context, task Task, provider string, slot i
 						}
 						localServers[pluginHookMCPServerName] = map[string]any{
 							"type": "http",
-							"url":  "http://" + proxyAddr + "/s/" + slotToken + "/" + routePath,
+							"url":  "http://" + proxyAddr + "/s/" + slotTicket + "/" + routePath,
 						}
 					}
 					if len(localServers) > 0 {
@@ -10047,7 +10047,7 @@ func (d *Daemon) runTask(ctx context.Context, task Task, provider string, slot i
 					}
 					if needsAppsSessionProxy {
 						rewritten, _, rewriteErr := extractAppsOverlayProxyRoutes(
-							cfg, true, task.ConnectedApps, task.InitiatorID, d.cfg.ServerBaseURL, proxyAddr, slotToken, routes,
+							cfg, true, task.ConnectedApps, task.InitiatorID, d.cfg.ServerBaseURL, proxyAddr, slotTicket, routes,
 						)
 						if rewriteErr != nil {
 							return nil, nil, fmt.Errorf("rewrite apps overlay for session proxy: %w", rewriteErr)
@@ -10073,30 +10073,30 @@ func (d *Daemon) runTask(ctx context.Context, task Task, provider string, slot i
 					}
 					effectiveMcpConfig = tentativeCfg
 				} else {
-					proxyAddr, slotToken, slotErr := sessionProxy.AcquireFreshSlot()
+					proxyAddr, slotTicket, slotErr := sessionProxy.AcquireFreshSlot()
 					if slotErr != nil {
 						return TaskResult{}, fmt.Errorf("prepare daemon session MCP proxy: %w", slotErr)
 					}
-					cfg, routes, buildErr := buildSessionMCPConfig(proxyAddr, slotToken)
+					cfg, routes, buildErr := buildSessionMCPConfig(proxyAddr, slotTicket)
 					if buildErr != nil {
-						sessionProxy.ReleaseSlot(slotToken)
+						sessionProxy.ReleaseSlot(slotTicket)
 						return TaskResult{}, buildErr
 					}
-					unbind, bindErr := sessionProxy.BindTurn(ctx, slotToken, task.ID, routes)
+					unbind, bindErr := sessionProxy.BindTurn(ctx, slotTicket, task.ID, routes)
 					if bindErr != nil {
-						sessionProxy.ReleaseSlot(slotToken)
+						sessionProxy.ReleaseSlot(slotTicket)
 						return TaskResult{}, fmt.Errorf("bind session MCP proxy turn: %w", bindErr)
 					}
 					effectiveMcpConfig = cfg
-					activeMCPSlotToken = slotToken
+					activeMCPSlotTicket = slotTicket
 					unbindSessionMCP = unbind
 					defer func() {
 						if unbindSessionMCP != nil {
 							unbindSessionMCP()
 						}
-						if activeMCPSlotToken != "" {
-							sessionProxy.ReleaseSlot(activeMCPSlotToken)
-							activeMCPSlotToken = ""
+						if activeMCPSlotTicket != "" {
+							sessionProxy.ReleaseSlot(activeMCPSlotTicket)
+							activeMCPSlotTicket = ""
 						}
 					}()
 				}
@@ -10899,12 +10899,12 @@ func (d *Daemon) runTask(ctx context.Context, task Task, provider string, slot i
 	// MULTICA_TOKEN is bound to (agent, task) by the server. Never fall back
 	// to the daemon's own credential here: doing so lets agent CLI writes land
 	// as the runtime owner's member actor and can retrigger the same agent.
-	agentToken, err := taskScopedAuthToken(task)
+	agentTicket, err := taskScopedAuthToken(task)
 	if err != nil {
 		taskLog.Error("task auth token invalid; refusing to start agent", "error", err)
 		return TaskResult{}, err
 	}
-	agentEnv := taskMulticaEnvironment(task, provider, agentName, agentToken, env.MulticaConfigRoot, d.cfg.WorkspacesRoot, d.cfg.ServerBaseURL, d.cfg.HealthPort, slot, taskTempDir)
+	agentEnv := taskMulticaEnvironment(task, provider, agentName, agentTicket, env.MulticaConfigRoot, d.cfg.WorkspacesRoot, d.cfg.ServerBaseURL, d.cfg.HealthPort, slot, taskTempDir)
 	if d.goCacheDir != "" {
 		// custom_env is layered on later, so an agent that sets its own
 		// GOCACHE keeps it.
@@ -10946,12 +10946,12 @@ func (d *Daemon) runTask(ctx context.Context, task Task, provider string, slot i
 			ghShimReady = true
 		}
 	}
-	var managedGHToken string
+	var managedGHTicket string
 	var botMode bool
 	if !ghShimReady && (d.cfg.HealthPort == 0 || !customHasGHCred) {
-		managedGHToken, botMode = d.resolveTaskManagedGitHubToken(ctx, task)
-		if managedGHToken != "" {
-			agentEnv["GH_TOKEN"] = managedGHToken
+		managedGHTicket, botMode = d.resolveTaskManagedGitHubToken(ctx, task)
+		if managedGHTicket != "" {
+			agentEnv["GH_TOKEN"] = managedGHTicket
 		}
 	} else {
 		botMode = configuredBotMode && githubEnabled
@@ -11015,7 +11015,7 @@ func (d *Daemon) runTask(ctx context.Context, task Task, provider string, slot i
 	// Critical internal variables are blocklisted to prevent accidental or
 	// malicious override of daemon-set values.
 	layerCustomEnvAndHermesHome(agentEnv, agentCustomEnv, env.HermesHome, d.logger)
-	managedGHActive := !ghShimReady && managedGHToken != "" && !customSetsGHToken && agentEnv["GH_TOKEN"] == managedGHToken
+	managedGHActive := !ghShimReady && managedGHTicket != "" && !customSetsGHToken && agentEnv["GH_TOKEN"] == managedGHTicket
 	gitHubCLIAuthMode := execenv.GitHubCLIAuthDefault
 
 	isolateConstantGHConfig := func() {
@@ -11329,36 +11329,36 @@ func (d *Daemon) runTask(ctx context.Context, task Task, provider string, slot i
 			}
 			prepareSessionMCP = func(warmHit bool) (*agent.SessionMCPBinding, error) {
 				var (
-					slotAddr  string
-					slotToken string
+					slotAddr   string
+					slotTicket string
 				)
 				if warmHit {
 					if peekedAddr == "" || peekedTok == "" {
 						return nil, errors.New("session MCP proxy: no parked slot for warm hit")
 					}
-					slotAddr, slotToken = peekedAddr, peekedTok
+					slotAddr, slotTicket = peekedAddr, peekedTok
 				} else {
 					var slotErr error
-					slotAddr, slotToken, slotErr = sessionProxy.AcquireFreshSlot()
+					slotAddr, slotTicket, slotErr = sessionProxy.AcquireFreshSlot()
 					if slotErr != nil {
 						return nil, fmt.Errorf("prepare daemon session MCP proxy: %w", slotErr)
 					}
 				}
-				cfg, routes, buildErr := buildSessionMCPConfig(slotAddr, slotToken)
+				cfg, routes, buildErr := buildSessionMCPConfig(slotAddr, slotTicket)
 				if buildErr != nil {
 					if !warmHit {
-						sessionProxy.ReleaseSlot(slotToken)
+						sessionProxy.ReleaseSlot(slotTicket)
 					}
 					return nil, buildErr
 				}
-				unbind, bindErr := sessionProxy.BindTurn(ctx, slotToken, task.ID, routes)
+				unbind, bindErr := sessionProxy.BindTurn(ctx, slotTicket, task.ID, routes)
 				if bindErr != nil {
 					if !warmHit {
-						sessionProxy.ReleaseSlot(slotToken)
+						sessionProxy.ReleaseSlot(slotTicket)
 					}
 					return nil, fmt.Errorf("bind session MCP proxy turn: %w", bindErr)
 				}
-				tok := slotToken
+				tok := slotTicket
 				return &agent.SessionMCPBinding{
 					McpConfig: cfg,
 					Unbind:    unbind,
@@ -11428,7 +11428,7 @@ func (d *Daemon) runTask(ctx context.Context, task Task, provider string, slot i
 		ResumeExpected:         task.PriorSessionID != "",
 		ResumeContinuityNotice: backendResumeContinuityNotice(task),
 		PrepareSessionMCP:      prepareSessionMCP,
-		TaskToken:              agentToken,
+		TaskTicket:             agentTicket,
 		MulticaServerURL:       d.cfg.ServerBaseURL,
 		MulticaWorkspaceID:     task.WorkspaceID,
 		ExtraArgs:              extraArgs,
@@ -11492,7 +11492,7 @@ func (d *Daemon) runTask(ctx context.Context, task Task, provider string, slot i
 	// branch ownership from this in-memory record instead of trusting request
 	// fields or ambient process environment. Register only for the provider
 	// execution window and always remove the credential afterwards.
-	d.registerActiveRepoCheckoutTask(agentToken, activeRepoCheckoutTask{
+	d.registerActiveRepoCheckoutTask(agentTicket, activeRepoCheckoutTask{
 		WorkspaceID:          task.WorkspaceID,
 		TaskID:               task.ID,
 		IssueID:              task.IssueID,
@@ -11512,10 +11512,10 @@ func (d *Daemon) runTask(ctx context.Context, task Task, provider string, slot i
 		GitHubBotEmail:       task.GitHubBotEmail,
 		RuntimeID:            task.RuntimeID,
 		ConnectedApps:        task.ConnectedApps,
-		AppsGatewayToken:     task.AppsGatewayToken,
+		AppsGatewayTicket:    task.AppsGatewayTicket,
 		TaskCtx:              ctx,
 	})
-	defer d.clearActiveRepoCheckoutTask(agentToken)
+	defer d.clearActiveRepoCheckoutTask(agentTicket)
 	defer d.environments.trackTask(env.RootDir, localenv.Task{
 		TaskID: task.ID, IssueID: task.IssueID, WorkspaceID: task.WorkspaceID,
 	})()
@@ -11773,9 +11773,9 @@ func (d *Daemon) runTask(ctx context.Context, task Task, provider string, slot i
 	if unbindSessionMCP != nil {
 		unbindSessionMCP()
 	}
-	if activeMCPSlotToken != "" && sessionProxy != nil {
-		sessionProxy.ReleaseSlot(activeMCPSlotToken)
-		activeMCPSlotToken = ""
+	if activeMCPSlotTicket != "" && sessionProxy != nil {
+		sessionProxy.ReleaseSlot(activeMCPSlotTicket)
+		activeMCPSlotTicket = ""
 	}
 	phaseRecorder.Mark(taskPhaseTurnCompleted)
 

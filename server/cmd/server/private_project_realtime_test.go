@@ -26,15 +26,15 @@ const (
 	ppPublic        = "00000000-0000-0000-0000-0000000000b2"
 	ppMember        = "00000000-0000-0000-0000-0000000000c1"
 	ppShared        = "00000000-0000-0000-0000-0000000000c2" // member of both private projects
-	ppSecretIssue   = "00000000-0000-0000-0000-0000000000d1"
+	ppSealedIssue   = "00000000-0000-0000-0000-0000000000d1"
 	ppPublicIssue   = "00000000-0000-0000-0000-0000000000d2"
-	ppSecretTask    = "00000000-0000-0000-0000-0000000000e1"
-	ppSecretComment = "00000000-0000-0000-0000-0000000000f1"
+	ppSealedTask    = "00000000-0000-0000-0000-0000000000e1"
+	ppSealedComment = "00000000-0000-0000-0000-0000000000f1"
 
 	// A second private project with its own member, and issue-less runs.
 	ppPrivate2         = "00000000-0000-0000-0000-0000000000b3"
 	ppOther            = "00000000-0000-0000-0000-0000000000c3"
-	ppSecretIssue2     = "00000000-0000-0000-0000-0000000000d3"
+	ppSealedIssue2     = "00000000-0000-0000-0000-0000000000d3"
 	ppAutopilotRun     = "00000000-0000-0000-0000-0000000000a3"
 	ppAutopilot        = "00000000-0000-0000-0000-0000000000a4"
 	ppAutopilotTask    = "00000000-0000-0000-0000-0000000000e2"
@@ -45,7 +45,7 @@ const (
 	// first private project.
 	ppPlain         = "00000000-0000-0000-0000-0000000000c4"
 	ppGuest         = "00000000-0000-0000-0000-0000000000c5"
-	ppSecretSibling = "00000000-0000-0000-0000-0000000000d4"
+	ppSealedSibling = "00000000-0000-0000-0000-0000000000d4"
 
 	ppProjectChat       = "00000000-0000-0000-0000-000000000101"
 	ppPublicProjectChat = "00000000-0000-0000-0000-000000000102"
@@ -87,11 +87,11 @@ func (f fakeAudienceQuerier) ListPrivateProjectAudience(context.Context, pgtype.
 
 func (fakeAudienceQuerier) GetIssueProjectID(_ context.Context, id pgtype.UUID) (pgtype.UUID, error) {
 	switch util.UUIDToString(id) {
-	case ppSecretIssue, ppSecretSibling:
+	case ppSealedIssue, ppSealedSibling:
 		return ppUUID(ppPrivate), nil
 	case ppPublicIssue:
 		return ppUUID(ppPublic), nil
-	case ppSecretIssue2:
+	case ppSealedIssue2:
 		return ppUUID(ppPrivate2), nil
 	}
 	return pgtype.UUID{}, pgx.ErrNoRows
@@ -114,7 +114,7 @@ func (fakeAudienceQuerier) ListProjects(_ context.Context, arg db.ListProjectsPa
 }
 
 func (fakeAudienceQuerier) GetCommentIssueProjectID(_ context.Context, id pgtype.UUID) (pgtype.UUID, error) {
-	if util.UUIDToString(id) == ppSecretComment {
+	if util.UUIDToString(id) == ppSealedComment {
 		return ppUUID(ppPrivate), nil
 	}
 	return pgtype.UUID{}, pgx.ErrNoRows
@@ -122,14 +122,14 @@ func (fakeAudienceQuerier) GetCommentIssueProjectID(_ context.Context, id pgtype
 
 func (fakeAudienceQuerier) GetAgentTask(_ context.Context, id pgtype.UUID) (db.AgentTaskQueue, error) {
 	switch util.UUIDToString(id) {
-	case ppSecretTask:
-		return db.AgentTaskQueue{ID: id, IssueID: ppUUID(ppSecretIssue)}, nil
+	case ppSealedTask:
+		return db.AgentTaskQueue{ID: id, IssueID: ppUUID(ppSealedIssue)}, nil
 	case ppAutopilotTask:
 		return db.AgentTaskQueue{ID: id, AutopilotRunID: ppUUID(ppAutopilotRun)}, nil
 	case ppQuickCreateTask:
 		return db.AgentTaskQueue{ID: id, Context: []byte(`{"type":"quick_create","project_id":"` + ppPrivate + `"}`)}, nil
 	case ppCrossProjectTask:
-		return db.AgentTaskQueue{ID: id, Context: []byte(`{"type":"quick_create","project_id":"` + ppPrivate + `","parent_issue_id":"` + ppSecretIssue2 + `"}`)}, nil
+		return db.AgentTaskQueue{ID: id, Context: []byte(`{"type":"quick_create","project_id":"` + ppPrivate + `","parent_issue_id":"` + ppSealedIssue2 + `"}`)}, nil
 	}
 	return db.AgentTaskQueue{}, pgx.ErrNoRows
 }
@@ -196,13 +196,13 @@ func TestRegisterListeners_PrivateProjectEventsReachOnlyItsAudience(t *testing.T
 	}
 	sort.Strings(want)
 	private := []events.Event{
-		{Type: protocol.EventIssueUpdated, Payload: map[string]any{"issue": map[string]any{"id": ppSecretIssue, "project_id": ppPrivate}}},
-		{Type: protocol.EventIssueUpdated, Payload: map[string]any{"issue_id": ppSecretIssue}},
-		{Type: protocol.EventCommentCreated, Payload: map[string]any{"comment": map[string]any{"id": ppSecretComment, "issue_id": ppSecretIssue}}},
-		{Type: protocol.EventWakeupChanged, Payload: map[string]any{"issue_id": ppSecretIssue}},
+		{Type: protocol.EventIssueUpdated, Payload: map[string]any{"issue": map[string]any{"id": ppSealedIssue, "project_id": ppPrivate}}},
+		{Type: protocol.EventIssueUpdated, Payload: map[string]any{"issue_id": ppSealedIssue}},
+		{Type: protocol.EventCommentCreated, Payload: map[string]any{"comment": map[string]any{"id": ppSealedComment, "issue_id": ppSealedIssue}}},
+		{Type: protocol.EventWakeupChanged, Payload: map[string]any{"issue_id": ppSealedIssue}},
 		{Type: protocol.EventProjectUpdated, Payload: map[string]any{"project": map[string]any{"id": ppPrivate}}},
 		{Type: protocol.EventProjectMembersChanged, Payload: map[string]any{"project_id": ppPrivate}},
-		{Type: protocol.EventTaskMessage, TaskID: ppSecretTask, Payload: map[string]any{"task_id": ppSecretTask}},
+		{Type: protocol.EventTaskMessage, TaskID: ppSealedTask, Payload: map[string]any{"task_id": ppSealedTask}},
 		// Autopilots bound to the project, by payload object and by bare id.
 		{Type: protocol.EventAutopilotCreated, Payload: map[string]any{"autopilot": map[string]any{"id": ppAutopilot, "project_id": ppPrivate}}},
 		{Type: protocol.EventAutopilotUpdated, Payload: map[string]any{"autopilot_id": ppAutopilot}},
@@ -284,7 +284,7 @@ func TestRegisterListeners_PrivateProjectAudienceFailureDropsEvent(t *testing.T)
 	bus := events.New()
 	fb := &fakeBroadcaster{}
 	registerListeners(bus, fb, newPrivateProjectAudience(fakeAudienceQuerier{fail: true}))
-	bus.Publish(events.Event{Type: protocol.EventIssueUpdated, WorkspaceID: ppWorkspace, Payload: map[string]any{"issue_id": ppSecretIssue}})
+	bus.Publish(events.Event{Type: protocol.EventIssueUpdated, WorkspaceID: ppWorkspace, Payload: map[string]any{"issue_id": ppSealedIssue}})
 	if len(fb.workspaceCalls) != 0 || len(privateAudienceScopes(fb)) != 0 {
 		t.Fatalf("an unresolved audience must drop the event, got workspace=%d scoped=%v", len(fb.workspaceCalls), privateAudienceScopes(fb))
 	}
@@ -298,8 +298,8 @@ func TestRegisterListeners_PrivateTaskLifecycleKeepsWorkspaceFanout(t *testing.T
 		bus := events.New()
 		fb := &fakeBroadcaster{}
 		registerListeners(bus, fb, newPrivateProjectAudience(fakeAudienceQuerier{}))
-		bus.Publish(events.Event{Type: eventType, WorkspaceID: ppWorkspace, TaskID: ppSecretTask,
-			Payload: map[string]any{"task_id": ppSecretTask, "issue_id": ppSecretIssue, "agent_id": "agent", "status": "x"}})
+		bus.Publish(events.Event{Type: eventType, WorkspaceID: ppWorkspace, TaskID: ppSealedTask,
+			Payload: map[string]any{"task_id": ppSealedTask, "issue_id": ppSealedIssue, "agent_id": "agent", "status": "x"}})
 		if len(fb.workspaceCalls) != 1 || len(privateAudienceScopes(fb)) != 0 {
 			t.Errorf("%s: workspace=%d scoped=%v; lifecycle events must reach every member", eventType, len(fb.workspaceCalls), privateAudienceScopes(fb))
 		}
@@ -309,8 +309,8 @@ func TestRegisterListeners_PrivateTaskLifecycleKeepsWorkspaceFanout(t *testing.T
 	bus := events.New()
 	fb := &fakeBroadcaster{}
 	registerListeners(bus, fb, newPrivateProjectAudience(fakeAudienceQuerier{}))
-	bus.Publish(events.Event{Type: protocol.EventTaskMessage, WorkspaceID: ppWorkspace, TaskID: ppSecretTask,
-		Payload: map[string]any{"task_id": ppSecretTask, "content": "secret step"}})
+	bus.Publish(events.Event{Type: protocol.EventTaskMessage, WorkspaceID: ppWorkspace, TaskID: ppSealedTask,
+		Payload: map[string]any{"task_id": ppSealedTask, "content": "secret step"}})
 	if len(fb.workspaceCalls) != 0 || len(privateAudienceScopes(fb)) != 2 {
 		t.Errorf("task:message: workspace=%d scoped=%v; want only the project audience", len(fb.workspaceCalls), privateAudienceScopes(fb))
 	}
@@ -318,8 +318,8 @@ func TestRegisterListeners_PrivateTaskLifecycleKeepsWorkspaceFanout(t *testing.T
 	bus = events.New()
 	fb = &fakeBroadcaster{}
 	registerListeners(bus, fb, newPrivateProjectAudience(fakeAudienceQuerier{fail: true}))
-	bus.Publish(events.Event{Type: protocol.EventTaskProgress, WorkspaceID: ppWorkspace, TaskID: ppSecretTask,
-		Payload: protocol.TaskProgressPayload{TaskID: ppSecretTask, Summary: "secret step"}})
+	bus.Publish(events.Event{Type: protocol.EventTaskProgress, WorkspaceID: ppWorkspace, TaskID: ppSealedTask,
+		Payload: protocol.TaskProgressPayload{TaskID: ppSealedTask, Summary: "secret step"}})
 	if len(fb.workspaceCalls) != 0 || len(privateAudienceScopes(fb)) != 0 {
 		t.Errorf("task:progress: workspace=%d scoped=%v; want zero external broadcasts", len(fb.workspaceCalls), privateAudienceScopes(fb))
 	}
@@ -462,8 +462,8 @@ func (q *countingIssueAudienceQuerier) GetIssueProjectID(context.Context, pgtype
 }
 
 func ppRunMessage() events.Event {
-	return events.Event{Type: protocol.EventTaskMessage, WorkspaceID: ppWorkspace, TaskID: ppSecretTask,
-		Payload: protocol.TaskMessagePayload{TaskID: ppSecretTask, IssueID: ppSecretIssue, Type: "text"}}
+	return events.Event{Type: protocol.EventTaskMessage, WorkspaceID: ppWorkspace, TaskID: ppSealedTask,
+		Payload: protocol.TaskMessagePayload{TaskID: ppSealedTask, IssueID: ppSealedIssue, Type: "text"}}
 }
 
 // A transcript batch states the project its own request read (MUL-11337):
@@ -505,7 +505,7 @@ func TestPrivateProjectPublishedProjectSkipsPayloadOnlyForTaskEvents(t *testing.
 		pid := ppPrivate
 		out := testOutbound(t, events.Event{
 			Type: eventType, WorkspaceID: ppWorkspace, IssueProjectKnown: true,
-			Payload: map[string]any{"issue": handler.IssueResponse{ID: ppSecretIssue, ProjectID: &pid}},
+			Payload: map[string]any{"issue": handler.IssueResponse{ID: ppSealedIssue, ProjectID: &pid}},
 		})
 		_, private, err := a.Audience(t.Context(), out)
 		wantPrivate := eventType == protocol.EventIssueUpdated
@@ -571,10 +571,10 @@ func TestRegisterListeners_TaskOwnerCompletedEnforcesPrivateProjectReadAccess(t 
 		bus.Publish(events.Event{
 			Type:        protocol.EventTaskCompleted,
 			WorkspaceID: ppWorkspace,
-			TaskID:      ppSecretTask,
+			TaskID:      ppSealedTask,
 			Payload: map[string]any{
-				"task_id":        ppSecretTask,
-				"issue_id":       ppSecretIssue,
+				"task_id":        ppSealedTask,
+				"issue_id":       ppSealedIssue,
 				"agent_id":       "agent-1",
 				"status":         "completed",
 				"issue_revision": int64(2),
@@ -584,13 +584,13 @@ func TestRegisterListeners_TaskOwnerCompletedEnforcesPrivateProjectReadAccess(t 
 		bus.Publish(events.Event{
 			Type:                protocol.EventTaskOwnerCompleted,
 			WorkspaceID:         ppWorkspace,
-			TaskID:              ppSecretTask,
+			TaskID:              ppSealedTask,
 			MemberPrivateUserID: ppMember,
 			IssueProjectKnown:   true,
 			IssueProjectID:      ppPrivate,
 			Payload: map[string]any{
-				"task_id":  ppSecretTask,
-				"issue_id": ppSecretIssue,
+				"task_id":  ppSealedTask,
+				"issue_id": ppSealedIssue,
 				"agent_id": "agent-1",
 			},
 		})
@@ -617,13 +617,13 @@ func TestRegisterListeners_TaskOwnerCompletedEnforcesPrivateProjectReadAccess(t 
 			bus.Publish(events.Event{
 				Type:                protocol.EventTaskOwnerCompleted,
 				WorkspaceID:         ppWorkspace,
-				TaskID:              ppSecretTask,
+				TaskID:              ppSealedTask,
 				MemberPrivateUserID: unauthorized,
 				IssueProjectKnown:   true,
 				IssueProjectID:      ppPrivate,
 				Payload: map[string]any{
-					"task_id":  ppSecretTask,
-					"issue_id": ppSecretIssue,
+					"task_id":  ppSealedTask,
+					"issue_id": ppSealedIssue,
 					"agent_id": "agent-1",
 				},
 			})
@@ -641,10 +641,10 @@ func TestRegisterListeners_TaskOwnerCompletedEnforcesPrivateProjectReadAccess(t 
 		bus.Publish(events.Event{
 			Type:              protocol.EventTaskOwnerCompleted,
 			WorkspaceID:       ppWorkspace,
-			TaskID:            ppSecretTask,
+			TaskID:            ppSealedTask,
 			IssueProjectKnown: true,
 			IssueProjectID:    ppPrivate,
-			Payload:           map[string]any{"task_id": ppSecretTask, "issue_id": ppSecretIssue},
+			Payload:           map[string]any{"task_id": ppSealedTask, "issue_id": ppSealedIssue},
 		})
 		if len(fb.workspaceCalls) != 0 || len(privateAudienceScopes(fb)) != 0 {
 			t.Fatalf("missing recipient must drop, got workspace=%d scoped=%v", len(fb.workspaceCalls), privateAudienceScopes(fb))
@@ -656,11 +656,11 @@ func TestRegisterListeners_TaskOwnerCompletedEnforcesPrivateProjectReadAccess(t 
 		busFail.Publish(events.Event{
 			Type:                protocol.EventTaskOwnerCompleted,
 			WorkspaceID:         ppWorkspace,
-			TaskID:              ppSecretTask,
+			TaskID:              ppSealedTask,
 			MemberPrivateUserID: ppMember,
 			IssueProjectKnown:   true,
 			IssueProjectID:      ppPrivate,
-			Payload:             map[string]any{"task_id": ppSecretTask, "issue_id": ppSecretIssue},
+			Payload:             map[string]any{"task_id": ppSealedTask, "issue_id": ppSealedIssue},
 		})
 		if len(fbFail.workspaceCalls) != 0 || len(privateAudienceScopes(fbFail)) != 0 {
 			t.Fatalf("audience error must fail closed, got workspace=%d scoped=%v", len(fbFail.workspaceCalls), privateAudienceScopes(fbFail))
@@ -674,11 +674,11 @@ func TestRegisterListeners_TaskOwnerCompletedEnforcesPrivateProjectReadAccess(t 
 		bus.Publish(events.Event{
 			Type:                protocol.EventTaskOwnerCompleted,
 			WorkspaceID:         ppWorkspace,
-			TaskID:              ppSecretTask,
+			TaskID:              ppSealedTask,
 			MemberPrivateUserID: ppPlain,
 			IssueProjectKnown:   true,
 			IssueProjectID:      ppPublic,
-			Payload:             map[string]any{"task_id": ppSecretTask, "issue_id": ppPublicIssue, "agent_id": "agent-1"},
+			Payload:             map[string]any{"task_id": ppSealedTask, "issue_id": ppPublicIssue, "agent_id": "agent-1"},
 		})
 		wantScopes := []string{realtime.WorkspaceMemberScopeID(ppWorkspace, ppPlain)}
 		if len(fb.workspaceCalls) != 0 || len(privateAudienceScopes(fb)) != 1 || privateAudienceScopes(fb)[0] != wantScopes[0] {

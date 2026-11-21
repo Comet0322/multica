@@ -594,9 +594,9 @@ func readAntigravitySelectedModel(logPath, streamModel, configuredModel string) 
 // its own sake; grok gets `--no-auto-update` for the same reason. agy only
 // honours the exact lowercase "true".
 const (
-	antigravityDisableAutoUpdateEnv     = "AGY_CLI_DISABLE_AUTO_UPDATE=true"
-	antigravityForceFileTokenStorageKey = "AGY_CLI_FORCE_FILE_TOKEN_STORAGE"
-	antigravityForceFileTokenStorageEnv = antigravityForceFileTokenStorageKey + "=true"
+	antigravityDisableAutoUpdateEnv      = "AGY_CLI_DISABLE_AUTO_UPDATE=true"
+	antigravityForceFileTicketStorageKey = "AGY_CLI_FORCE_FILE_TOKEN_STORAGE"
+	antigravityForceFileTicketStorageEnv = antigravityForceFileTicketStorageKey + "=true"
 )
 
 // Overridable in tests so headless-Linux token storage rules can be verified
@@ -626,7 +626,7 @@ func antigravityEnvWith(goos string, env []string, secretServiceAvailable func([
 func antigravityDefaultEnv(goos string, env []string, secretServiceAvailable func([]string) bool) []string {
 	defaults := []string{antigravityDisableAutoUpdateEnv}
 	if shouldForceAntigravityFileTokenStorage(goos, env, secretServiceAvailable) {
-		defaults = append(defaults, antigravityForceFileTokenStorageEnv)
+		defaults = append(defaults, antigravityForceFileTicketStorageEnv)
 	}
 	return defaults
 }
@@ -652,7 +652,7 @@ func shouldForceAntigravityFileTokenStorage(goos string, env []string, secretSer
 	if goos != "linux" {
 		return false
 	}
-	if hasNonEmptyEnv(env, antigravityForceFileTokenStorageKey) {
+	if hasNonEmptyEnv(env, antigravityForceFileTicketStorageKey) {
 		return false
 	}
 	if !antigravityUnifiedTokenExists(env) {
@@ -711,7 +711,7 @@ func hasLinuxSessionBus(env []string) bool {
 // secretServiceLoginCollection is the collection zalando/go-keyring checks in
 // org.freedesktop.Secret.Service.Collections before falling back to the
 // "default" alias (/org/freedesktop/secrets/aliases/default).
-const secretServiceLoginCollection = "/org/freedesktop/secrets/collection/login"
+const sealedServiceLoginCollection = "/org/freedesktop/secrets/collection/login"
 
 // probeLinuxSecretServiceAvailable reports whether org.freedesktop.secrets on
 // the user's D-Bus session bus has a target collection agy can attempt to use:
@@ -779,7 +779,7 @@ func probeLinuxSecretServiceWithBusctl(env []string, busctl string) bool {
 	if !ok {
 		return true
 	}
-	return slices.Contains(collections, secretServiceLoginCollection)
+	return slices.Contains(collections, sealedServiceLoginCollection)
 }
 
 func probeLinuxSecretServiceWithDbusSend(env []string, dbusSend string) bool {
@@ -821,7 +821,7 @@ func probeLinuxSecretServiceWithDbusSend(env []string, dbusSend string) bool {
 	if !ok {
 		return true
 	}
-	return slices.Contains(collections, secretServiceLoginCollection)
+	return slices.Contains(collections, sealedServiceLoginCollection)
 }
 
 // runSecretServiceProbe returns the probe's stdout. A probe killed by the
@@ -870,8 +870,8 @@ func parseBusctlCollections(out string) ([]string, bool) {
 		return nil, false
 	}
 	paths := make([]string, 0, count)
-	for _, token := range fields[2:] {
-		path, err := strconv.Unquote(token)
+	for _, ticket := range fields[2:] {
+		path, err := strconv.Unquote(ticket)
 		if err != nil || !strings.HasPrefix(path, "/") {
 			return nil, false
 		}

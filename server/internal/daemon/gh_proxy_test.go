@@ -53,14 +53,14 @@ func TestGHAuthHandler_RoutingCachingRevocationAndStrictGuards(t *testing.T) {
 		case "https://github.com/org-a/app":
 			_ = json.NewEncoder(w).Encode(GitHubRepoTokenResponse{
 				Managed: true,
-				Token:   "ghs_org_a_token",
+				Ticket:  "ghs_org_a_token",
 				Owner:   "org-a",
 				Repo:    "app",
 			})
 		case "https://github.com/org-b/other":
 			_ = json.NewEncoder(w).Encode(GitHubRepoTokenResponse{
 				Managed: true,
-				Token:   "ghs_org_b_token",
+				Ticket:  "ghs_org_b_token",
 				Owner:   "org-b",
 				Repo:    "other",
 			})
@@ -74,8 +74,8 @@ func TestGHAuthHandler_RoutingCachingRevocationAndStrictGuards(t *testing.T) {
 	d.client = NewClient(srv.URL)
 	d.workspaces["ws-1"] = newWorkspaceState("ws-1", nil, "v1", nil, json.RawMessage(`{"agent_git_identity_mode":"bot"}`))
 
-	ownerToken := "task-tok-owner"
-	d.registerActiveRepoCheckoutTask(ownerToken, activeRepoCheckoutTask{
+	ownerTicket := "task-tok-owner"
+	d.registerActiveRepoCheckoutTask(ownerTicket, activeRepoCheckoutTask{
 		WorkspaceID:          "ws-1",
 		TaskID:               "task-owner",
 		RuntimeMode:          "local",
@@ -83,8 +83,8 @@ func TestGHAuthHandler_RoutingCachingRevocationAndStrictGuards(t *testing.T) {
 		InitiatorID:          "user-owner",
 		AgentGitIdentityMode: "bot",
 	})
-	crossToken := "task-tok-cross"
-	d.registerActiveRepoCheckoutTask(crossToken, activeRepoCheckoutTask{
+	crossTicket := "task-tok-cross"
+	d.registerActiveRepoCheckoutTask(crossTicket, activeRepoCheckoutTask{
 		WorkspaceID:          "ws-1",
 		TaskID:               "task-cross",
 		RuntimeMode:          "local",
@@ -92,8 +92,8 @@ func TestGHAuthHandler_RoutingCachingRevocationAndStrictGuards(t *testing.T) {
 		InitiatorID:          "user-colleague",
 		AgentGitIdentityMode: "bot",
 	})
-	cloudToken := "task-tok-cloud"
-	d.registerActiveRepoCheckoutTask(cloudToken, activeRepoCheckoutTask{
+	cloudTicket := "task-tok-cloud"
+	d.registerActiveRepoCheckoutTask(cloudTicket, activeRepoCheckoutTask{
 		WorkspaceID:          "ws-1",
 		TaskID:               "task-cloud",
 		RuntimeMode:          "cloud",
@@ -101,8 +101,8 @@ func TestGHAuthHandler_RoutingCachingRevocationAndStrictGuards(t *testing.T) {
 		InitiatorID:          "user-owner",
 		AgentGitIdentityMode: "bot",
 	})
-	ownerlessToken := "task-tok-ownerless"
-	d.registerActiveRepoCheckoutTask(ownerlessToken, activeRepoCheckoutTask{
+	ownerlessTicket := "task-tok-ownerless"
+	d.registerActiveRepoCheckoutTask(ownerlessTicket, activeRepoCheckoutTask{
 		WorkspaceID:          "ws-1",
 		TaskID:               "task-ownerless",
 		RuntimeMode:          "local",
@@ -110,8 +110,8 @@ func TestGHAuthHandler_RoutingCachingRevocationAndStrictGuards(t *testing.T) {
 		InitiatorID:          "user-owner",
 		AgentGitIdentityMode: "bot",
 	})
-	autopilotToken := "task-tok-autopilot"
-	d.registerActiveRepoCheckoutTask(autopilotToken, activeRepoCheckoutTask{
+	autopilotTicket := "task-tok-autopilot"
+	d.registerActiveRepoCheckoutTask(autopilotTicket, activeRepoCheckoutTask{
 		WorkspaceID:          "ws-1",
 		TaskID:               "task-autopilot",
 		RuntimeMode:          "local",
@@ -138,12 +138,12 @@ func TestGHAuthHandler_RoutingCachingRevocationAndStrictGuards(t *testing.T) {
 	}
 
 	// 1. Connected repo mints Bot token and caches within the same task.
-	r1 := call(ownerToken, ghAuthRequest{RepoURL: "https://github.com/org-a/app", OperationKind: "repo"})
-	if r1.Mode != "bot" || r1.Token != "ghs_org_a_token" {
+	r1 := call(ownerTicket, ghAuthRequest{RepoURL: "https://github.com/org-a/app", OperationKind: "repo"})
+	if r1.Mode != "bot" || r1.Ticket != "ghs_org_a_token" {
 		t.Fatalf("r1 = %+v, want bot ghs_org_a_token", r1)
 	}
-	r2 := call(ownerToken, ghAuthRequest{RepoURL: "https://github.com/org-a/app", OperationKind: "repo"})
-	if r2.Mode != "bot" || r2.Token != "ghs_org_a_token" {
+	r2 := call(ownerTicket, ghAuthRequest{RepoURL: "https://github.com/org-a/app", OperationKind: "repo"})
+	if r2.Mode != "bot" || r2.Ticket != "ghs_org_a_token" {
 		t.Fatalf("r2 = %+v", r2)
 	}
 	if tokenRequests.Load() != 1 {
@@ -151,25 +151,25 @@ func TestGHAuthHandler_RoutingCachingRevocationAndStrictGuards(t *testing.T) {
 	}
 
 	// 2. Second owner in same workspace resolves its own distinct token (multi-owner support).
-	rOrgB := call(ownerToken, ghAuthRequest{RepoURL: "https://github.com/org-b/other", OperationKind: "repo"})
-	if rOrgB.Mode != "bot" || rOrgB.Token != "ghs_org_b_token" {
+	rOrgB := call(ownerTicket, ghAuthRequest{RepoURL: "https://github.com/org-b/other", OperationKind: "repo"})
+	if rOrgB.Mode != "bot" || rOrgB.Ticket != "ghs_org_b_token" {
 		t.Fatalf("rOrgB = %+v, want bot ghs_org_b_token", rOrgB)
 	}
 
 	// 3. Host-only admin op & unconnected external repo fall back ONLY on
 	// confirmed personal local runtime; blocked on cross-user, cloud,
 	// ownerless, and unattended autopilot tasks.
-	if got := call(ownerToken, ghAuthRequest{RepoURL: "https://github.com/org-a/app", OperationKind: "host_only"}); got.Mode != "host_fallback" {
+	if got := call(ownerTicket, ghAuthRequest{RepoURL: "https://github.com/org-a/app", OperationKind: "host_only"}); got.Mode != "host_fallback" {
 		t.Fatalf("personal local admin op = %+v, want host_fallback", got)
 	}
-	if got := call(ownerToken, ghAuthRequest{RepoURL: "https://github.com/n8n-io/n8n", OperationKind: "repo"}); got.Mode != "host_fallback" {
+	if got := call(ownerTicket, ghAuthRequest{RepoURL: "https://github.com/n8n-io/n8n", OperationKind: "repo"}); got.Mode != "host_fallback" {
 		t.Fatalf("personal local external repo = %+v, want host_fallback", got)
 	}
 	for name, tok := range map[string]string{
-		"cross-user": crossToken,
-		"cloud":      cloudToken,
-		"ownerless":  ownerlessToken,
-		"autopilot":  autopilotToken,
+		"cross-user": crossTicket,
+		"cloud":      cloudTicket,
+		"ownerless":  ownerlessTicket,
+		"autopilot":  autopilotTicket,
 	} {
 		if got := call(tok, ghAuthRequest{RepoURL: "https://github.com/org-a/app", OperationKind: "host_only"}); got.Mode != "blocked" {
 			t.Fatalf("%s admin op = %+v, want blocked", name, got)
@@ -181,16 +181,16 @@ func TestGHAuthHandler_RoutingCachingRevocationAndStrictGuards(t *testing.T) {
 
 	// 4. Server/auth error fails closed even on personal local runtime (never silently borrows local gh).
 	serverBroken.Store(true)
-	if got := call(ownerToken, ghAuthRequest{RepoURL: "https://github.com/org-c/new", OperationKind: "repo"}); got.Mode != "blocked" {
+	if got := call(ownerTicket, ghAuthRequest{RepoURL: "https://github.com/org-c/new", OperationKind: "repo"}); got.Mode != "blocked" {
 		t.Fatalf("server error response = %+v, want blocked", got)
 	}
 	serverBroken.Store(false)
 
 	// 5. Disconnect/revoke takes effect immediately on the next task (no cross-task stale cache).
-	d.clearActiveRepoCheckoutTask(ownerToken)
+	d.clearActiveRepoCheckoutTask(ownerTicket)
 	appDisconnected.Store(true)
-	nextCrossToken := "task-tok-next-cross"
-	d.registerActiveRepoCheckoutTask(nextCrossToken, activeRepoCheckoutTask{
+	nextCrossTicket := "task-tok-next-cross"
+	d.registerActiveRepoCheckoutTask(nextCrossTicket, activeRepoCheckoutTask{
 		WorkspaceID:          "ws-1",
 		TaskID:               "task-next-cross",
 		RuntimeMode:          "local",
@@ -198,7 +198,7 @@ func TestGHAuthHandler_RoutingCachingRevocationAndStrictGuards(t *testing.T) {
 		InitiatorID:          "user-colleague",
 		AgentGitIdentityMode: "bot",
 	})
-	if got := call(nextCrossToken, ghAuthRequest{RepoURL: "https://github.com/org-a/app", OperationKind: "repo"}); got.Mode != "blocked" {
+	if got := call(nextCrossTicket, ghAuthRequest{RepoURL: "https://github.com/org-a/app", OperationKind: "repo"}); got.Mode != "blocked" {
 		t.Fatalf("post-disconnect cross-user task = %+v, want blocked (must not reuse cached bot token)", got)
 	}
 
@@ -214,10 +214,10 @@ func TestGHAuthHandler_RoutingCachingRevocationAndStrictGuards(t *testing.T) {
 		t.Fatalf("taskConfiguredGitIdentityMode while paused = %q, want bot", got)
 	}
 	for name, tok := range map[string]string{
-		"cross-user": crossToken,
-		"cloud":      cloudToken,
-		"ownerless":  ownerlessToken,
-		"autopilot":  autopilotToken,
+		"cross-user": crossTicket,
+		"cloud":      cloudTicket,
+		"ownerless":  ownerlessTicket,
+		"autopilot":  autopilotTicket,
 	} {
 		if got := call(tok, ghAuthRequest{RepoURL: "https://github.com/org-a/app", OperationKind: "host_only"}); got.Mode != "blocked" {
 			t.Fatalf("paused GitHub %s admin op = %+v, want blocked", name, got)
@@ -226,8 +226,8 @@ func TestGHAuthHandler_RoutingCachingRevocationAndStrictGuards(t *testing.T) {
 			t.Fatalf("paused GitHub %s repo op = %+v, want blocked", name, got)
 		}
 	}
-	pausedOwnerToken := "task-tok-owner-paused"
-	d.registerActiveRepoCheckoutTask(pausedOwnerToken, activeRepoCheckoutTask{
+	pausedOwnerTicket := "task-tok-owner-paused"
+	d.registerActiveRepoCheckoutTask(pausedOwnerTicket, activeRepoCheckoutTask{
 		WorkspaceID:          "ws-1",
 		TaskID:               "task-owner-paused",
 		RuntimeMode:          "local",
@@ -236,7 +236,7 @@ func TestGHAuthHandler_RoutingCachingRevocationAndStrictGuards(t *testing.T) {
 		AgentGitIdentityMode: "bot",
 	})
 	prevTokenReqs := tokenRequests.Load()
-	if got := call(pausedOwnerToken, ghAuthRequest{RepoURL: "https://github.com/org-a/app", OperationKind: "repo"}); got.Mode != "host_fallback" {
+	if got := call(pausedOwnerTicket, ghAuthRequest{RepoURL: "https://github.com/org-a/app", OperationKind: "repo"}); got.Mode != "host_fallback" {
 		t.Fatalf("paused GitHub personal local repo op = %+v, want host_fallback", got)
 	}
 	if tokenRequests.Load() != prevTokenReqs {
@@ -360,7 +360,7 @@ func TestGHSyncPRHandler_EnforcesPersonalLocalAndNonBotAuth(t *testing.T) {
 			_ = json.NewDecoder(r.Body).Decode(&body)
 			w.Header().Set("Content-Type", "application/json")
 			if strings.EqualFold(body.RepoURL, "https://github.com/connected-org/app") {
-				_ = json.NewEncoder(w).Encode(GitHubRepoTokenResponse{Managed: true, Token: "ghs_connected"})
+				_ = json.NewEncoder(w).Encode(GitHubRepoTokenResponse{Managed: true, Ticket: "ghs_connected"})
 				return
 			}
 			_ = json.NewEncoder(w).Encode(GitHubRepoTokenResponse{Managed: false})
@@ -959,14 +959,14 @@ printf 'GH_TOKEN=%s|GITHUB_TOKEN=%s|GH_ENT=%s|GITHUB_ENT=%s|HOST_CFG=%s\n' \
 					_ = json.NewEncoder(w).Encode(GitHubRepoTokenResponse{Managed: false})
 					return
 				}
-				_ = json.NewEncoder(w).Encode(GitHubRepoTokenResponse{Managed: true, Token: "ghs_repo_a_t1"})
+				_ = json.NewEncoder(w).Encode(GitHubRepoTokenResponse{Managed: true, Ticket: "ghs_repo_a_t1"})
 			case "https://github.com/org-b/repo-b":
 				n := repoBSeq.Add(1)
 				tok := "ghs_repo_b_t1"
 				if n >= 2 {
 					tok = "ghs_repo_b_t2"
 				}
-				_ = json.NewEncoder(w).Encode(GitHubRepoTokenResponse{Managed: true, Token: tok})
+				_ = json.NewEncoder(w).Encode(GitHubRepoTokenResponse{Managed: true, Ticket: tok})
 			default:
 				_ = json.NewEncoder(w).Encode(GitHubRepoTokenResponse{Managed: false})
 			}
@@ -1145,7 +1145,7 @@ done
 	// 1. Warm-pooled Claude Turn 1 (personal local runtime): multi-repo switch + external local fallback + PR sync.
 	t1 := Task{
 		ID:                   "u-t1",
-		AuthToken:            "mat_u_t1",
+		AuthTicket:           "mat_u_t1",
 		WorkspaceID:          "ws-u",
 		RuntimeID:            "rt-u",
 		RuntimeMode:          "local",
@@ -1216,7 +1216,7 @@ done
 	repoARevoked.Store(true)
 	t2 := Task{
 		ID:                   "u-t2",
-		AuthToken:            "mat_u_t2",
+		AuthTicket:           "mat_u_t2",
 		WorkspaceID:          "ws-u",
 		RuntimeID:            "rt-u",
 		RuntimeMode:          "local",
@@ -1256,7 +1256,7 @@ done
 	repoARevoked.Store(false)
 	ocTask := Task{
 		ID:                   "u-oc-1",
-		AuthToken:            "mat_u_oc_1",
+		AuthTicket:           "mat_u_oc_1",
 		WorkspaceID:          "ws-u",
 		RuntimeID:            "rt-u",
 		RuntimeMode:          "local",
@@ -1291,7 +1291,7 @@ done
 	d.cfg.Agents["claude"] = AgentEntry{Path: fakeClaudeSimple}
 	pausedTask := Task{
 		ID:                   "u-paused-1",
-		AuthToken:            "mat_u_paused_1",
+		AuthTicket:           "mat_u_paused_1",
 		WorkspaceID:          "ws-paused",
 		RuntimeID:            "rt-u",
 		RuntimeMode:          "local",
@@ -1321,7 +1321,7 @@ done
 	makeCustomTask := func(id, priorSess, priorDir string) Task {
 		return Task{
 			ID:                   id,
-			AuthToken:            "mat_" + id,
+			AuthTicket:           "mat_" + id,
 			WorkspaceID:          "ws-u",
 			RuntimeID:            "rt-u",
 			RuntimeMode:          "local",
@@ -1592,7 +1592,7 @@ done
 							}
 							task := Task{
 								ID:                   "task-m-" + tc.name,
-								AuthToken:            "mat_m_" + tc.name,
+								AuthTicket:           "mat_m_" + tc.name,
 								WorkspaceID:          "ws-m",
 								RuntimeID:            "rt-m",
 								RuntimeMode:          tc.runtimeMode,
@@ -1678,7 +1678,7 @@ func TestGHAuthHandler_LateInFlightResponseAfterTaskClearDoesNotCacheOrReturnTok
 			w.Header().Set("Content-Type", "application/json")
 			_ = json.NewEncoder(w).Encode(GitHubRepoTokenResponse{
 				Managed: true,
-				Token:   "ghs_late_token_must_not_leak",
+				Ticket:  "ghs_late_token_must_not_leak",
 			})
 		}))
 		defer srv.Close()
@@ -1739,7 +1739,7 @@ func TestGHAuthHandler_LateInFlightResponseAfterTaskClearDoesNotCacheOrReturnTok
 			w.Header().Set("Content-Type", "application/json")
 			_ = json.NewEncoder(w).Encode(GitHubRepoTokenResponse{
 				Managed: true,
-				Token:   "ghs_post_read_race_token",
+				Ticket:  "ghs_post_read_race_token",
 			})
 		}))
 		defer srv.Close()
@@ -1788,7 +1788,7 @@ func TestGHAuthHandler_LateInFlightResponseAfterTaskClearDoesNotCacheOrReturnTok
 			w.Header().Set("Content-Type", "application/json")
 			_ = json.NewEncoder(w).Encode(GitHubRepoTokenResponse{
 				Managed: true,
-				Token:   "ghs_stress_token",
+				Ticket:  "ghs_stress_token",
 			})
 		}))
 		defer srv.Close()

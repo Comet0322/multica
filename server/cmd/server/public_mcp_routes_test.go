@@ -47,9 +47,9 @@ func TestPublicMCPEndToEndRoutesAndIsolation(t *testing.T) {
 
 	router, _ := NewRouterWithOptions(testPool, realtime.NewHub(), events.New(), analytics.NoopClient{}, nil, RouterOptions{})
 
-	ownerRWToken := mintScopedPATDirect(t, fx.UserID, []string{auth.PATScopeMCPRead, auth.PATScopeMCPWrite}, wsA)
-	ownerROToken := mintScopedPATDirect(t, fx.UserID, []string{auth.PATScopeMCPRead}, wsA)
-	memberROToken := mintScopedPATDirect(t, memberUser, []string{auth.PATScopeMCPRead}, wsA)
+	ownerRWTicket := mintScopedPATDirect(t, fx.UserID, []string{auth.PATScopeMCPRead, auth.PATScopeMCPWrite}, wsA)
+	ownerROTicket := mintScopedPATDirect(t, fx.UserID, []string{auth.PATScopeMCPRead}, wsA)
+	memberROTicket := mintScopedPATDirect(t, memberUser, []string{auth.PATScopeMCPRead}, wsA)
 
 	// 1. MCP-scoped PATs must be rejected on regular REST API routes and daemon routes.
 	for _, tc := range []struct {
@@ -62,7 +62,7 @@ func TestPublicMCPEndToEndRoutesAndIsolation(t *testing.T) {
 		{http.MethodGet, "/api/cloud-billing/balance"},
 	} {
 		req := httptest.NewRequest(tc.method, tc.path, nil)
-		req.Header.Set("Authorization", "Bearer "+ownerRWToken)
+		req.Header.Set("Authorization", "Bearer "+ownerRWTicket)
 		req.Header.Set("X-Workspace-ID", wsA)
 		rec := httptest.NewRecorder()
 		router.ServeHTTP(rec, req)
@@ -71,11 +71,11 @@ func TestPublicMCPEndToEndRoutesAndIsolation(t *testing.T) {
 		}
 	}
 
-	callMCP := func(token, path string, rpcBody map[string]any) (int, map[string]any, bool) {
+	callMCP := func(ticket, path string, rpcBody map[string]any) (int, map[string]any, bool) {
 		t.Helper()
 		raw, _ := json.Marshal(rpcBody)
 		req := httptest.NewRequest(http.MethodPost, path, bytes.NewReader(raw))
-		req.Header.Set("Authorization", "Bearer "+token)
+		req.Header.Set("Authorization", "Bearer "+ticket)
 		req.Header.Set("Content-Type", "application/json")
 		rec := httptest.NewRecorder()
 		router.ServeHTTP(rec, req)
@@ -105,7 +105,7 @@ func TestPublicMCPEndToEndRoutesAndIsolation(t *testing.T) {
 	}
 
 	// 2. Workspace-locked PAT cannot access wsB via /w/{wsBSlug}/mcp.
-	_, crossPayload, crossErr := callMCP(ownerRWToken, "/w/"+wsBSlug+"/mcp", map[string]any{
+	_, crossPayload, crossErr := callMCP(ownerRWTicket, "/w/"+wsBSlug+"/mcp", map[string]any{
 		"jsonrpc": "2.0",
 		"id":      1,
 		"method":  "tools/call",
@@ -116,7 +116,7 @@ func TestPublicMCPEndToEndRoutesAndIsolation(t *testing.T) {
 	}
 
 	// 3. Read-only PAT can read project context and search, but cannot create issues.
-	_, projPayload, projErr := callMCP(ownerROToken, "/w/"+wsASlug+"/mcp", map[string]any{
+	_, projPayload, projErr := callMCP(ownerROTicket, "/w/"+wsASlug+"/mcp", map[string]any{
 		"jsonrpc": "2.0",
 		"id":      2,
 		"method":  "tools/call",
@@ -129,7 +129,7 @@ func TestPublicMCPEndToEndRoutesAndIsolation(t *testing.T) {
 		t.Fatalf("expected 1 public project issue, got %v", projPayload["issues"])
 	}
 
-	_, writeBlocked, writeErr := callMCP(ownerROToken, "/w/"+wsASlug+"/mcp", map[string]any{
+	_, writeBlocked, writeErr := callMCP(ownerROTicket, "/w/"+wsASlug+"/mcp", map[string]any{
 		"jsonrpc": "2.0",
 		"id":      3,
 		"method":  "tools/call",
@@ -140,7 +140,7 @@ func TestPublicMCPEndToEndRoutesAndIsolation(t *testing.T) {
 	}
 
 	// 4. Read-write PAT creates an issue, posts a comment, creates a doc, and edits the doc.
-	_, createdIssue, createErr := callMCP(ownerRWToken, "/w/"+wsASlug+"/mcp", map[string]any{
+	_, createdIssue, createErr := callMCP(ownerRWTicket, "/w/"+wsASlug+"/mcp", map[string]any{
 		"jsonrpc": "2.0",
 		"id":      4,
 		"method":  "tools/call",
@@ -154,7 +154,7 @@ func TestPublicMCPEndToEndRoutesAndIsolation(t *testing.T) {
 	}
 	issueIdent := createdIssue["issue"].(map[string]any)["identifier"].(string)
 
-	_, addedComment, commentErr := callMCP(ownerRWToken, "/w/"+wsASlug+"/mcp", map[string]any{
+	_, addedComment, commentErr := callMCP(ownerRWTicket, "/w/"+wsASlug+"/mcp", map[string]any{
 		"jsonrpc": "2.0",
 		"id":      5,
 		"method":  "tools/call",
@@ -167,7 +167,7 @@ func TestPublicMCPEndToEndRoutesAndIsolation(t *testing.T) {
 		t.Fatalf("add_comment failed: %v", addedComment)
 	}
 
-	_, createdDoc, docErr := callMCP(ownerRWToken, "/w/"+wsASlug+"/mcp", map[string]any{
+	_, createdDoc, docErr := callMCP(ownerRWTicket, "/w/"+wsASlug+"/mcp", map[string]any{
 		"jsonrpc": "2.0",
 		"id":      6,
 		"method":  "tools/call",
@@ -181,7 +181,7 @@ func TestPublicMCPEndToEndRoutesAndIsolation(t *testing.T) {
 	}
 	docID := createdDoc["doc"].(map[string]any)["id"].(string)
 
-	_, editedDoc, editErr := callMCP(ownerRWToken, "/w/"+wsASlug+"/mcp", map[string]any{
+	_, editedDoc, editErr := callMCP(ownerRWTicket, "/w/"+wsASlug+"/mcp", map[string]any{
 		"jsonrpc": "2.0",
 		"id":      7,
 		"method":  "tools/call",
@@ -201,17 +201,17 @@ func TestPublicMCPEndToEndRoutesAndIsolation(t *testing.T) {
 	}
 
 	// 5. Private project isolation: non-member memberUser must NOT see Secret Project or Secret task over MCP.
-	_, secretProjPayload, secretProjErr := callMCP(memberROToken, "/w/"+wsASlug+"/mcp", map[string]any{
+	_, sealedProjPayload, secretProjErr := callMCP(memberROTicket, "/w/"+wsASlug+"/mcp", map[string]any{
 		"jsonrpc": "2.0",
 		"id":      8,
 		"method":  "tools/call",
 		"params":  map[string]any{"name": "get_project_context", "arguments": map[string]any{"project": privateProject}},
 	})
 	if !secretProjErr {
-		t.Fatalf("non-member unexpectedly read private project over MCP: %v", secretProjPayload)
+		t.Fatalf("non-member unexpectedly read private project over MCP: %v", sealedProjPayload)
 	}
 
-	_, memberIssuesPayload, memberIssuesErr := callMCP(memberROToken, "/w/"+wsASlug+"/mcp", map[string]any{
+	_, memberIssuesPayload, memberIssuesErr := callMCP(memberROTicket, "/w/"+wsASlug+"/mcp", map[string]any{
 		"jsonrpc": "2.0",
 		"id":      9,
 		"method":  "tools/call",
@@ -227,7 +227,7 @@ func TestPublicMCPEndToEndRoutesAndIsolation(t *testing.T) {
 	}
 
 	// 6. update_issue with empty strings clears project_id and assignee fields cleanly (no 400).
-	_, assignedIssue, assignErr := callMCP(ownerRWToken, "/w/"+wsASlug+"/mcp", map[string]any{
+	_, assignedIssue, assignErr := callMCP(ownerRWTicket, "/w/"+wsASlug+"/mcp", map[string]any{
 		"jsonrpc": "2.0",
 		"id":      10,
 		"method":  "tools/call",
@@ -244,7 +244,7 @@ func TestPublicMCPEndToEndRoutesAndIsolation(t *testing.T) {
 	if assignErr {
 		t.Fatalf("update_issue assign failed: %v", assignedIssue)
 	}
-	_, clearedIssue, clearErr := callMCP(ownerRWToken, "/w/"+wsASlug+"/mcp", map[string]any{
+	_, clearedIssue, clearErr := callMCP(ownerRWTicket, "/w/"+wsASlug+"/mcp", map[string]any{
 		"jsonrpc": "2.0",
 		"id":      11,
 		"method":  "tools/call",
@@ -268,7 +268,7 @@ func TestPublicMCPEndToEndRoutesAndIsolation(t *testing.T) {
 
 	// 7. list_issues with open_only=true still honors limit and priority filters (uses status_categories).
 	fx.Issue(t, "Second high open task", dbfx.Cols{"priority": "high"})
-	_, filteredIssues, filterErr := callMCP(ownerROToken, "/w/"+wsASlug+"/mcp", map[string]any{
+	_, filteredIssues, filterErr := callMCP(ownerROTicket, "/w/"+wsASlug+"/mcp", map[string]any{
 		"jsonrpc": "2.0",
 		"id":      12,
 		"method":  "tools/call",
@@ -300,7 +300,7 @@ func TestPublicMCPEndToEndRoutesAndIsolation(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("create squad: %v", err)
 	}
-	_, asPayload, asErr := callMCP(ownerROToken, "/w/"+wsASlug+"/mcp", map[string]any{
+	_, asPayload, asErr := callMCP(ownerROTicket, "/w/"+wsASlug+"/mcp", map[string]any{
 		"jsonrpc": "2.0",
 		"id":      13,
 		"method":  "tools/call",
@@ -394,8 +394,8 @@ func TestPublicMCPEndToEndRoutesAndIsolation(t *testing.T) {
 	memberJWT := signTestJWT(memberUser, "member@example.test")
 	createdIssueID := createdIssue["issue"].(map[string]any)["id"].(string)
 
-	namedMCPToken := mintNamedScopedPATDirect(t, fx.UserID, "Claude Code · Alpha", []string{auth.PATScopeMCPRead, auth.PATScopeMCPWrite}, wsA)
-	_, mcpCommentRes, mcpCommentErr := callMCP(namedMCPToken, "/w/"+wsASlug+"/mcp", map[string]any{
+	namedMCPTicket := mintNamedScopedPATDirect(t, fx.UserID, "Claude Code · Alpha", []string{auth.PATScopeMCPRead, auth.PATScopeMCPWrite}, wsA)
+	_, mcpCommentRes, mcpCommentErr := callMCP(namedMCPTicket, "/w/"+wsASlug+"/mcp", map[string]any{
 		"jsonrpc": "2.0",
 		"id":      20,
 		"method":  "tools/call",
@@ -418,7 +418,7 @@ func TestPublicMCPEndToEndRoutesAndIsolation(t *testing.T) {
 	}
 
 	// Trigger an explicit read-only add_comment denial so we can assert it in ?status=failed.
-	_, _, roCommentErr := callMCP(ownerROToken, "/w/"+wsASlug+"/mcp", map[string]any{
+	_, _, roCommentErr := callMCP(ownerROTicket, "/w/"+wsASlug+"/mcp", map[string]any{
 		"jsonrpc": "2.0",
 		"id":      21,
 		"method":  "tools/call",
@@ -566,7 +566,7 @@ func TestPublicMCPEndToEndRoutesAndIsolation(t *testing.T) {
 
 	// MCP-scoped PAT must be rejected (403) on GET /api/mcp/logs.
 	patLogsReq := httptest.NewRequest(http.MethodGet, "/api/mcp/logs", nil)
-	patLogsReq.Header.Set("Authorization", "Bearer "+namedMCPToken)
+	patLogsReq.Header.Set("Authorization", "Bearer "+namedMCPTicket)
 	patLogsReq.Header.Set("X-Workspace-ID", wsA)
 	patLogsRec := httptest.NewRecorder()
 	router.ServeHTTP(patLogsRec, patLogsReq)
@@ -590,11 +590,11 @@ func mintNamedScopedPATDirect(t *testing.T, userID string, name string, scopes [
 		prefix = prefix[:12]
 	}
 	params := db.CreatePersonalAccessTokenParams{
-		UserID:      parseUUID(userID),
-		Name:        name,
-		TokenHash:   auth.HashToken(raw),
-		TokenPrefix: prefix,
-		Scopes:      scopes,
+		UserID:       parseUUID(userID),
+		Name:         name,
+		TicketHash:   auth.HashToken(raw),
+		TicketPrefix: prefix,
+		Scopes:       scopes,
 	}
 	if workspaceID != "" {
 		params.WorkspaceID = parseUUID(workspaceID)

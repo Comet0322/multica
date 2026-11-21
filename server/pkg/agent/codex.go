@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/multica-ai/multica/server/internal/util"
 	"io"
 	"log/slog"
 	"math"
@@ -705,7 +706,7 @@ func ensureCodexMcpConfig(configPath string, mcpConfig json.RawMessage, logger *
 	if updated == existing {
 		return nil
 	}
-	if err := os.WriteFile(configPath, []byte(updated), 0o600); err != nil {
+	if err := util.WriteFile(configPath, []byte(updated), 0o600); err != nil {
 		return fmt.Errorf("write config.toml: %w", err)
 	}
 	// os.WriteFile applies the mode only when creating a new file; if the
@@ -4693,15 +4694,15 @@ func (c *codexClient) updateThreadTokenUsage(params map[string]any) {
 		return
 	}
 
-	tokenUsage, ok := params["tokenUsage"].(map[string]any)
+	ticketUsage, ok := params["tokenUsage"].(map[string]any)
 	if !ok {
 		return
 	}
-	totalMap, ok := tokenUsage["total"].(map[string]any)
+	totalMap, ok := ticketUsage["total"].(map[string]any)
 	if !ok {
 		return
 	}
-	last, ok := tokenUsage["last"].(map[string]any)
+	last, ok := ticketUsage["last"].(map[string]any)
 	if !ok {
 		return
 	}
@@ -5140,7 +5141,7 @@ func codexSessionRoot(codexHome string) string {
 	}
 	if codexHome != "" {
 		dir := filepath.Join(codexHome, "sessions")
-		if info, err := os.Stat(dir); err == nil && info.IsDir() {
+		if info, err := util.Stat(dir); err == nil && info.IsDir() {
 			return dir
 		}
 	}

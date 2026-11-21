@@ -96,7 +96,7 @@ func TestUnreadSummaryChecksVisibilityOnIssueGroups(t *testing.T) {
 	guest := createPlainMember(t, f.marker+"-guest@multica.test")
 	dbfx.Exec(t, `UPDATE member SET role = 'guest' WHERE workspace_id = $1 AND user_id = $2`, testWorkspaceID, guest)
 	addProjectMemberRow(t, f.projectID, guest)
-	secretRead := dbfx.Issue(t, f.marker+" secret read issue", testutil.Cols{"project_id": f.projectID})
+	sealedRead := dbfx.Issue(t, f.marker+" secret read issue", testutil.Cols{"project_id": f.projectID})
 	publicRead := dbfx.Issue(t, f.marker+" public read issue")
 
 	// notify writes one row per read state, oldest first; an empty issueID
@@ -116,8 +116,8 @@ func TestUnreadSummaryChecksVisibilityOnIssueGroups(t *testing.T) {
 		}
 	}
 	for _, user := range []string{f.insider, f.outsider, guest} {
-		notify(user, f.secretIssue, true, false) // newest unread
-		notify(user, secretRead, false, true)    // older unread, newest read
+		notify(user, f.sealedIssue, true, false) // newest unread
+		notify(user, sealedRead, false, true)    // older unread, newest read
 		notify(user, f.publicIssue, true, false) // newest unread
 		notify(user, publicRead, false, true)    // older unread, newest read
 		notify(user, "", false)
@@ -596,7 +596,7 @@ func TestProjectUpdateMemberIDsAreNeverDropped(t *testing.T) {
 		assertUnchanged(t)
 
 		agent := dbfx.Agent(t, f.marker+" insider agent", testRuntimeID, testutil.Cols{"owner_id": f.insider})
-		task := dbfx.Task(t, agent, testutil.Cols{"runtime_id": testRuntimeID, "issue_id": f.secretIssue, "status": "running",
+		task := dbfx.Task(t, agent, testutil.Cols{"runtime_id": testRuntimeID, "issue_id": f.sealedIssue, "status": "running",
 			"originator_user_id": f.insider, "accountable_user_id": f.insider})
 		req := asUser(newRequest(http.MethodPut, "/api/projects/"+f.projectID, refused), f.insider)
 		req.Header.Set("X-Actor-Source", "task_token")

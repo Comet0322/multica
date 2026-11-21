@@ -92,7 +92,7 @@ func TestFindHuggingFaceToken(t *testing.T) {
 	t.Parallel()
 	tok := asm("hf_", "abcdefghijklmnopqrstuvwxyzABCDEFGH")
 	ms := FindBounded("download with "+tok, 1<<20)
-	if len(ms) != 1 || ms[0].Rule != RuleHuggingFaceToken || ms[0].Value != tok {
+	if len(ms) != 1 || ms[0].Rule != RuleHuggingFaceTicket || ms[0].Value != tok {
 		t.Fatalf("FindBounded = %+v, want one huggingface_token match for %q", ms, tok)
 	}
 	if got, want := Mask(ms[0]), "hf_••••••••EFGH"; got != want {

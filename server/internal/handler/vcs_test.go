@@ -119,7 +119,7 @@ func TestListVCSConnectionRepositories(t *testing.T) {
 	if len(page.Repositories) != 1 || page.Repositories[0].FullName != "team/docs" || page.NextPage != nil {
 		t.Fatalf("unexpected page: %+v", page)
 	}
-	if strings.Contains(got.Text(), "tok") || strings.Contains(got.Text(), vcsTestSecret) {
+	if strings.Contains(got.Text(), "tok") || strings.Contains(got.Text(), vcsTestSealed) {
 		t.Fatal("repository discovery returned a connection secret")
 	}
 	resp := list(testWorkspaceID, id, "?page=2").Want(http.StatusBadGateway)
@@ -204,7 +204,7 @@ func TestRotateVCSConnectionWebhookHonorsDeploymentSwitch(t *testing.T) {
 		if err != nil {
 			t.Fatalf("GetVCSConnectionByID: %v", err)
 		}
-		return conn.WebhookSecretEncrypted
+		return conn.WebhookSealedEncrypted
 	}
 	rotate := func() *httptest.ResponseRecorder {
 		t.Helper()
@@ -219,12 +219,12 @@ func TestRotateVCSConnectionWebhookHonorsDeploymentSwitch(t *testing.T) {
 		return w
 	}
 
-	originalSecret := loadSecret()
+	originalSealed := loadSecret()
 	testHandler.cfg.VCSIntegrationEnabled = false
 	if w := rotate(); w.Code != http.StatusNotFound {
 		t.Fatalf("disabled RotateVCSConnectionWebhook: expected 404, got %d: %s", w.Code, w.Body.String())
 	}
-	if got := loadSecret(); got != originalSecret {
+	if got := loadSecret(); got != originalSealed {
 		t.Fatal("disabled RotateVCSConnectionWebhook must not modify the stored secret")
 	}
 
@@ -232,7 +232,7 @@ func TestRotateVCSConnectionWebhookHonorsDeploymentSwitch(t *testing.T) {
 	if w := rotate(); w.Code != http.StatusOK {
 		t.Fatalf("enabled RotateVCSConnectionWebhook: expected 200, got %d: %s", w.Code, w.Body.String())
 	}
-	if got := loadSecret(); got == originalSecret {
+	if got := loadSecret(); got == originalSealed {
 		t.Fatal("enabled RotateVCSConnectionWebhook must replace the stored secret")
 	}
 }

@@ -58,7 +58,7 @@ cat >/dev/null
 		}
 		result, err := d.runTask(t.Context(), Task{
 			ID: taskID, WorkspaceID: "test-ws", RuntimeID: "test-rt",
-			AgentID: "test-agent", AuthToken: "mat_test_brief",
+			AgentID: "test-agent", AuthTicket: "mat_test_brief",
 			IssueID: "issue-1", IssueIdentifier: "MUL-1",
 			TriggerCommentID: "comment-1", TriggerAuthorType: "member", TriggerCommentContent: "Fix the login page.",
 			Agent: &AgentData{ID: "test-agent", Name: "Builder", Instructions: "Always write tests first.", RuntimeConfig: runtimeConfig},

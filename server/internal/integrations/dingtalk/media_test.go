@@ -179,7 +179,7 @@ func newMediaTestEnvWith(t *testing.T, files map[string]mediaTestFile) *mediaTes
 	t.Cleanup(env.fileHost.Close)
 	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
-		case accessTokenPath:
+		case accessTicketPath:
 			_, _ = w.Write([]byte(`{"accessToken":"tok","expireIn":7200}`))
 		case messageFilesDownloadPath:
 			env.resolves.Add(1)
@@ -229,7 +229,7 @@ func mediaFixture(resources ...dingtalkMediaResource) (engine.ResolvedInstallati
 	cfg, _ := json.Marshal(installConfig{
 		AppID:              "app-key",
 		RobotCode:          "robot-1",
-		AppSecretEncrypted: base64.StdEncoding.EncodeToString([]byte("secret")),
+		AppSealedEncrypted: base64.StdEncoding.EncodeToString([]byte("secret")),
 	})
 	var ws, instID, messageID pgtype.UUID
 	ws.Bytes[0], instID.Bytes[0], messageID.Bytes[0] = 0xAB, 0xCD, 0xEF

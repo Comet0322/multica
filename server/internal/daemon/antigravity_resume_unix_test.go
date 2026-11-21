@@ -60,7 +60,7 @@ exit 0
 	}
 	task := Task{
 		ID: "task-agy", WorkspaceID: "ws-agy", RuntimeID: "rt-agy", IssueID: "issue-agy",
-		AgentID: "agent-agy", AuthToken: "mat_agy_fixture", PriorSessionID: gone,
+		AgentID: "agent-agy", AuthTicket: "mat_agy_fixture", PriorSessionID: gone,
 		Agent: &AgentData{ID: "agent-agy", Name: "Antigravity Agent", CustomEnv: map[string]string{"AGY_ATTEMPTS": attemptFile}},
 	}
 	prior, err := execenv.Prepare(execenv.PrepareParams{
@@ -143,7 +143,7 @@ printf '%s\n' '{"event":"result","result":{"conversation_id":"c","status":"SUCCE
 	for _, run := range []struct{ task, chat string }{{"task-a1", "chat-a"}, {"task-b1", "chat-b"}, {"task-a2", "chat-a"}} {
 		result, err := d.runTask(t.Context(), Task{
 			ID: run.task, WorkspaceID: "ws-agy", RuntimeID: "rt-agy", ChatSessionID: run.chat,
-			AgentID: "agent-agy", AuthToken: "mat_agy_fixture",
+			AgentID: "agent-agy", AuthTicket: "mat_agy_fixture",
 			ProjectResources: []ProjectResourceData{{ID: "dir", ResourceType: localDirectoryResourceType, ResourceRef: ref}},
 			Agent: &AgentData{ID: "agent-agy", Name: "Antigravity Agent",
 				CustomEnv: map[string]string{"AGY_MCP_DIRS": record},

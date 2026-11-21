@@ -114,13 +114,13 @@ func startTaskPluginHookMCP(lifetimeCtx context.Context, taskID string, tools []
 	if err != nil {
 		return nil, nil, fmt.Errorf("listen for plugin hook MCP server: %w", err)
 	}
-	pathToken, err := randomBrokerToken()
+	pathTicket, err := randomBrokerToken()
 	if err != nil {
 		_ = listener.Close()
 		return nil, nil, err
 	}
 
-	handler.path = "/" + pathToken
+	handler.path = "/" + pathTicket
 	server := &http.Server{Handler: handler, ReadHeaderTimeout: 5 * time.Second}
 	set := &pluginHookMCPSet{server: server, listener: listener}
 

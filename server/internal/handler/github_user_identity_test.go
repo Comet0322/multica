@@ -860,7 +860,7 @@ func TestCreateRepositoriesInstallationToken_MultiRepo(t *testing.T) {
 	githubAPIBase = srv.URL
 	t.Cleanup(func() { githubAPIBase = prevBase })
 
-	tok, err := createRepositoriesInstallationToken(context.Background(), "jwt", 101, "multica-ai", []string{"multica", "multica-cloud"}, managedAgentTokenOptionalPermissions)
+	tok, err := createRepositoriesInstallationToken(context.Background(), "jwt", 101, "multica-ai", []string{"multica", "multica-cloud"}, managedAgentTicketOptionalPermissions)
 	if err != nil || tok != "ghs_multi_repo_token" {
 		t.Fatalf("createRepositoriesInstallationToken = (%q, %v)", tok, err)
 	}
@@ -959,7 +959,7 @@ func TestCreateRepositoriesInstallationToken_RequestsGrantedPermissions(t *testi
 			githubAPIBase = srv.URL
 			t.Cleanup(func() { githubAPIBase = prevBase })
 
-			tok, err := createRepositoriesInstallationToken(context.Background(), "jwt", 101, "multica-ai", []string{"multica", "multica-cloud"}, managedAgentTokenOptionalPermissions)
+			tok, err := createRepositoriesInstallationToken(context.Background(), "jwt", 101, "multica-ai", []string{"multica", "multica-cloud"}, managedAgentTicketOptionalPermissions)
 			if err != nil || tok != "ghs_multi" {
 				t.Fatalf("createRepositoriesInstallationToken = (%q, %v)", tok, err)
 			}
@@ -1012,15 +1012,15 @@ func TestGitHubSetupCallback_UserIdentityLink(t *testing.T) {
 					_ = json.NewEncoder(w).Encode(map[string]any{"id": 987654, "login": "jiayuan-dev"})
 				case "/applications/test-client/token":
 					revoked.Add(1)
-					id, secret, _ := r.BasicAuth()
+					id, sealed, _ := r.BasicAuth()
 					var body struct {
-						AccessToken string `json:"access_token"`
+						AccessTicket string `json:"access_token"`
 					}
 					if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 						t.Errorf("decode revoke body: %v", err)
 					}
-					if r.Method != http.MethodDelete || id != "test-client" || secret != "test-client-secret" || body.AccessToken != "ghu_personal_token" {
-						t.Errorf("unexpected revoke request: %s id=%q token=%q", r.Method, id, body.AccessToken)
+					if r.Method != http.MethodDelete || id != "test-client" || sealed != "test-client-secret" || body.AccessTicket != "ghu_personal_token" {
+						t.Errorf("unexpected revoke request: %s id=%q token=%q", r.Method, id, body.AccessTicket)
 					}
 					w.WriteHeader(http.StatusNoContent)
 				default:

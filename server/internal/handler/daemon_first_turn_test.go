@@ -26,7 +26,7 @@ import (
 
 type firstTurnClaim struct {
 	ID             string          `json:"id"`
-	AuthToken      string          `json:"auth_token"`
+	AuthTicket     string          `json:"auth_token"`
 	FirstTurnIssue json.RawMessage `json:"first_turn_issue"`
 }
 
@@ -57,14 +57,14 @@ func claimFirstTurn(t *testing.T, runtimeID string, capable bool) firstTurnClaim
 // readIssueAsRun is the run's own opening read, `multica issue get <id>
 // --compact --output json`, sent with the token the claim minted for it and
 // the CLI's attachment URL capability.
-func readIssueAsRun(t *testing.T, token, issueID string) map[string]any {
+func readIssueAsRun(t *testing.T, ticket, issueID string) map[string]any {
 	t.Helper()
 	chain := middleware.RequireWorkspaceMember(testHandler.Queries)(http.HandlerFunc(testHandler.GetIssue))
 	req := testutil.WithHeaders(
 		testutil.JSONRequest(http.MethodGet, "/api/issues/"+issueID+"?include=pinned_comments&compact=true", nil),
 		"X-Workspace-ID", testWorkspaceID,
 		"X-Client-Capabilities", ClientCapabilityStableAttachmentURLs,
-		"Authorization", "Bearer "+token,
+		"Authorization", "Bearer "+ticket,
 	)
 	req = testutil.WithURLParams(req, "id", issueID)
 	var body map[string]any
@@ -110,7 +110,7 @@ func TestClaimFirstTurnIssueMatchesTheRunsOwnRead(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			base := 600000 + int(time.Now().UnixNano()%100000)*10
-			secret := dbfx.Issue(t, marker+" secret blocker", testutil.Cols{"project_id": projectID, "number": base})
+			sealed := dbfx.Issue(t, marker+" secret blocker", testutil.Cols{"project_id": projectID, "number": base})
 			fileURL := "https://cdn.example.com/" + marker + "/"
 			issueID := dbfx.Issue(t, marker+" assigned issue", testutil.Cols{
 				"number":      base + 1,
@@ -118,9 +118,9 @@ func TestClaimFirstTurnIssueMatchesTheRunsOwnRead(t *testing.T) {
 				"metadata":    testutil.Raw(`'{"external_issue_url":"https://example.com/1"}'::jsonb`),
 			})
 			dbfx.InsertNoID(t, "issue_blocker", testutil.Cols{
-				"workspace_id": testWorkspaceID, "issue_id": issueID, "blocker_issue_id": secret,
+				"workspace_id": testWorkspaceID, "issue_id": issueID, "blocker_issue_id": sealed,
 				"created_by_type": "member", "created_by_id": testUserID,
-			}, "issue_id = $1 AND blocker_issue_id = $2", issueID, secret)
+			}, "issue_id = $1 AND blocker_issue_id = $2", issueID, sealed)
 			for _, name := range []string{"spec.txt", "unreferenced.txt"} {
 				dbfx.Insert(t, "attachment", testutil.Cols{
 					"workspace_id": testWorkspaceID, "issue_id": issueID, "uploader_type": "member", "uploader_id": testUserID,
@@ -146,7 +146,7 @@ func TestClaimFirstTurnIssueMatchesTheRunsOwnRead(t *testing.T) {
 			if err := json.Unmarshal(claim.FirstTurnIssue, &carried); err != nil {
 				t.Fatalf("first_turn_issue is not JSON: %v", err)
 			}
-			read := readIssueAsRun(t, claim.AuthToken, issueID)
+			read := readIssueAsRun(t, claim.AuthTicket, issueID)
 			if !reflect.DeepEqual(carried, read) {
 				t.Fatalf("first_turn_issue differs from the run's own read:\n  claim %s\n  read  %v", claim.FirstTurnIssue, read)
 			}

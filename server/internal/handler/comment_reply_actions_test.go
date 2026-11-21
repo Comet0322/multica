@@ -132,7 +132,7 @@ func TestCommentReplyActionsPrivateDuplicateFilteringAndRevocation(t *testing.T)
 		"content":   "Ready.",
 		"parent_id": triggerID,
 		"reply_actions": []map[string]any{
-			{"type": replyaction.TypeMarkDuplicate, "duplicate_of_issue_id": pp.secretIssue},
+			{"type": replyaction.TypeMarkDuplicate, "duplicate_of_issue_id": pp.sealedIssue},
 			{"type": replyaction.TypeSetPriority, "priority": "high"},
 		},
 	})
@@ -140,7 +140,7 @@ func TestCommentReplyActionsPrivateDuplicateFilteringAndRevocation(t *testing.T)
 		"content":   "Dup only.",
 		"parent_id": triggerID,
 		"reply_actions": []map[string]any{
-			{"type": replyaction.TypeMarkDuplicate, "duplicate_of_issue_id": pp.secretIssue},
+			{"type": replyaction.TypeMarkDuplicate, "duplicate_of_issue_id": pp.sealedIssue},
 		},
 	})
 
@@ -148,8 +148,8 @@ func TestCommentReplyActionsPrivateDuplicateFilteringAndRevocation(t *testing.T)
 	if err := json.Unmarshal(mixed.ReplyActions, &mixedActions); err != nil || len(mixedActions) != 2 {
 		t.Fatalf("expected 2 actions on mixed response, got %s (%v)", mixed.ReplyActions, err)
 	}
-	secretIdentifier := mixedActions[0].DuplicateOfIdentifier
-	if secretIdentifier == "" {
+	sealedIdentifier := mixedActions[0].DuplicateOfIdentifier
+	if sealedIdentifier == "" {
 		t.Fatalf("expected hydrated secret identifier on mixed action")
 	}
 
@@ -183,7 +183,7 @@ func TestCommentReplyActionsPrivateDuplicateFilteringAndRevocation(t *testing.T)
 
 		checkComment := func(surface string, c CommentResponse, wantDupOnly bool) {
 			raw, _ := json.Marshal(c)
-			hasSecret := strings.Contains(string(raw), pp.secretIssue) || strings.Contains(string(raw), secretIdentifier)
+			hasSecret := strings.Contains(string(raw), pp.sealedIssue) || strings.Contains(string(raw), sealedIdentifier)
 			if hasSecret != canSeeSecret {
 				t.Errorf("%s [%s]: secret visibility=%v, want %v; payload=%s", label, surface, hasSecret, canSeeSecret, raw)
 			}
@@ -192,7 +192,7 @@ func TestCommentReplyActionsPrivateDuplicateFilteringAndRevocation(t *testing.T)
 					if len(c.ReplyActions) != 0 || c.ReplyActionsText != nil || c.Content != "Dup only." {
 						t.Errorf("%s [%s]: expected stripped dup-only comment, got actions=%s text=%v content=%q", label, surface, c.ReplyActions, c.ReplyActionsText, c.Content)
 					}
-				} else if c.ReplyActionsText == nil || *c.ReplyActionsText != "Dup only." || !strings.Contains(c.Content, secretIdentifier) {
+				} else if c.ReplyActionsText == nil || *c.ReplyActionsText != "Dup only." || !strings.Contains(c.Content, sealedIdentifier) {
 					t.Errorf("%s [%s]: expected fallback with identifier for authorized reader, got text=%v content=%q", label, surface, c.ReplyActionsText, c.Content)
 				}
 				return
@@ -212,7 +212,7 @@ func TestCommentReplyActionsPrivateDuplicateFilteringAndRevocation(t *testing.T)
 
 		for name, entry := range map[string]TimelineEntry{"mixed": tlByID[mixed.ID], "dupOnly": tlByID[dupOnly.ID]} {
 			raw, _ := json.Marshal(entry)
-			hasSecret := strings.Contains(string(raw), pp.secretIssue) || strings.Contains(string(raw), secretIdentifier)
+			hasSecret := strings.Contains(string(raw), pp.sealedIssue) || strings.Contains(string(raw), sealedIdentifier)
 			if hasSecret != canSeeSecret {
 				t.Errorf("%s [ListTimeline/%s]: secret visibility=%v, want %v; payload=%s", label, name, hasSecret, canSeeSecret, raw)
 			}
@@ -256,7 +256,7 @@ func TestCommentReplyActionsThreadRecentRootsAndSummary(t *testing.T) {
 		"content":   "Ready.",
 		"parent_id": root.ID,
 		"reply_actions": []map[string]any{
-			{"type": replyaction.TypeMarkDuplicate, "duplicate_of_issue_id": pp.secretIssue},
+			{"type": replyaction.TypeMarkDuplicate, "duplicate_of_issue_id": pp.sealedIssue},
 			{"type": replyaction.TypeSetPriority, "priority": "high"},
 		},
 	})
@@ -265,7 +265,7 @@ func TestCommentReplyActionsThreadRecentRootsAndSummary(t *testing.T) {
 	if err := json.Unmarshal(reply.ReplyActions, &replyActions); err != nil || len(replyActions) != 2 {
 		t.Fatalf("expected 2 actions on reply, got %s (%v)", reply.ReplyActions, err)
 	}
-	secretIdentifier := replyActions[0].DuplicateOfIdentifier
+	sealedIdentifier := replyActions[0].DuplicateOfIdentifier
 
 	fetch := func(userID, query string) []CommentResponse {
 		t.Helper()
@@ -297,7 +297,7 @@ func TestCommentReplyActionsThreadRecentRootsAndSummary(t *testing.T) {
 		if len(gotReply.ReplyActions) == 0 || gotReply.ReplyActionsText == nil || *gotReply.ReplyActionsText != "Ready." {
 			t.Fatalf("insider %s: missing reply_actions or text: %+v", query, *gotReply)
 		}
-		if !strings.Contains(gotReply.Content, "Set priority to High") || !strings.Contains(gotReply.Content, secretIdentifier) {
+		if !strings.Contains(gotReply.Content, "Set priority to High") || !strings.Contains(gotReply.Content, sealedIdentifier) {
 			t.Fatalf("insider %s: content missing fallback lines: %q", query, gotReply.Content)
 		}
 
@@ -314,7 +314,7 @@ func TestCommentReplyActionsThreadRecentRootsAndSummary(t *testing.T) {
 			t.Fatalf("outsider %s: reply not returned", query)
 		}
 		raw, _ := json.Marshal(outsiderReply)
-		if strings.Contains(string(raw), pp.secretIssue) || strings.Contains(string(raw), secretIdentifier) {
+		if strings.Contains(string(raw), pp.sealedIssue) || strings.Contains(string(raw), sealedIdentifier) {
 			t.Fatalf("outsider %s: leaked private duplicate target: %s", query, raw)
 		}
 		if !strings.Contains(outsiderReply.Content, "Set priority to High") || len(outsiderReply.ReplyActions) == 0 {

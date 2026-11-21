@@ -120,7 +120,7 @@ func prepareTaskRemoteMCPHandlers(
 			}
 			return nil, diagnostics, errors.New(message)
 		}
-		if connection.CredentialHeader != "" && resolveCredential == nil {
+		if connection.BadgeHeader != "" && resolveCredential == nil {
 			message := fmt.Sprintf("Remote MCP %s credential resolver is unavailable", connection.ContributionKey)
 			if connection.FailurePolicy == "optional" {
 				diagnostics = append(diagnostics, message)
@@ -157,7 +157,7 @@ func prepareTaskRemoteMCPHandlers(
 		}
 
 		headers := make(http.Header)
-		if connection.CredentialHeader != "" && resolveCredential != nil {
+		if connection.BadgeHeader != "" && resolveCredential != nil {
 			resolvedHeaders, resolveErr := resolveCredential(setupCtx, connection.ContributionID)
 			if resolveErr != nil {
 				message := fmt.Sprintf("Remote MCP %s credential is unavailable", connection.ContributionKey)
@@ -206,7 +206,7 @@ func prepareTaskRemoteMCPHandlers(
 		}
 		proxy := &remoteMCPProxy{
 			taskID: taskID, connection: connection, endpoint: endpoint,
-			client: remotemcp.NewSecureHTTPClient(endpoint), credentialHeaders: headers,
+			client: remotemcp.NewSecureHTTPClient(endpoint), badgeHeaders: headers,
 			resolveCredential: resolveCredential,
 			semaphore:         make(chan struct{}, remoteMCPMaxConcurrency), logger: logger,
 		}
@@ -232,13 +232,13 @@ func startTaskRemoteMCPBrokers(setupCtx, lifetimeCtx context.Context, taskID, pr
 			set.Close()
 			return nil, diagnostics, nil, fmt.Errorf("listen for Remote MCP broker: %w", err)
 		}
-		pathToken, err := randomBrokerToken()
+		pathTicket, err := randomBrokerToken()
 		if err != nil {
 			_ = listener.Close()
 			set.Close()
 			return nil, diagnostics, nil, err
 		}
-		item.proxy.path = "/" + pathToken
+		item.proxy.path = "/" + pathTicket
 		server := &http.Server{Handler: item.proxy, ReadHeaderTimeout: 5 * time.Second}
 		set.servers = append(set.servers, server)
 		set.listeners = append(set.listeners, listener)
@@ -321,7 +321,7 @@ type remoteMCPProxy struct {
 	connection        remotemcp.Connection
 	endpoint          *url.URL
 	client            *http.Client
-	credentialHeaders http.Header
+	badgeHeaders      http.Header
 	resolveCredential remoteMCPCredentialResolver
 	path              string
 	semaphore         chan struct{}
@@ -345,7 +345,7 @@ func (proxy *remoteMCPProxy) ensureLazyReady(ctx context.Context) (code int, msg
 	}
 
 	headers := make(http.Header)
-	if proxy.connection.CredentialHeader != "" && proxy.resolveCredential != nil {
+	if proxy.connection.BadgeHeader != "" && proxy.resolveCredential != nil {
 		resolved, err := proxy.resolveCredential(ctx, proxy.connection.ContributionID)
 		if err != nil {
 			return -32005, "Remote MCP credential is revoked or unavailable", "credential_revoked"
@@ -369,7 +369,7 @@ func (proxy *remoteMCPProxy) ensureLazyReady(ctx context.Context) (code int, msg
 	}
 	proxy.endpoint = endpoint
 	proxy.client = remotemcp.NewSecureHTTPClient(endpoint)
-	proxy.credentialHeaders = headers
+	proxy.badgeHeaders = headers
 	proxy.initialized = true
 	return 0, "", ""
 }
@@ -454,16 +454,16 @@ func (proxy *remoteMCPProxy) ServeHTTP(w http.ResponseWriter, request *http.Requ
 			upstream.Header.Set(header, value)
 		}
 	}
-	credentialHeaders := proxy.credentialHeaders
-	if proxy.connection.CredentialHeader != "" && proxy.resolveCredential != nil {
-		credentialHeaders, err = proxy.resolveCredential(request.Context(), proxy.connection.ContributionID)
+	badgeHeaders := proxy.badgeHeaders
+	if proxy.connection.BadgeHeader != "" && proxy.resolveCredential != nil {
+		badgeHeaders, err = proxy.resolveCredential(request.Context(), proxy.connection.ContributionID)
 		if err != nil {
 			resultClass = "credential_revoked"
 			writeRemoteMCPError(w, rpcRequest.ID, -32005, "Remote MCP credential is revoked or unavailable")
 			return
 		}
 	}
-	for key, values := range credentialHeaders {
+	for key, values := range badgeHeaders {
 		for _, value := range values {
 			upstream.Header.Add(key, value)
 		}

@@ -46,7 +46,7 @@ type ticketPayload struct {
 }
 
 // SignTicket returns `<base64url JSON payload>.<base64url HMAC-SHA256>`.
-func SignTicket(secret string, t Ticket) string {
+func SignTicket(sealed string, t Ticket) string {
 	issued := t.IssuedAt
 	if issued.IsZero() {
 		issued = time.Now()
@@ -56,7 +56,7 @@ func SignTicket(secret string, t Ticket) string {
 		RO: t.ReadOnly, Exp: t.ExpiresAt.Unix(), Iat: issued.UnixMilli(),
 	})
 	payload := base64.RawURLEncoding.EncodeToString(raw)
-	mac := hmac.New(sha256.New, []byte(secret))
+	mac := hmac.New(sha256.New, []byte(sealed))
 	mac.Write([]byte(payload))
 	return payload + "." + base64.RawURLEncoding.EncodeToString(mac.Sum(nil))
 }

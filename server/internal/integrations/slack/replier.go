@@ -111,10 +111,10 @@ func NewOutboundReplier(cfg OutboundReplierConfig) *OutboundReplier {
 		ledger:      cfg.Queries,
 	}
 	r.newSender = func(c credentials) replySender {
-		return newSlackSender(c, slack.New(c.BotToken), logger)
+		return newSlackSender(c, slack.New(c.BotTicket), logger)
 	}
 	r.userInfo = func(ctx context.Context, c credentials, userID string) (*slack.User, error) {
-		return slack.New(c.BotToken).GetUserInfoContext(ctx, userID)
+		return slack.New(c.BotTicket).GetUserInfoContext(ctx, userID)
 	}
 	return r
 }

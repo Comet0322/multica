@@ -64,8 +64,8 @@ func TestPublicMCPListMembersAssignmentAndVisibility(t *testing.T) {
 	bus := events.New()
 	registerActivityListeners(bus, db.New(testPool))
 	var (
-		eventsMu     sync.Mutex
-		updatedEvts  []map[string]any
+		eventsMu    sync.Mutex
+		updatedEvts []map[string]any
 	)
 	bus.Subscribe(protocol.EventIssueUpdated, func(e events.Event) {
 		if payload, ok := e.Payload.(map[string]any); ok {
@@ -80,7 +80,7 @@ func TestPublicMCPListMembersAssignmentAndVisibility(t *testing.T) {
 	ownerWrite := mintScopedPATDirect(t, fx.UserID, []string{auth.PATScopeMCPRead, auth.PATScopeMCPWrite}, fx.WorkspaceID)
 	guestRead := mintScopedPATDirect(t, guestCaller, []string{auth.PATScopeMCPRead}, fx.WorkspaceID)
 
-	call := func(token, tool string, args map[string]any) (map[string]any, bool) {
+	call := func(ticket, tool string, args map[string]any) (map[string]any, bool) {
 		t.Helper()
 		raw, _ := json.Marshal(map[string]any{
 			"jsonrpc": "2.0",
@@ -89,7 +89,7 @@ func TestPublicMCPListMembersAssignmentAndVisibility(t *testing.T) {
 			"params":  map[string]any{"name": tool, "arguments": args},
 		})
 		req := httptest.NewRequest(http.MethodPost, "/w/"+slug+"/mcp", bytes.NewReader(raw))
-		req.Header.Set("Authorization", "Bearer "+token)
+		req.Header.Set("Authorization", "Bearer "+ticket)
 		req.Header.Set("Content-Type", "application/json")
 		rec := httptest.NewRecorder()
 		router.ServeHTTP(rec, req)

@@ -50,11 +50,11 @@ func readStoredAgentSecretColumns(t *testing.T, agentID string) storedAgentSecre
 	return s
 }
 
-func assertNoPlaintext(t *testing.T, what string, stored []byte, secrets ...string) {
+func assertNoPlaintext(t *testing.T, what string, stored []byte, sealeds ...string) {
 	t.Helper()
-	for _, secret := range secrets {
-		if bytes.Contains(stored, []byte(secret)) {
-			t.Fatalf("%s stores %q in plaintext", what, secret)
+	for _, sealed := range sealeds {
+		if bytes.Contains(stored, []byte(sealed)) {
+			t.Fatalf("%s stores %q in plaintext", what, sealed)
 		}
 	}
 }
@@ -73,15 +73,15 @@ func TestAgentSecrets_CreateAndUpdateStoreOnlyCiphertext(t *testing.T) {
 		t.Skip("database not available")
 	}
 	codec := enableAgentSecretsForTest(t, 0x11)
-	const envSecret, argSecret, mcpSecret = "env-secret-value-0001", "arg-secret-value-0001", "mcp-secret-path-0001"
+	const envSealed, argSealed, mcpSealed = "env-secret-value-0001", "arg-secret-value-0001", "mcp-secret-path-0001"
 
 	w := httptest.NewRecorder()
 	testHandler.CreateAgent(w, newRequest(http.MethodPost, "/api/agents", map[string]any{
 		"name":        "Sealed Settings Agent",
 		"runtime_id":  testRuntimeID,
-		"custom_env":  map[string]string{"API_KEY": envSecret},
-		"custom_args": []string{"--api-key=" + argSecret, "--verbose"},
-		"mcp_config":  map[string]any{"mcpServers": map[string]any{"x": map[string]any{"url": "https://mcp.example/" + mcpSecret}}},
+		"custom_env":  map[string]string{"API_KEY": envSealed},
+		"custom_args": []string{"--api-key=" + argSealed, "--verbose"},
+		"mcp_config":  map[string]any{"mcpServers": map[string]any{"x": map[string]any{"url": "https://mcp.example/" + mcpSealed}}},
 	}))
 	if w.Code != http.StatusCreated {
 		t.Fatalf("CreateAgent: %d %s", w.Code, w.Body.String())
@@ -100,7 +100,7 @@ func TestAgentSecrets_CreateAndUpdateStoreOnlyCiphertext(t *testing.T) {
 		t.Fatal("sealed columns are empty")
 	}
 	for _, col := range [][]byte{stored.envSealed, stored.argsSealed, stored.mcpSealed} {
-		assertNoPlaintext(t, "sealed column", col, envSecret, argSecret, mcpSecret)
+		assertNoPlaintext(t, "sealed column", col, envSealed, argSealed, mcpSealed)
 	}
 
 	// The API still serves the real values to a caller who may see them.
@@ -114,8 +114,8 @@ func TestAgentSecrets_CreateAndUpdateStoreOnlyCiphertext(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !got.HasCustomEnv || got.CustomEnvKeyCount != 1 ||
-		!reflect.DeepEqual(got.CustomArgs, []string{"--api-key=" + argSecret, "--verbose"}) ||
-		!strings.Contains(string(got.McpConfig), mcpSecret) {
+		!reflect.DeepEqual(got.CustomArgs, []string{"--api-key=" + argSealed, "--verbose"}) ||
+		!strings.Contains(string(got.McpConfig), mcpSealed) {
 		t.Fatalf("GetAgent = env %v/%d args %q mcp %s", got.HasCustomEnv, got.CustomEnvKeyCount, got.CustomArgs, got.McpConfig)
 	}
 
@@ -133,7 +133,7 @@ func TestAgentSecrets_CreateAndUpdateStoreOnlyCiphertext(t *testing.T) {
 	if err := json.Unmarshal(openStored(t, codec, agentsecret.FieldAgentCustomArgs, stored.argsSealed), &args); err != nil {
 		t.Fatal(err)
 	}
-	if !reflect.DeepEqual(args, []string{"--api-key=" + argSecret, "--verbose", "--extra"}) {
+	if !reflect.DeepEqual(args, []string{"--api-key=" + argSealed, "--verbose", "--extra"}) {
 		t.Fatalf("stored args after masked round trip = %q", args)
 	}
 	if w := update(map[string]any{"custom_args": []string{"--other-token=****"}}); w.Code != http.StatusBadRequest {
@@ -171,9 +171,9 @@ func TestAgentSecrets_EnvEndpointsSealAndReveal(t *testing.T) {
 	}
 	codec := enableAgentSecretsForTest(t, 0x12)
 	agentID := createHandlerTestAgent(t, "sealed-env-agent", nil)
-	const secret = "rotated-env-secret-0003"
+	const sealed = "rotated-env-secret-0003"
 
-	body := map[string]any{"custom_env": map[string]string{"API_KEY": secret}}
+	body := map[string]any{"custom_env": map[string]string{"API_KEY": sealed}}
 	w := httptest.NewRecorder()
 	testHandler.UpdateAgentEnv(w, withURLParam(newRequest(http.MethodPut, "/api/agents/"+agentID+"/env", body), "id", agentID))
 	if w.Code != http.StatusOK {
@@ -183,12 +183,12 @@ func TestAgentSecrets_EnvEndpointsSealAndReveal(t *testing.T) {
 	if string(stored.env) != "{}" || stored.envSealed == nil {
 		t.Fatalf("custom_env stored as %s (sealed=%v)", stored.env, stored.envSealed != nil)
 	}
-	assertNoPlaintext(t, "custom_env_sealed", stored.envSealed, secret)
-	assertJSONEqual(t, json.RawMessage(openStored(t, codec, agentsecret.FieldAgentCustomEnv, stored.envSealed)), `{"API_KEY":"`+secret+`"}`)
+	assertNoPlaintext(t, "custom_env_sealed", stored.envSealed, sealed)
+	assertJSONEqual(t, json.RawMessage(openStored(t, codec, agentsecret.FieldAgentCustomEnv, stored.envSealed)), `{"API_KEY":"`+sealed+`"}`)
 
 	w = httptest.NewRecorder()
 	testHandler.GetAgentEnv(w, withURLParam(newRequest(http.MethodGet, "/api/agents/"+agentID+"/env", nil), "id", agentID))
-	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), secret) {
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), sealed) {
 		t.Fatalf("GetAgentEnv: %d %s", w.Code, w.Body.String())
 	}
 }
@@ -219,9 +219,9 @@ func TestAgentSecrets_WorkspaceMcpServerSealed(t *testing.T) {
 	if plain != nil || sealed == nil {
 		t.Fatalf("config stored as %s (sealed=%v)", plain, sealed != nil)
 	}
-	assertNoPlaintext(t, "config_sealed", sealed, workspaceMcpTestSecret)
+	assertNoPlaintext(t, "config_sealed", sealed, workspaceMcpTestSealed)
 
-	updated := `{"command":"npx","args":["server"],"env":{"TOKEN":"` + workspaceMcpTestSecret + `"}}`
+	updated := `{"command":"npx","args":["server"],"env":{"TOKEN":"` + workspaceMcpTestSealed + `"}}`
 	req := newRequest(http.MethodPut, "/api/workspaces/"+testWorkspaceID+"/mcp-servers/"+created.ID,
 		map[string]any{"config": json.RawMessage(updated)})
 	w := httptest.NewRecorder()
@@ -274,7 +274,7 @@ func TestAgentSecrets_BackfillThenClaim(t *testing.T) {
 	ctx := context.Background()
 	codec := enableAgentSecretsForTest(t, 0x14)
 
-	serverID := createWorkspaceMcpServerForTest(t, "shared", `{"url":"https://shared.example/`+workspaceMcpTestSecret+`"}`)
+	serverID := createWorkspaceMcpServerForTest(t, "shared", `{"url":"https://shared.example/`+workspaceMcpTestSealed+`"}`)
 	runtimeID := setupWorkspaceMcpClaimFixture(t, ctx, "sealed-claim",
 		`{"mcpServers":{"private":{"url":"https://private.example/mcp-secret-0004"}}}`, serverID)
 	var agentID string

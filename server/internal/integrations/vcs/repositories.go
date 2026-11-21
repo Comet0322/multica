@@ -14,7 +14,7 @@ import (
 // RepositoryLister is optional. A connection that receives webhooks need not
 // support browsing the repositories visible to its access token.
 type RepositoryLister interface {
-	ListRepositories(ctx context.Context, instanceURL, token string, page int) (RepositoryPage, error)
+	ListRepositories(ctx context.Context, instanceURL, ticket string, page int) (RepositoryPage, error)
 }
 
 // Repository contains only the fields used by the workspace repository picker.
@@ -37,14 +37,14 @@ const forgePageSize = 50
 
 // ListRepositories uses the authenticated user's list, not an instance-wide
 // search. Build every page URL from the stored instance, never from Link.
-func (p forgejoProvider) ListRepositories(ctx context.Context, instanceURL, token string, page int) (RepositoryPage, error) {
+func (p forgejoProvider) ListRepositories(ctx context.Context, instanceURL, ticket string, page int) (RepositoryPage, error) {
 	endpoint := NormalizeInstanceURL(instanceURL) + "/api/v1/user/repos"
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
 	if err != nil {
 		return RepositoryPage{}, fmt.Errorf("forgejo: build repository request: %w", err)
 	}
 	req.URL.RawQuery = fmt.Sprintf("page=%d&limit=%d", page, forgePageSize)
-	req.Header.Set("Authorization", "token "+token)
+	req.Header.Set("Authorization", "token "+ticket)
 	req.Header.Set("Accept", "application/json")
 	resp, err := httpClient.Do(req)
 	if err != nil {

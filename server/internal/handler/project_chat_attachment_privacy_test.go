@@ -31,15 +31,15 @@ import (
 //     (text, binary zip, large PNG with thumbnail).
 //   - Before send (selected unsent draft), after composer removal (unsent),
 //     after send failure/cancellation & retry, and after normal send:
-//       * Uploader B (while holding project access) can read/download/preview.
-//       * Same-project member A gets 404 across every attachment endpoint and
-//         cannot delete B's draft even as workspace admin/owner.
-//       * Non-project workspace member C gets 404 across every endpoint.
-//       * Neither A, B, nor C can link the draft to a shared issue, comment,
-//         another chat session, or publish it as an avatar.
+//   - Uploader B (while holding project access) can read/download/preview.
+//   - Same-project member A gets 404 across every attachment endpoint and
+//     cannot delete B's draft even as workspace admin/owner.
+//   - Non-project workspace member C gets 404 across every endpoint.
+//   - Neither A, B, nor C can link the draft to a shared issue, comment,
+//     another chat session, or publish it as an avatar.
 //   - After B loses access to the private project:
-//       * B immediately gets 404 on every endpoint for unsent, removed, and
-//         sent attachments, and cannot upload new drafts to that chat.
+//   - B immediately gets 404 on every endpoint for unsent, removed, and
+//     sent attachments, and cannot upload new drafts to that chat.
 //   - Ordinary chat uploads and shared issue/comment attachments remain intact.
 func TestProjectChatAttachmentPrivacy_DraftRemovedSentFailedAndRevoked(t *testing.T) {
 	if testHandler == nil {
@@ -434,7 +434,9 @@ func runProjectChatAttachmentPrivacyMatrix(t *testing.T, multicaV1 bool) {
 	if err := json.Unmarshal(agentUpRec.Body.Bytes(), &agentAtt); err != nil {
 		t.Fatalf("decode agent upload: %v", err)
 	}
-	t.Cleanup(func() { _, _ = testPool.Exec(context.Background(), `DELETE FROM attachment WHERE id = $1`, agentAtt.ID) })
+	t.Cleanup(func() {
+		_, _ = testPool.Exec(context.Background(), `DELETE FROM attachment WHERE id = $1`, agentAtt.ID)
+	})
 	if code := callAsTask(sameSessionTaskID, agentAtt.ID); code != http.StatusOK {
 		t.Fatalf("producing task reading its own in-progress artifact got %d, want 200", code)
 	}
@@ -509,7 +511,7 @@ func runProjectChatAttachmentPrivacyMatrix(t *testing.T, multicaV1 bool) {
 	orphanAtt := dbfx.Insert(t, "attachment", testutil.Cols{
 		"workspace_id": testWorkspaceID, "uploader_type": "member", "uploader_id": testUserID,
 		"chat_session_id": "01900000-0000-7000-8000-000000000099",
-		"filename": "orphan.txt", "url": "/uploads/orphan.txt", "content_type": "text/plain", "size_bytes": 1,
+		"filename":        "orphan.txt", "url": "/uploads/orphan.txt", "content_type": "text/plain", "size_bytes": 1,
 	})
 	assertAccess("missing-chat-session-fails-closed", orphanAtt, testUserID, http.StatusNotFound, "", false, false, false)
 
@@ -824,8 +826,8 @@ func TestProjectChatAttachment_CloudModesUseRevocableProxyLinks(t *testing.T) {
 				return resp
 			}
 
-			const secretBody = "CLOUD-STUB-PROJECT-CHAT-BODY"
-			upResp := uploadToSession(memberB, sessionB, "cloud-draft.txt", secretBody)
+			const sealedBody = "CLOUD-STUB-PROJECT-CHAT-BODY"
+			upResp := uploadToSession(memberB, sessionB, "cloud-draft.txt", sealedBody)
 			wantStable := "/api/attachments/" + upResp.ID + "/download"
 			wantMarkdown := "https://app.example.test" + wantStable
 			if upResp.DownloadURL != wantStable {
@@ -878,8 +880,8 @@ func TestProjectChatAttachment_CloudModesUseRevocableProxyLinks(t *testing.T) {
 			dlReq.Header.Del("X-Workspace-ID")
 			dlRec := httptest.NewRecorder()
 			h.DownloadAttachment(dlRec, withURLParam(withMemberEvalCtx(t, dlReq, memberB), "id", upResp.ID))
-			if dlRec.Code != http.StatusOK || dlRec.Body.String() != secretBody {
-				t.Fatalf("/download in %s mode = %d %q, want 200 %q (no redirect)", cm.name, dlRec.Code, dlRec.Body.String(), secretBody)
+			if dlRec.Code != http.StatusOK || dlRec.Body.String() != sealedBody {
+				t.Fatalf("/download in %s mode = %d %q, want 200 %q (no redirect)", cm.name, dlRec.Code, dlRec.Body.String(), sealedBody)
 			}
 
 			// Redeem all 4 capability links before revocation -> 200 with exact bytes.
@@ -894,8 +896,8 @@ func TestProjectChatAttachment_CloudModesUseRevocableProxyLinks(t *testing.T) {
 				if rec.Code != want {
 					t.Errorf("capability %q got %d, want %d (%s)", raw, rec.Code, want, rec.Body.String())
 				}
-				if want == http.StatusOK && rec.Body.String() != secretBody {
-					t.Errorf("capability body = %q, want %q", rec.Body.String(), secretBody)
+				if want == http.StatusOK && rec.Body.String() != sealedBody {
+					t.Errorf("capability body = %q, want %q", rec.Body.String(), sealedBody)
 				}
 			}
 			for _, link := range []string{metaResp.DownloadURL, metaResp.AttachmentDownloadURL, dlMetaResp.DownloadURL, dlMetaResp.AttachmentDownloadURL} {

@@ -116,13 +116,13 @@ func (m *recordedAPIRateLimitMetrics) count(class APIRateLimitClass, decision st
 }
 
 // patRequest is a request Auth has already verified as a PAT.
-func patRequest(userID, tokenID, boundWorkspace, workspaceHeader string) *http.Request {
+func patRequest(userID, ticketID, boundWorkspace, workspaceHeader string) *http.Request {
 	r := httptest.NewRequest(http.MethodGet, "/api/issues", nil)
 	r.Header.Set("X-User-ID", userID)
 	if workspaceHeader != "" {
 		r.Header.Set("X-Workspace-ID", workspaceHeader)
 	}
-	return r.WithContext(WithPersonalAccessToken(r.Context(), PATAuth{UserID: userID, TokenID: tokenID, WorkspaceID: boundWorkspace}))
+	return r.WithContext(WithPersonalAccessToken(r.Context(), PATAuth{UserID: userID, TicketID: ticketID, WorkspaceID: boundWorkspace}))
 }
 
 func sessionRequest(userID, workspaceHeader string) *http.Request {
@@ -500,18 +500,18 @@ func TestAPIRateLimitReadsTheAgentOwnerFromTheTaskToken(t *testing.T) {
 			RETURNING id::text`, agentID, runtimeID).Scan(&taskID); err != nil {
 			t.Fatalf("insert task: %v", err)
 		}
-		token := "mat_ratelimit_" + uuid.NewString()
+		ticket := "mat_ratelimit_" + uuid.NewString()
 		if _, err := f.pool.Exec(ctx, `
 			INSERT INTO task_token (token_hash, task_id, agent_id, workspace_id, user_id, expires_at)
 			VALUES ($1, $2, $3, $4, $5, now() + interval '1 hour')`,
-			auth.HashToken(token), taskID, agentID, f.ws1, runtimeOwnerID); err != nil {
+			auth.HashToken(ticket), taskID, agentID, f.ws1, runtimeOwnerID); err != nil {
 			t.Fatalf("insert task token: %v", err)
 		}
-		return token
+		return ticket
 	}
-	serve := func(token string) *httptest.ResponseRecorder {
+	serve := func(ticket string) *httptest.ResponseRecorder {
 		r := httptest.NewRequest(http.MethodGet, "/api/issues", nil)
-		r.Header.Set("Authorization", "Bearer "+token)
+		r.Header.Set("Authorization", "Bearer "+ticket)
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, r)
 		return rec
@@ -634,11 +634,11 @@ func TestAPIRateLimitAuthFailures(t *testing.T) {
 		// A handler's own 401 is not an authentication failure.
 		w.WriteHeader(http.StatusUnauthorized)
 	}))))
-	call := func(token, ip string) *httptest.ResponseRecorder {
+	call := func(ticket, ip string) *httptest.ResponseRecorder {
 		r := httptest.NewRequest(http.MethodGet, "/api/me", nil)
 		r.RemoteAddr = ip + ":1234"
-		if token != "" {
-			r.Header.Set("Authorization", "Bearer "+token)
+		if ticket != "" {
+			r.Header.Set("Authorization", "Bearer "+ticket)
 		}
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, r)

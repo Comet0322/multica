@@ -195,7 +195,7 @@ func TestChildDoneFollowsWhoClosedLast(t *testing.T) {
 // daemon report leads to that, its member counts as the one who completed it.
 func TestChildDoneFollowsWhoLinkedAMergedPullRequest(t *testing.T) {
 	const installationID int64 = 30264991
-	secret := "wakeup-access-secret"
+	sealed := "wakeup-access-secret"
 	link := func(t *testing.T, user, issueID string) {
 		t.Helper()
 		req := withURLParam(newRequestAs(user, "POST", "/api/issues/"+issueID+"/pull-requests", map[string]any{
@@ -226,12 +226,12 @@ func TestChildDoneFollowsWhoLinkedAMergedPullRequest(t *testing.T) {
 		{"reported by the daemon of a member who may not run the agent", report, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			t.Setenv("GITHUB_WEBHOOK_SECRET", secret)
+			t.Setenv("GITHUB_WEBHOOK_SECRET", sealed)
 			prAutoCompleteTestIssue(t, "installation", installationID)
 			p := newRestrictedParent(t)
 			child := p.child(t, nil)
 			dbfx.Cleanup(t, `DELETE FROM issue_pull_request WHERE issue_id = $1`, child)
-			firePRWebhook(t, secret, installationID, 71, "Unrelated change", "", "change/71", "merged")
+			firePRWebhook(t, sealed, installationID, 71, "Unrelated change", "", "change/71", "merged")
 			user := p.member
 			if tc.owner {
 				user = p.owner
@@ -250,7 +250,7 @@ func TestChildDoneFollowsWhoLinkedAMergedPullRequest(t *testing.T) {
 // run works for.
 func TestChildDoneFollowsWhoLinkedAPullRequestMergedLater(t *testing.T) {
 	const installationID int64 = 30264992
-	secret := "wakeup-access-secret"
+	sealed := "wakeup-access-secret"
 	member := func(user func(restrictedParent) string) func(*testing.T, restrictedParent, string) func(*http.Request) {
 		return func(_ *testing.T, p restrictedParent, _ string) func(*http.Request) {
 			return func(r *http.Request) { r.Header.Set("X-User-ID", user(p)) }
@@ -283,12 +283,12 @@ func TestChildDoneFollowsWhoLinkedAPullRequestMergedLater(t *testing.T) {
 		{"another agent's run started by a member who may not", run(other), nil, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			t.Setenv("GITHUB_WEBHOOK_SECRET", secret)
+			t.Setenv("GITHUB_WEBHOOK_SECRET", sealed)
 			prAutoCompleteTestIssue(t, "installation", installationID)
 			p := newRestrictedParent(t)
 			child := p.child(t, nil)
 			dbfx.Cleanup(t, `DELETE FROM issue_pull_request WHERE issue_id = $1`, child)
-			firePRWebhook(t, secret, installationID, 73, "Unrelated change", "", "change/73", "opened")
+			firePRWebhook(t, sealed, installationID, 73, "Unrelated change", "", "change/73", "opened")
 			req := withURLParam(newRequest("POST", "/api/issues/"+child+"/pull-requests", map[string]any{
 				"url": "https://github.com/acme/widget/pull/73",
 			}), "id", child)
@@ -297,7 +297,7 @@ func TestChildDoneFollowsWhoLinkedAPullRequestMergedLater(t *testing.T) {
 			if tc.later != nil {
 				tc.later(t, p)
 			}
-			firePRWebhook(t, secret, installationID, 73, "Unrelated change", "", "change/73", "merged")
+			firePRWebhook(t, sealed, installationID, 73, "Unrelated change", "", "change/73", "merged")
 			if got := issueStatusForTest(t, child); got != "done" {
 				t.Fatalf("sub-issue status = %q, want done", got)
 			}

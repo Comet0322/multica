@@ -88,7 +88,7 @@ func (r *mediaResolver) ResolveMedia(ctx context.Context, inst engine.ResolvedIn
 		r.logWarn(msg, fmt.Errorf("decode credentials: %w", err))
 		return msg
 	}
-	api := newBotAPI(r.apiBase, creds.BotToken, r.client)
+	api := newBotAPI(r.apiBase, creds.BotTicket, r.client)
 	// The Router drops every ref of a message whose media deadline passes. A
 	// message with several files therefore stops fetching short of it, so the
 	// files stored by then are kept and the notice still fits; one file keeps

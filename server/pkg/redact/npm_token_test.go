@@ -50,7 +50,7 @@ func TestFindNPMAccessToken(t *testing.T) {
 	t.Parallel()
 	tok := asm("npm_", "0123456789abcdefghijklmnopqrstuvwxyz")
 	ms := FindBounded("publish with "+tok, 1<<20)
-	if len(ms) != 1 || ms[0].Rule != RuleNPMToken || ms[0].Value != tok {
+	if len(ms) != 1 || ms[0].Rule != RuleNPMTicket || ms[0].Value != tok {
 		t.Fatalf("FindBounded = %+v, want one npm_token match for %q", ms, tok)
 	}
 	if got, want := Mask(ms[0]), "npm_••••••••wxyz"; got != want {
@@ -74,7 +74,7 @@ func TestRedactNPMAccessTokenInsideConnectionPassword(t *testing.T) {
 	}
 
 	ms := FindBounded(input, 1<<20)
-	if len(ms) != 1 || ms[0].Rule != RuleConnectionPassword || ms[0].Value != "pre-"+tok+"-tail" {
+	if len(ms) != 1 || ms[0].Rule != RuleConnectionPhrase || ms[0].Value != "pre-"+tok+"-tail" {
 		t.Fatalf("FindBounded = %+v, want one connection_string_password match covering the whole password", ms)
 	}
 	replaced := Replace(input, ms)
@@ -102,7 +102,7 @@ func TestRedactNPMAccessTokenAfterJSONEscape(t *testing.T) {
 		t.Fatalf("FindBounded = %+v, want two npm_token matches", ms)
 	}
 	for _, m := range ms {
-		if m.Rule != RuleNPMToken || m.Value != tok || input[m.Start:m.End] != tok {
+		if m.Rule != RuleNPMTicket || m.Value != tok || input[m.Start:m.End] != tok {
 			t.Errorf("match %+v does not cover exactly the token", m)
 		}
 		if got, want := Mask(m), "npm_••••••••wxyz"; got != want {

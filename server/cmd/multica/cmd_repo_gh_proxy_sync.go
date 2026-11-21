@@ -63,7 +63,7 @@ func preResolveCurrentBranchPR(realGH string, cmdEnv []string, cwd string, info 
 // syncObservedGHPR best-effort fetches the mutated PR's current metadata via
 // `gh pr view --json` and pushes it to the local daemon's /repo/gh-sync-pr
 // endpoint so non-App repositories show up immediately in the issue PR sidebar.
-func syncObservedGHPR(realGH string, cmdEnv []string, cwd string, info ghInvocationInfo, stdoutText, daemonPort, taskToken string) {
+func syncObservedGHPR(realGH string, cmdEnv []string, cwd string, info ghInvocationInfo, stdoutText, daemonPort, taskTicket string) {
 	owner, repo, selector := resolveObservedPRTarget(info, stdoutText)
 	viewArgs := []string{"pr", "view"}
 	if selector != "" {
@@ -103,7 +103,7 @@ func syncObservedGHPR(realGH string, cmdEnv []string, cwd string, info ghInvocat
 	if err != nil {
 		return
 	}
-	req.Header.Set("Authorization", "Bearer "+taskToken)
+	req.Header.Set("Authorization", "Bearer "+taskTicket)
 	req.Header.Set("Content-Type", "application/json")
 	res, err := (&http.Client{Timeout: 5 * time.Second}).Do(req)
 	if err != nil {

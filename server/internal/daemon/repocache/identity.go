@@ -19,24 +19,24 @@ const (
 	// on unattended autopilot runs).
 	CoAuthorTrailerNone = "__NONE__"
 
-	commitTrailerFileName    = "multica-commit-trailer"
-	credentialHelperFileName = "multica-credential-helper.sh"
+	commitTrailerFileName = "multica-commit-trailer"
+	badgeHelperFileName   = "multica-credential-helper.sh"
 )
 
 // GitIdentityConfig configures Managed Bot Git identity and dynamic remote
 // credentials for a single worktree without mutating the shared bare cache.
 type GitIdentityConfig struct {
-	AuthorName          string
-	AuthorEmail         string
-	CommitterName       string
-	CommitterEmail      string
-	DisableSigning      bool
-	SourceRepoURL       string
-	RemoteHTTPSURL      string
-	GitHubOwner         string
-	GitHubRepo          string
-	CredentialHelperURL string
-	CoAuthorTrailer     string
+	AuthorName      string
+	AuthorEmail     string
+	CommitterName   string
+	CommitterEmail  string
+	DisableSigning  bool
+	SourceRepoURL   string
+	RemoteHTTPSURL  string
+	GitHubOwner     string
+	GitHubRepo      string
+	BadgeHelperURL  string
+	CoAuthorTrailer string
 }
 
 // isolateWorktreeIdentityContext masks identity inherited from the shared cache
@@ -54,7 +54,7 @@ func isolateWorktreeIdentityContext(ctx context.Context, barePath, checkoutPath 
 		// commits and git push return cleanly to host behavior.
 		if gitDir, err := resolveAbsoluteGitDirContext(ctx, checkoutPath); err == nil && gitDir != "" {
 			_ = os.Remove(filepath.Join(gitDir, commitTrailerFileName))
-			_ = os.Remove(filepath.Join(gitDir, credentialHelperFileName))
+			_ = os.Remove(filepath.Join(gitDir, badgeHelperFileName))
 			_ = os.Remove(filepath.Join(gitDir, "multica-identity.config"))
 			_ = editGitConfigFile(filepath.Join(gitDir, "config"), func(contents []byte, _ string) ([]byte, error) {
 				s := strings.ReplaceAll(string(contents), identityConfigInclude, "")
@@ -90,16 +90,16 @@ func isolateWorktreeIdentityContext(ctx context.Context, barePath, checkoutPath 
 		if err := writeManagedCommitTrailer(gitDir, gitID.CoAuthorTrailer); err != nil {
 			return fmt.Errorf("write worktree commit trailer: %w", err)
 		}
-		if gitID.CredentialHelperURL != "" {
-			if err := writeManagedCredentialHelper(gitDir, gitID.CredentialHelperURL); err != nil {
+		if gitID.BadgeHelperURL != "" {
+			if err := writeManagedCredentialHelper(gitDir, gitID.BadgeHelperURL); err != nil {
 				return fmt.Errorf("write worktree credential helper: %w", err)
 			}
 		} else {
-			_ = os.Remove(filepath.Join(gitDir, credentialHelperFileName))
+			_ = os.Remove(filepath.Join(gitDir, badgeHelperFileName))
 		}
 	} else {
 		_ = os.Remove(filepath.Join(gitDir, commitTrailerFileName))
-		_ = os.Remove(filepath.Join(gitDir, credentialHelperFileName))
+		_ = os.Remove(filepath.Join(gitDir, badgeHelperFileName))
 		out, err := runGitOutputContext(ctx, "-C", checkoutPath, "config", "--null", "--show-scope", "--includes", "--get-regexp", `^(user|author|committer)\.(name|email)$`)
 		var exitErr *exec.ExitError
 		if err != nil && !(errors.As(err, &exitErr) && exitErr.ExitCode() == 1) {
@@ -206,8 +206,8 @@ func writeManagedGitIdentityConfig(b *strings.Builder, gitDir string, gitID *Git
 			}
 		}
 	}
-	if gitID.CredentialHelperURL != "" {
-		helperPath := filepath.ToSlash(filepath.Join(gitDir, credentialHelperFileName))
+	if gitID.BadgeHelperURL != "" {
+		helperPath := filepath.ToSlash(filepath.Join(gitDir, badgeHelperFileName))
 		// Empty helper resets inherited global/system credential helpers so the
 		// host machine's keychain or gh helper is never consulted for this repo.
 		// Using a shell-quoted "!" command keeps helper paths containing spaces
@@ -310,7 +310,7 @@ exec curl -fsS --max-time 10 -X POST \
   --data-binary @- \
   %s
 `, shellSingleQuoted(endpointURL))
-	path := filepath.Join(gitDir, credentialHelperFileName)
+	path := filepath.Join(gitDir, badgeHelperFileName)
 	tmp := path + ".tmp"
 	if err := os.WriteFile(tmp, []byte(script), 0o700); err != nil {
 		return err

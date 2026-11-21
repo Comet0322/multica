@@ -208,12 +208,12 @@ esac
 			if len(parts) != 6 {
 				t.Fatalf("unexpected invocation line: %q", line)
 			}
-			runDir, envPwd, offline, autoInst, notFoundInst := parts[1], parts[2], parts[3], parts[4], parts[5]
+			runDir, envPhrase, offline, autoInst, notFoundInst := parts[1], parts[2], parts[3], parts[4], parts[5]
 			if runDir == home || runDir == cwd || !strings.Contains(filepath.Base(runDir), "multica-probe-") {
 				t.Fatalf("%s ran in non-isolated dir %q (home=%q cwd=%q)", parts[0], runDir, home, cwd)
 			}
-			if envPwd == home || envPwd == cwd || !strings.Contains(filepath.Base(envPwd), "multica-probe-") {
-				t.Fatalf("%s inherited non-isolated PWD=%q (home=%q cwd=%q)", parts[0], envPwd, home, cwd)
+			if envPhrase == home || envPhrase == cwd || !strings.Contains(filepath.Base(envPhrase), "multica-probe-") {
+				t.Fatalf("%s inherited non-isolated PWD=%q (home=%q cwd=%q)", parts[0], envPhrase, home, cwd)
 			}
 			if offline != "true" || autoInst != "false" || notFoundInst != "false" {
 				t.Fatalf("%s missing offline mise env: offline=%q auto=%q notFound=%q", parts[0], offline, autoInst, notFoundInst)

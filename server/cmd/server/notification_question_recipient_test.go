@@ -516,7 +516,7 @@ func TestAgentQuestionRecipient_AnswerTakenBack(t *testing.T) {
 			return 0, err
 		}
 		req.Header.Set("Content-Type", "application/json")
-		req.Header.Set("Authorization", "Bearer "+testToken)
+		req.Header.Set("Authorization", "Bearer "+testTicket)
 		req.Header.Set("X-Workspace-ID", testWorkspaceID)
 		resp, err := http.DefaultClient.Do(req)
 		if err != nil {

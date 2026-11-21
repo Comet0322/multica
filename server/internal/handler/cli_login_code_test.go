@@ -102,7 +102,7 @@ func TestCLILoginCode_RoundTripIsSingleUse(t *testing.T) {
 		t.Fatalf("decode exchange response: %v", err)
 	}
 	claims := jwt.MapClaims{}
-	if _, err := jwt.ParseWithClaims(login.Token, claims, func(*jwt.Token) (any, error) { return auth.JWTSecret(), nil }); err != nil {
+	if _, err := jwt.ParseWithClaims(login.Ticket, claims, func(*jwt.Token) (any, error) { return auth.JWTSecret(), nil }); err != nil {
 		t.Fatalf("exchange returned an invalid session token: %v", err)
 	}
 	if claims["sub"] != testUserID {

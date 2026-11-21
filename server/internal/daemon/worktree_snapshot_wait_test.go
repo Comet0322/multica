@@ -124,7 +124,7 @@ func runWorktreeSnapshotWaitPastDeadlineAttempt(t *testing.T, fakeBin string, bu
 		IssueIdentifier: "MUL-12129",
 		RuntimeID:       "runtime-wt-wait",
 		AgentID:         "agent-wt-wait",
-		AuthToken:       "mat_wt_wait_test",
+		AuthTicket:      "mat_wt_wait_test",
 		Agent:           &AgentData{ID: "agent-wt-wait", Name: "wt-agent"},
 		ProjectResources: []ProjectResourceData{{
 			ID:           "repo-wt-wait",
@@ -336,7 +336,7 @@ func runWorktreeSnapshotWaitCancelAttempt(t *testing.T, repo, realRepo, fakeBin 
 		IssueIdentifier: "MUL-12129",
 		RuntimeID:       "runtime-wt-cancel",
 		AgentID:         "agent-wt-cancel",
-		AuthToken:       "mat_wt_cancel_test",
+		AuthTicket:      "mat_wt_cancel_test",
 		Agent:           &AgentData{ID: "agent-wt-cancel", Name: "wt-agent"},
 		ProjectResources: []ProjectResourceData{{
 			ID:           "repo-wt-cancel",
@@ -501,7 +501,7 @@ func TestHandleTask_WorktreeSnapshotWaitServerCancelUsesSinglePoller(t *testing.
 		IssueIdentifier: "MUL-12129",
 		RuntimeID:       "runtime-wt-server-cancel",
 		AgentID:         "agent-wt-server-cancel",
-		AuthToken:       "mat_wt_server_cancel_test",
+		AuthTicket:      "mat_wt_server_cancel_test",
 		Agent:           &AgentData{ID: "agent-wt-server-cancel", Name: "wt-agent"},
 		ProjectResources: []ProjectResourceData{{
 			ID:           "repo-wt-server-cancel",

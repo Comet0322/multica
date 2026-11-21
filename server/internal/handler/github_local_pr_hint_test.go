@@ -114,7 +114,7 @@ func TestHandleDaemonWSHeartbeat_AdvertisesLocalPRHints(t *testing.T) {
 	}{
 		"user credential":   {daemonws.ClientIdentity{UserID: testUserID}, true},
 		"ownerless token":   {daemonws.ClientIdentity{}, true},
-		"owner-bound token": {daemonws.ClientIdentity{DaemonTokenOwnerID: testUserID}, false},
+		"owner-bound token": {daemonws.ClientIdentity{DaemonTicketOwnerID: testUserID}, false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			tc.identity.WorkspaceIDs = []string{testWorkspaceID}

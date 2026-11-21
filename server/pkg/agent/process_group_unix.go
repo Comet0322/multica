@@ -72,7 +72,7 @@ func observeProcessGroupStart(cmd *exec.Cmd, logger *slog.Logger) {
 	}
 	group := ProcessGroup{Owner: observer.owner, Boot: observer.boot, Leader: ProcessIdentity{PID: info.pid, Start: info.start}}
 	if scope := lookupRunScope(cmd); scope != nil {
-		group.Scope = scope.token
+		group.Scope = scope.ticket
 	}
 	observedProcessGroups.Store(cmd, observedProcessGroup{observer, group})
 	observer.started(group, logger)

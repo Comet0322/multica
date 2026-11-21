@@ -195,9 +195,9 @@ func TestListWorkspaceAgentTaskSnapshotHydratesIssueMetadataAndPreservesRedactio
 		"issue_id":   f.publicIssue,
 		"status":     "running",
 	})
-	secretTaskID := dbfx.Task(t, agentID, testutil.Cols{
+	sealedTaskID := dbfx.Task(t, agentID, testutil.Cols{
 		"runtime_id": testRuntimeID,
-		"issue_id":   f.secretIssue,
+		"issue_id":   f.sealedIssue,
 		"status":     "running",
 	})
 
@@ -230,9 +230,9 @@ func TestListWorkspaceAgentTaskSnapshotHydratesIssueMetadataAndPreservesRedactio
 		t.Errorf("insider public task metadata = (%q, %q), want non-empty identifier and %q",
 			pubForInsider.IssueIdentifier, pubForInsider.IssueTitle, f.marker+" public issue")
 	}
-	secForInsider, ok := insiderRows[secretTaskID]
+	secForInsider, ok := insiderRows[sealedTaskID]
 	if !ok {
-		t.Fatalf("insider missing secret task %s", secretTaskID)
+		t.Fatalf("insider missing secret task %s", sealedTaskID)
 	}
 	if secForInsider.IssueIdentifier == "" || secForInsider.IssueTitle != f.marker+" secret issue" {
 		t.Errorf("insider secret task metadata = (%q, %q), want non-empty identifier and %q",
@@ -247,9 +247,9 @@ func TestListWorkspaceAgentTaskSnapshotHydratesIssueMetadataAndPreservesRedactio
 		t.Errorf("outsider public task metadata = (%q, %q), want hydrated",
 			pubForOutsider.IssueIdentifier, pubForOutsider.IssueTitle)
 	}
-	secForOutsider, ok := outsiderRows[secretTaskID]
+	secForOutsider, ok := outsiderRows[sealedTaskID]
 	if !ok {
-		t.Fatalf("outsider missing restricted secret task %s", secretTaskID)
+		t.Fatalf("outsider missing restricted secret task %s", sealedTaskID)
 	}
 	if !secForOutsider.Restricted {
 		t.Errorf("outsider secret task Restricted = false, want true")

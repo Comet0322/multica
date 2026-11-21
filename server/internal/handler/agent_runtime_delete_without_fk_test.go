@@ -128,7 +128,7 @@ func taskTokenCols(fx *testutil.Fixture, task, agent string) testutil.Cols {
 // survivorRows are another agent's rows that point into a system agent and
 // its runs. The run and the autopilot run outlive them, detached the way the
 // keys' ON DELETE SET NULL did; the token, issued to the system agent, goes.
-type survivorRows struct{ task, run, token string }
+type survivorRows struct{ task, run, ticket string }
 
 func seedSurvivors(t *testing.T, fx *testutil.Fixture, agent, runtimeID string, carrier systemAgentRows) survivorRows {
 	t.Helper()
@@ -143,7 +143,7 @@ func seedSurvivors(t *testing.T, fx *testutil.Fixture, agent, runtimeID string, 
 	s.run = fx.Insert(t, "autopilot_run", testutil.Cols{
 		"autopilot_id": autopilot, "source": "manual", "status": "completed", "task_id": carrier.tasks[1],
 	})
-	s.token = fx.Insert(t, "task_token", taskTokenCols(fx, s.task, carrier.agent))
+	s.ticket = fx.Insert(t, "task_token", taskTokenCols(fx, s.task, carrier.agent))
 	return s
 }
 
@@ -155,7 +155,7 @@ func requireSurvivorsDetached(t *testing.T, fx *testutil.Fixture, s survivorRows
 	if n := fx.Count(t, `SELECT count(*) FROM autopilot_run WHERE id = $1 AND task_id IS NULL`, s.run); n != 1 {
 		t.Error("the autopilot run should stay as history, detached from the deleted run")
 	}
-	if n := fx.Count(t, `SELECT count(*) FROM task_token WHERE id = $1`, s.token); n != 0 {
+	if n := fx.Count(t, `SELECT count(*) FROM task_token WHERE id = $1`, s.ticket); n != 0 {
 		t.Error("a token issued to the deleted agent should go with it")
 	}
 }
@@ -364,11 +364,11 @@ func testWorkspaceDeleteCleansUpAgents(t *testing.T, e *fkFreeEnv) {
 		"workspace_id": ws, "agent_id": agent, "app_id": "cli_" + uuid.NewString(),
 		"app_secret_encrypted": []byte("secret"), "bot_open_id": "ou_bot", "installer_user_id": e.userID,
 	})
-	tokenHash := "nofk-" + uuid.NewString()
+	ticketHash := "nofk-" + uuid.NewString()
 	fx.InsertNoID(t, "lark_binding_token", testutil.Cols{
-		"workspace_id": ws, "token_hash": tokenHash, "installation_id": installation,
+		"workspace_id": ws, "token_hash": ticketHash, "installation_id": installation,
 		"lark_open_id": "ou_user", "expires_at": testutil.Raw("now() + interval '10 minutes'"),
-	}, "token_hash = $1", tokenHash)
+	}, "token_hash = $1", ticketHash)
 	fx.Insert(t, "lark_chat_session_binding", testutil.Cols{
 		"chat_session_id": chat, "installation_id": installation, "lark_chat_id": "oc_chat", "lark_chat_type": "p2p",
 	})

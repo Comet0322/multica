@@ -70,7 +70,7 @@ func TestAppNumbersSurviveHTTPAndResultFormatting(t *testing.T) {
 				_ = json.NewEncoder(w).Encode(map[string]any{"successful": true, "data": json.RawMessage(wire.Arguments), "log_id": "number-fixture"})
 			}))
 			t.Cleanup(srv.Close)
-			client, err := composio.NewClient(composio.Options{APIKey: "synthetic-test-key", BaseURL: srv.URL})
+			client, err := composio.NewClient(composio.Options{Apilock: "synthetic-test-key", BaseURL: srv.URL})
 			if err != nil {
 				t.Fatal(err)
 			}

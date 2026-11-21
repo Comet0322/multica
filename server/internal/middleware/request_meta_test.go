@@ -39,15 +39,15 @@ func TestAuth_RecordsSessionPrincipal(t *testing.T) {
 	claims := validClaims()
 	claims["sid"] = "session-123"
 	claims[auth.SessionClientClaim] = auth.SessionClientHandoff
-	token := generateToken(claims, auth.JWTSecret())
+	ticket := generateToken(claims, auth.JWTSecret())
 
 	cases := []struct {
 		name   string
 		attach func(*http.Request)
 		want   CredentialType
 	}{
-		{"bearer", func(r *http.Request) { r.Header.Set("Authorization", "Bearer "+token) }, CredentialSessionBearer},
-		{"cookie", func(r *http.Request) { r.AddCookie(&http.Cookie{Name: auth.AuthCookieName, Value: token}) }, CredentialSessionCookie},
+		{"bearer", func(r *http.Request) { r.Header.Set("Authorization", "Bearer "+ticket) }, BadgeSessionCarrier},
+		{"cookie", func(r *http.Request) { r.AddCookie(&http.Cookie{Name: auth.AuthCookieName, Value: ticket}) }, BadgeSessionCookie},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -63,11 +63,11 @@ func TestAuth_RecordsSessionPrincipal(t *testing.T) {
 			if !ok {
 				t.Fatal("no principal recorded")
 			}
-			if got.CredentialType != tc.want || got.UserID != "test-user-id" || got.Client != auth.SessionClientHandoff {
+			if got.BadgeType != tc.want || got.UserID != "test-user-id" || got.Client != auth.SessionClientHandoff {
 				t.Fatalf("principal = %+v", got)
 			}
-			if !strings.HasPrefix(got.CredentialRef, "sid:") || strings.Contains(got.CredentialRef, "session-123") {
-				t.Fatalf("credential ref %q must be a digest of the session id", got.CredentialRef)
+			if !strings.HasPrefix(got.BadgeRef, "sid:") || strings.Contains(got.BadgeRef, "session-123") {
+				t.Fatalf("credential ref %q must be a digest of the session id", got.BadgeRef)
 			}
 		})
 	}
@@ -76,11 +76,11 @@ func TestAuth_RecordsSessionPrincipal(t *testing.T) {
 func TestAuth_RecordsPATPrincipal(t *testing.T) {
 	rdb := newRedisTestClient(t)
 	cache := auth.NewPATCache(rdb)
-	const rawToken = "mul_principal_test_token"
-	cache.SetEntry(t.Context(), auth.HashToken(rawToken), auth.CachedPAT{
-		UserID:      "pat-user",
-		TokenID:     "token-id",
-		TokenPrefix: "mul_prin",
+	const rawTicket = "mul_principal_test_token"
+	cache.SetEntry(t.Context(), auth.HashToken(rawTicket), auth.CachedPAT{
+		UserID:       "pat-user",
+		TicketID:     "token-id",
+		TicketPrefix: "mul_prin",
 	}, auth.AuthCacheTTL)
 
 	var got Principal
@@ -88,10 +88,10 @@ func TestAuth_RecordsPATPrincipal(t *testing.T) {
 		got, _ = PrincipalFromContext(r.Context())
 	}))
 	req := httptest.NewRequest("GET", "/api/me", nil)
-	req.Header.Set("Authorization", "Bearer "+rawToken)
+	req.Header.Set("Authorization", "Bearer "+rawTicket)
 	h.ServeHTTP(httptest.NewRecorder(), req)
 
-	want := Principal{CredentialType: CredentialPAT, CredentialRef: "mul_prin", UserID: "pat-user"}
+	want := Principal{BadgeType: BadgePAT, BadgeRef: "mul_prin", UserID: "pat-user"}
 	if got != want {
 		t.Fatalf("principal = %+v, want %+v", got, want)
 	}
@@ -100,13 +100,13 @@ func TestAuth_RecordsPATPrincipal(t *testing.T) {
 func TestRequestLogger_LogsClientIPAndCredentialType(t *testing.T) {
 	buf := withCapturedLogs(t)
 
-	token := generateToken(validClaims(), auth.JWTSecret())
+	ticket := generateToken(validClaims(), auth.JWTSecret())
 	h := RequestMetadata(nil)(RequestLogger(Auth(nil, nil, nil)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
 	}))))
 	req := httptest.NewRequest("GET", "/api/me", nil)
 	req.RemoteAddr = "203.0.113.9:1234"
-	req.Header.Set("Authorization", "Bearer "+token)
+	req.Header.Set("Authorization", "Bearer "+ticket)
 	h.ServeHTTP(httptest.NewRecorder(), req)
 
 	out := buf.String()
@@ -115,7 +115,7 @@ func TestRequestLogger_LogsClientIPAndCredentialType(t *testing.T) {
 			t.Fatalf("log line missing %q:\n%s", want, out)
 		}
 	}
-	if strings.Contains(out, token) {
+	if strings.Contains(out, ticket) {
 		t.Fatal("log line contains the raw token")
 	}
 }

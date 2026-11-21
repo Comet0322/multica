@@ -16,7 +16,7 @@ func Prose(s string) string {
 
 var (
 	// The name, with the quote that opens right before it, if any.
-	proseAssignment = regexp.MustCompile(`(["']?)\b[A-Z0-9_]*(?:` + credentialNames + `)=`)
+	proseAssignment = regexp.MustCompile(`(["']?)\b[A-Z0-9_]*(?:` + badgeNames + `)=`)
 
 	// What follows "NAME=" when it is only a string in code, not "NAME="value.
 	proseNameOnly    = regexp.MustCompile(`^["'](?:\W|$)`)

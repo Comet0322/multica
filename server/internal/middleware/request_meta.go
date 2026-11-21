@@ -104,18 +104,18 @@ type CredentialType string
 
 const (
 	// CredentialSessionCookie is a login session sent as the browser cookie.
-	CredentialSessionCookie CredentialType = "session_cookie"
+	BadgeSessionCookie CredentialType = "session_cookie"
 	// CredentialSessionBearer is a login session JWT sent as a bearer token
 	// (CLI and Desktop logins).
-	CredentialSessionBearer CredentialType = "session_bearer"
+	BadgeSessionCarrier CredentialType = "session_bearer"
 	// CredentialPAT is a mul_ personal access token.
-	CredentialPAT CredentialType = "pat"
+	BadgePAT CredentialType = "pat"
 	// CredentialMCPOAuth is a moa_ MCP OAuth access token.
-	CredentialMCPOAuth CredentialType = "mcp_oauth"
+	BadgeMCPOAuth CredentialType = "mcp_oauth"
 	// CredentialTaskToken is a mat_ agent task token.
-	CredentialTaskToken CredentialType = "task_token"
+	BadgeTaskTicket CredentialType = "task_token"
 	// CredentialDaemonToken is an mdt_ daemon token.
-	CredentialDaemonToken CredentialType = "daemon_token"
+	BadgeDaemonTicket CredentialType = "daemon_token"
 )
 
 // Principal records which credential authenticated a request. Auth
@@ -123,12 +123,12 @@ const (
 // credential without being usable as one: a token prefix, a token or grant
 // ID, never the token itself.
 type Principal struct {
-	CredentialType CredentialType
-	CredentialRef  string
-	UserID         string
-	AgentID        string
-	TaskID         string
-	DaemonID       string
+	BadgeType CredentialType
+	BadgeRef  string
+	UserID    string
+	AgentID   string
+	TaskID    string
+	DaemonID  string
 	// Client is the server-stamped issuance channel of a session JWT
 	// (auth.SessionClient*), empty for other credentials and older sessions.
 	Client string

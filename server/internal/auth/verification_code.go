@@ -13,7 +13,7 @@ import (
 // for HMAC-SHA256 verification code digests. When unset, a domain-separated
 // 32-byte key is derived from JWT_SECRET via HKDF-SHA256 so existing
 // deployments require no additional secret to roll out safely.
-const VerificationCodeSecretEnv = "MULTICA_VERIFICATION_CODE_SECRET"
+const VerificationCodeSealedEnv = "MULTICA_VERIFICATION_CODE_SECRET"
 
 // Verification code purposes. A code is stored, rate-limited and redeemed
 // within one purpose only, and its digest is keyed per purpose, so a sign-in
@@ -38,7 +38,7 @@ func verificationCodeHMACKey() []byte {
 
 func verificationCodeHMACKeyFor(info string) []byte {
 	var root []byte
-	if dedicated := strings.TrimSpace(os.Getenv(VerificationCodeSecretEnv)); dedicated != "" {
+	if dedicated := strings.TrimSpace(os.Getenv(VerificationCodeSealedEnv)); dedicated != "" {
 		root = []byte(dedicated)
 	} else {
 		root = JWTSecret()

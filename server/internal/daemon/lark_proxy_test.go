@@ -98,23 +98,23 @@ func TestDaemonLarkProxy_LazyStartMultiUserIsolationAndCertRotation(t *testing.T
 	if bindA.ProxyAddress != bindB.ProxyAddress {
 		t.Fatalf("shared daemon proxy address mismatch: A=%s B=%s", bindA.ProxyAddress, bindB.ProxyAddress)
 	}
-	if bindA.PlaceholderToken == bindB.PlaceholderToken {
+	if bindA.PlaceholderTicket == bindB.PlaceholderTicket {
 		t.Fatal("distinct tasks must receive distinct placeholder tokens")
 	}
 
 	// Idempotent re-registration within the same task returns the same token.
 	bindA2, err := proxy.RegisterTask(t.Context(), "task-a", upstream.URL, "gw-tok-a")
-	if err != nil || bindA2.PlaceholderToken != bindA.PlaceholderToken {
+	if err != nil || bindA2.PlaceholderTicket != bindA.PlaceholderTicket {
 		t.Fatalf("re-register task-a changed token or failed: %+v err=%v", bindA2, err)
 	}
 
 	clientA := newLarkProxyHTTPClientWithClock(t, bindA.ProxyAddress, bindA.CACertPath, getNow)
 	clientB := newLarkProxyHTTPClientWithClock(t, bindB.ProxyAddress, bindB.CACertPath, getNow)
 
-	callLark := func(c *http.Client, host, bearer string) (int, string, error) {
+	callLark := func(c *http.Client, host, carrier string) (int, string, error) {
 		req, _ := http.NewRequest(http.MethodGet, "https://"+host+"/open-apis/docx/v1/documents/abc", nil)
-		if bearer != "" {
-			req.Header.Set("Authorization", "Bearer "+bearer)
+		if carrier != "" {
+			req.Header.Set("Authorization", "Bearer "+carrier)
 		}
 		resp, err := c.Do(req)
 		if err != nil {
@@ -125,14 +125,14 @@ func TestDaemonLarkProxy_LazyStartMultiUserIsolationAndCertRotation(t *testing.T
 		return resp.StatusCode, string(body), nil
 	}
 
-	if code, body, err := callLark(clientA, "open.feishu.cn", bindA.PlaceholderToken); err != nil || code != 200 || !strings.Contains(body, "Bearer gw-tok-a") {
+	if code, body, err := callLark(clientA, "open.feishu.cn", bindA.PlaceholderTicket); err != nil || code != 200 || !strings.Contains(body, "Bearer gw-tok-a") {
 		t.Fatalf("task A call = (%d, %q, %v), want 200 with gw-tok-a", code, body, err)
 	}
-	if code, body, err := callLark(clientB, "open.larksuite.com", bindB.PlaceholderToken); err != nil || code != 200 || !strings.Contains(body, "Bearer gw-tok-b") {
+	if code, body, err := callLark(clientB, "open.larksuite.com", bindB.PlaceholderTicket); err != nil || code != 200 || !strings.Contains(body, "Bearer gw-tok-b") {
 		t.Fatalf("task B call = (%d, %q, %v), want 200 with gw-tok-b", code, body, err)
 	}
 	// SSRF host must be rejected.
-	if _, _, err := callLark(clientA, "evil.example.com", bindA.PlaceholderToken); err == nil {
+	if _, _, err := callLark(clientA, "evil.example.com", bindA.PlaceholderTicket); err == nil {
 		t.Fatal("non-allowlisted CONNECT host must fail")
 	}
 	// Forged placeholder token must be rejected with 401.
@@ -142,10 +142,10 @@ func TestDaemonLarkProxy_LazyStartMultiUserIsolationAndCertRotation(t *testing.T
 
 	// Revoking task A immediately blocks task A while leaving task B active.
 	proxy.UnregisterTask("task-a")
-	if code, _, err := callLark(clientA, "open.feishu.cn", bindA.PlaceholderToken); err != nil || code != http.StatusUnauthorized {
+	if code, _, err := callLark(clientA, "open.feishu.cn", bindA.PlaceholderTicket); err != nil || code != http.StatusUnauthorized {
 		t.Fatalf("revoked task A = (%d, %v), want 401", code, err)
 	}
-	if code, body, err := callLark(clientB, "open.larksuite.com", bindB.PlaceholderToken); err != nil || code != 200 || !strings.Contains(body, "Bearer gw-tok-b") {
+	if code, body, err := callLark(clientB, "open.larksuite.com", bindB.PlaceholderTicket); err != nil || code != 200 || !strings.Contains(body, "Bearer gw-tok-b") {
 		t.Fatalf("task B affected by task A revocation: (%d, %q, %v)", code, body, err)
 	}
 
@@ -170,11 +170,11 @@ func TestDaemonLarkProxy_LazyStartMultiUserIsolationAndCertRotation(t *testing.T
 	// Force clientB onto a brand-new TLS connection using its ORIGINAL pre-rotation
 	// CertPool (no CA reload!): must still trust the rotated leaf seamlessly.
 	clientB.CloseIdleConnections()
-	if code, body, err := callLark(clientB, "open.larksuite.com", bindB.PlaceholderToken); err != nil || code != 200 || !strings.Contains(body, "Bearer gw-tok-b") {
+	if code, body, err := callLark(clientB, "open.larksuite.com", bindB.PlaceholderTicket); err != nil || code != 200 || !strings.Contains(body, "Bearer gw-tok-b") {
 		t.Fatalf("active clientB reconnect after leaf rotation = (%d, %q, %v), want 200 with gw-tok-b", code, body, err)
 	}
 	clientC := newLarkProxyHTTPClientWithClock(t, bindC.ProxyAddress, bindC.CACertPath, getNow)
-	if code, body, err := callLark(clientC, "open.feishu.cn", bindC.PlaceholderToken); err != nil || code != 200 || !strings.Contains(body, "Bearer gw-tok-c") {
+	if code, body, err := callLark(clientC, "open.feishu.cn", bindC.PlaceholderTicket); err != nil || code != 200 || !strings.Contains(body, "Bearer gw-tok-c") {
 		t.Fatalf("task C after cert rotation = (%d, %q, %v), want 200 with gw-tok-c", code, body, err)
 	}
 
@@ -192,7 +192,7 @@ func TestDaemonLarkProxy_LazyStartMultiUserIsolationAndCertRotation(t *testing.T
 		t.Fatalf("RegisterTask E after CA promotion: %v", err)
 	}
 	clientD.CloseIdleConnections()
-	if code, body, err := callLark(clientD, "open.feishu.cn", bindD.PlaceholderToken); err != nil || code != 200 || !strings.Contains(body, "Bearer gw-tok-d") {
+	if code, body, err := callLark(clientD, "open.feishu.cn", bindD.PlaceholderTicket); err != nil || code != 200 || !strings.Contains(body, "Bearer gw-tok-d") {
 		t.Fatalf("clientD reconnect after CA promotion = (%d, %q, %v), want 200 with gw-tok-d", code, body, err)
 	}
 }
@@ -231,9 +231,9 @@ func TestDaemonCLIAppsActivate_ClearTaskCancelsInFlightAndPreventsOrphanRoute(t 
 	defer d.closeLarkProxy()
 
 	d.registerActiveRepoCheckoutTask("tok-race", activeRepoCheckoutTask{
-		TaskID:           "task-race",
-		TaskCtx:          t.Context(),
-		AppsGatewayToken: "gw-race-secret",
+		TaskID:            "task-race",
+		TaskCtx:           t.Context(),
+		AppsGatewayTicket: "gw-race-secret",
 		ConnectedApps: []runtimeapps.ConnectedApp{{
 			Provider:      connectedapps.CLIProvider,
 			ServerName:    "lark-cli",
@@ -343,9 +343,9 @@ func TestDaemonCLIAppsHandlers_LazyActivationAndErrors(t *testing.T) {
 
 	// 4. Connected & ready -> 200 with lazy daemon proxy & verified binary, and /apps/cli/list hides secrets.
 	d.registerActiveRepoCheckoutTask("tok-ready", activeRepoCheckoutTask{
-		TaskID:           "task-ready",
-		TaskCtx:          t.Context(),
-		AppsGatewayToken: "gw-secret-token",
+		TaskID:            "task-ready",
+		TaskCtx:           t.Context(),
+		AppsGatewayTicket: "gw-secret-token",
 		ConnectedApps: []runtimeapps.ConnectedApp{{
 			Provider:      connectedapps.CLIProvider,
 			ServerName:    "lark-cli",
@@ -510,15 +510,15 @@ done
 	makeFeishuTask := func(taskID, brand, appID, gwTok, priorSession, priorWorkDir string) Task {
 		mcpCfg := json.RawMessage(`{"mcpServers":{"multica_apps":{"type":"http","url":"` + appsSrv.URL + `/api/apps/mcp","headers":{"Authorization":"Bearer ` + gwTok + `"}}}}`)
 		return Task{
-			ID:               taskID,
-			AuthToken:        "mat_" + taskID,
-			WorkspaceID:      "ws-feishu",
-			RuntimeID:        "rt-feishu",
-			IssueID:          "issue-feishu-1",
-			AgentID:          "agent-feishu-1",
-			PriorSessionID:   priorSession,
-			PriorWorkDir:     priorWorkDir,
-			AppsGatewayToken: gwTok,
+			ID:                taskID,
+			AuthTicket:        "mat_" + taskID,
+			WorkspaceID:       "ws-feishu",
+			RuntimeID:         "rt-feishu",
+			IssueID:           "issue-feishu-1",
+			AgentID:           "agent-feishu-1",
+			PriorSessionID:    priorSession,
+			PriorWorkDir:      priorWorkDir,
+			AppsGatewayTicket: gwTok,
 			ConnectedApps: []ConnectedAppData{{
 				Provider:      connectedapps.CLIProvider,
 				ServerName:    "lark-cli",
@@ -620,8 +620,8 @@ func runTestFakeLarkCLI(args []string) int {
 	}
 	proxyAddr := os.Getenv("LARKSUITE_CLI_PROXY_ADDRESS")
 	caPath := os.Getenv("LARKSUITE_CLI_CA_PATH")
-	token := os.Getenv("LARKSUITE_CLI_USER_ACCESS_TOKEN")
-	if proxyAddr == "" || caPath == "" || token == "" {
+	ticket := os.Getenv("LARKSUITE_CLI_USER_ACCESS_TOKEN")
+	if proxyAddr == "" || caPath == "" || ticket == "" {
 		fmt.Fprintln(os.Stderr, "fake-lark-cli: missing proxy env")
 		return 2
 	}
@@ -665,7 +665,7 @@ func runTestFakeLarkCLI(args []string) int {
 		fmt.Fprintf(os.Stderr, "fake-lark-cli: request: %v\n", err)
 		return 2
 	}
-	req.Header.Set("Authorization", "Bearer "+token)
+	req.Header.Set("Authorization", "Bearer "+ticket)
 	resp, err := client.Do(req)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "fake-lark-cli: proxy request failed: %v\n", err)
@@ -770,9 +770,9 @@ func TestIsolatedFeishuCLI_SkillsReadWriteAndBlockedEndToEnd(t *testing.T) {
 	}()
 
 	d.registerActiveRepoCheckoutTask("mat_iso_feishu", activeRepoCheckoutTask{
-		TaskID:           "task-iso-feishu",
-		TaskCtx:          t.Context(),
-		AppsGatewayToken: "gw-isolated-secret",
+		TaskID:            "task-iso-feishu",
+		TaskCtx:           t.Context(),
+		AppsGatewayTicket: "gw-isolated-secret",
 		ConnectedApps: []runtimeapps.ConnectedApp{{
 			Provider:      connectedapps.CLIProvider,
 			ServerName:    "lark-cli",
@@ -935,9 +935,9 @@ func TestIsolatedOfficialLarkCLI_RealBinarySmoke(t *testing.T) {
 	}()
 
 	d.registerActiveRepoCheckoutTask("mat_real_lark", activeRepoCheckoutTask{
-		TaskID:           "task-real-lark",
-		TaskCtx:          t.Context(),
-		AppsGatewayToken: "gw-real-lark-secret",
+		TaskID:            "task-real-lark",
+		TaskCtx:           t.Context(),
+		AppsGatewayTicket: "gw-real-lark-secret",
 		ConnectedApps: []runtimeapps.ConnectedApp{{
 			Provider:      connectedapps.CLIProvider,
 			ServerName:    "lark-cli",

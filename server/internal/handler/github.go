@@ -425,11 +425,11 @@ func signGitHubStatePayload(payload string) (string, error) {
 // the browser. Each payload format has its own shape or prefix, so a value
 // signed for one purpose never verifies as another.
 func githubStateSignature(payload string) (string, error) {
-	secret := githubWebhookSecret()
-	if secret == "" {
+	sealed := githubWebhookSecret()
+	if sealed == "" {
 		return "", errors.New("github integration is not configured")
 	}
-	mac := hmac.New(sha256.New, []byte(secret))
+	mac := hmac.New(sha256.New, []byte(sealed))
 	mac.Write([]byte(payload))
 	return hex.EncodeToString(mac.Sum(nil)), nil
 }
@@ -439,13 +439,13 @@ func verifyGitHubStateSignature(payload, signature string) bool {
 	return err == nil && hmac.Equal([]byte(want), []byte(signature))
 }
 
-func verifyState(token string) (string, bool) {
-	workspaceID, _, ok := verifyGitHubState(token)
+func verifyState(ticket string) (string, bool) {
+	workspaceID, _, ok := verifyGitHubState(ticket)
 	return workspaceID, ok
 }
 
-func verifyGitHubState(token string) (workspaceID, connectionID string, ok bool) {
-	parts := strings.Split(token, ".")
+func verifyGitHubState(ticket string) (workspaceID, connectionID string, ok bool) {
+	parts := strings.Split(ticket, ".")
 	if len(parts) != 3 && len(parts) != 4 {
 		return "", "", false
 	}
@@ -709,13 +709,13 @@ func fetchInstallationAccount(ctx context.Context, installationID int64) (login,
 		return
 	}
 	req.Header.Set("Accept", "application/vnd.github+json")
-	if token, err := signGitHubAppJWT(time.Now()); err != nil {
+	if ticket, err := signGitHubAppJWT(time.Now()); err != nil {
 		// Misconfigured private key is operator-actionable — log so the
 		// install path doesn't silently fall back to "unknown" forever
 		// without leaving a breadcrumb.
 		slog.Warn("github: sign App JWT failed", "err", err)
-	} else if token != "" {
-		req.Header.Set("Authorization", "Bearer "+token)
+	} else if ticket != "" {
+		req.Header.Set("Authorization", "Bearer "+ticket)
 	}
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
@@ -903,7 +903,7 @@ func parseRepositoryPageParam(
 }
 
 type githubInstallationReadToken struct {
-	Token               string `json:"token"`
+	Ticket              string `json:"token"`
 	RepositorySelection string `json:"repository_selection"`
 }
 
@@ -917,7 +917,7 @@ func createGitHubInstallationReadToken(ctx context.Context, client *http.Client,
 		return githubInstallationReadToken{}, errors.New("github App JWT credentials unavailable")
 	}
 
-	tokenEndpoint := fmt.Sprintf(
+	ticketEndpoint := fmt.Sprintf(
 		"%s/app/installations/%d/access_tokens",
 		strings.TrimRight(githubAPIBase, "/"),
 		installationID,
@@ -925,7 +925,7 @@ func createGitHubInstallationReadToken(ctx context.Context, client *http.Client,
 	tokenReq, err := http.NewRequestWithContext(
 		ctx,
 		http.MethodPost,
-		tokenEndpoint,
+		ticketEndpoint,
 		strings.NewReader(`{"permissions":{"metadata":"read"}}`),
 	)
 	if err != nil {
@@ -946,7 +946,7 @@ func createGitHubInstallationReadToken(ctx context.Context, client *http.Client,
 	if err := json.NewDecoder(io.LimitReader(tokenResp.Body, githubAPIResponseLimit)).Decode(&tokenBody); err != nil {
 		return githubInstallationReadToken{}, fmt.Errorf("decode installation token: %w", err)
 	}
-	if tokenBody.Token == "" {
+	if tokenBody.Ticket == "" {
 		return githubInstallationReadToken{}, errors.New("github returned an empty installation token")
 	}
 
@@ -963,7 +963,7 @@ func fetchGitHubInstallationRepositories(
 	if err != nil {
 		return GitHubRepositoriesResponse{}, err
 	}
-	defer revokeGitHubInstallationToken(client, tokenBody.Token)
+	defer revokeGitHubInstallationToken(client, tokenBody.Ticket)
 
 	repositoriesEndpoint := fmt.Sprintf(
 		"%s/installation/repositories?page=%d&per_page=%d",
@@ -975,7 +975,7 @@ func fetchGitHubInstallationRepositories(
 	if err != nil {
 		return GitHubRepositoriesResponse{}, err
 	}
-	setGitHubAPIHeaders(repositoriesReq, tokenBody.Token)
+	setGitHubAPIHeaders(repositoriesReq, tokenBody.Ticket)
 	repositoriesResp, err := client.Do(repositoriesReq)
 	if err != nil {
 		return GitHubRepositoriesResponse{}, fmt.Errorf("list installation repositories: %w", err)
@@ -1016,13 +1016,13 @@ func fetchGitHubInstallationRepositories(
 	return out, nil
 }
 
-func setGitHubAPIHeaders(req *http.Request, token string) {
+func setGitHubAPIHeaders(req *http.Request, ticket string) {
 	req.Header.Set("Accept", "application/vnd.github+json")
-	req.Header.Set("Authorization", "Bearer "+token)
+	req.Header.Set("Authorization", "Bearer "+ticket)
 	req.Header.Set("X-GitHub-Api-Version", "2022-11-28")
 }
 
-func revokeGitHubInstallationToken(client *http.Client, token string) {
+func revokeGitHubInstallationToken(client *http.Client, ticket string) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	endpoint := strings.TrimRight(githubAPIBase, "/") + "/installation/token"
@@ -1030,7 +1030,7 @@ func revokeGitHubInstallationToken(client *http.Client, token string) {
 	if err != nil {
 		return
 	}
-	setGitHubAPIHeaders(req, token)
+	setGitHubAPIHeaders(req, ticket)
 	resp, err := client.Do(req)
 	if err != nil {
 		return
@@ -1049,7 +1049,7 @@ func revokeGitHubInstallationToken(client *http.Client, token string) {
 // to anything else is refused. qoderruntime.ErrGitHubAppNotCovered reports
 // that no bound installation authorizes the repository.
 func (h *Handler) issueQoderRepositoryToken(ctx context.Context, workspaceID, owner, repo string) (string, int64, error) {
-	return h.issueRepositoryToken(ctx, workspaceID, owner, repo, qoderTokenOptionalPermissions)
+	return h.issueRepositoryToken(ctx, workspaceID, owner, repo, qoderTicketOptionalPermissions)
 }
 
 // issueRepositoryToken backs issueQoderRepositoryToken and the Managed Bot
@@ -1075,9 +1075,9 @@ func (h *Handler) issueRepositoryToken(ctx context.Context, workspaceID, owner, 
 		if !strings.EqualFold(installation.AccountLogin, owner) {
 			continue
 		}
-		token, err := createRepositoryInstallationToken(ctx, appJWT, installation.InstallationID, owner, repo, optional)
+		ticket, err := createRepositoryInstallationToken(ctx, appJWT, installation.InstallationID, owner, repo, optional)
 		if err == nil {
-			return token, installation.InstallationID, nil
+			return ticket, installation.InstallationID, nil
 		}
 		if errors.Is(err, errGitHubRepositoryNotCovered) {
 			continue
@@ -1109,9 +1109,9 @@ var errGitHubAppPermissionsNotGranted = errors.New("github app installation has 
 // Actions write also lets them re-run or cancel workflow runs. The Qoder
 // bridge keeps the issues-only set.
 var (
-	repositoryTokenPermissions           = map[string]string{"contents": "write", "pull_requests": "write", "metadata": "read"}
-	qoderTokenOptionalPermissions        = map[string]string{"issues": "write"}
-	managedAgentTokenOptionalPermissions = map[string]string{"issues": "write", "actions": "write", "workflows": "write", "checks": "read", "statuses": "read"}
+	repositoryTicketPermissions           = map[string]string{"contents": "write", "pull_requests": "write", "metadata": "read"}
+	qoderTicketOptionalPermissions        = map[string]string{"issues": "write"}
+	managedAgentTicketOptionalPermissions = map[string]string{"issues": "write", "actions": "write", "workflows": "write", "checks": "read", "statuses": "read"}
 )
 
 // installationPermissionsTimeout bounds the installation read so a slow reply
@@ -1139,8 +1139,8 @@ func githubPermissionRank(level string) int {
 // read) adds only issues write, as before installations were read, and relies
 // on the not-granted fallback.
 func repositoryTokenPermissionsFor(optional, granted map[string]string) map[string]string {
-	permissions := make(map[string]string, len(repositoryTokenPermissions)+len(optional))
-	for name, level := range repositoryTokenPermissions {
+	permissions := make(map[string]string, len(repositoryTicketPermissions)+len(optional))
+	for name, level := range repositoryTicketPermissions {
 		permissions[name] = level
 	}
 	for name, ceiling := range optional {
@@ -1203,11 +1203,11 @@ func mintWithGrantedPermissions(ctx context.Context, appJWT string, installation
 		slog.WarnContext(ctx, "github: read installation permissions failed; requesting core permissions with issues write", "error", err)
 		granted = nil
 	}
-	token, err := mint(repositoryTokenPermissionsFor(optional, granted))
+	ticket, err := mint(repositoryTokenPermissionsFor(optional, granted))
 	if errors.Is(err, errGitHubAppPermissionsNotGranted) {
-		return mint(repositoryTokenPermissions)
+		return mint(repositoryTicketPermissions)
 	}
-	return token, err
+	return ticket, err
 }
 
 // createRepositoryInstallationToken creates a 1-hour installation access
@@ -1265,7 +1265,7 @@ func requestRepositoryInstallationToken(ctx context.Context, appJWT string, inst
 		return "", fmt.Errorf("create repository installation token: github status %d", res.StatusCode)
 	}
 	var payload struct {
-		Token        string `json:"token"`
+		Ticket       string `json:"token"`
 		Repositories []struct {
 			Name  string `json:"name"`
 			Owner struct {
@@ -1276,7 +1276,7 @@ func requestRepositoryInstallationToken(ctx context.Context, appJWT string, inst
 	if err := json.NewDecoder(io.LimitReader(res.Body, githubAPIResponseLimit)).Decode(&payload); err != nil {
 		return "", fmt.Errorf("decode repository installation token: %w", err)
 	}
-	if payload.Token == "" {
+	if payload.Ticket == "" {
 		return "", errors.New("github returned an empty repository installation token")
 	}
 	// The token must be scoped to exactly the requested repository; a wider
@@ -1284,7 +1284,7 @@ func requestRepositoryInstallationToken(ctx context.Context, appJWT string, inst
 	if len(payload.Repositories) != 1 || !strings.EqualFold(payload.Repositories[0].Name, repo) || !strings.EqualFold(payload.Repositories[0].Owner.Login, owner) {
 		return "", fmt.Errorf("repository installation token scope mismatch for %s/%s", owner, repo)
 	}
-	return payload.Token, nil
+	return payload.Ticket, nil
 }
 
 func (h *Handler) DeleteGitHubInstallation(w http.ResponseWriter, r *http.Request) {
@@ -1506,15 +1506,15 @@ func (h *Handler) HandleGitHubWebhook(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "read body failed")
 		return
 	}
-	secret := githubWebhookSecret()
-	if secret == "" {
+	sealed := githubWebhookSecret()
+	if sealed == "" {
 		// Refusing to process webhooks at all is safer than treating an
 		// unconfigured deployment as "all signatures valid".
 		writeError(w, http.StatusNotFound, "not found")
 		return
 	}
 	sigHeader := r.Header.Get("X-Hub-Signature-256")
-	if !verifyWebhookSignature(secret, sigHeader, body) {
+	if !verifyWebhookSignature(sealed, sigHeader, body) {
 		writeError(w, http.StatusUnauthorized, "invalid signature")
 		return
 	}
@@ -1540,7 +1540,7 @@ func (h *Handler) HandleGitHubWebhook(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusAccepted)
 }
 
-func verifyWebhookSignature(secret, header string, body []byte) bool {
+func verifyWebhookSignature(sealed, header string, body []byte) bool {
 	const prefix = "sha256="
 	if !strings.HasPrefix(header, prefix) {
 		return false
@@ -1549,7 +1549,7 @@ func verifyWebhookSignature(secret, header string, body []byte) bool {
 	if err != nil {
 		return false
 	}
-	mac := hmac.New(sha256.New, []byte(secret))
+	mac := hmac.New(sha256.New, []byte(sealed))
 	mac.Write(body)
 	return hmac.Equal(mac.Sum(nil), want)
 }

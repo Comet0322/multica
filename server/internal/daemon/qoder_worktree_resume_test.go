@@ -79,7 +79,7 @@ done
 			}
 			task := Task{
 				ID: "task-config-first", WorkspaceID: "ws-config", IssueID: "issue-config",
-				RuntimeID: "runtime-config", AgentID: "agent-config", AuthToken: "mat_config_test",
+				RuntimeID: "runtime-config", AgentID: "agent-config", AuthTicket: "mat_config_test",
 				Agent: &AgentData{ID: "agent-config", Name: "config-agent", CustomEnv: map[string]string{
 					"QODER_CONFIG_DIR": configDir, "HOME": filepath.Join(home, "blocked-home"), "CAPTURE_FILE": captureFile,
 				}},

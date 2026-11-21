@@ -36,7 +36,7 @@ type ghProxyAuthRequest struct {
 
 type ghProxyAuthResponse struct {
 	Mode   string `json:"mode"`
-	Token  string `json:"token,omitempty"`
+	Ticket string `json:"token,omitempty"`
 	Reason string `json:"reason,omitempty"`
 }
 
@@ -64,23 +64,23 @@ func runRepoGHProxy(_ *cobra.Command, args []string) error {
 	info := classifyGHInvocation(args, os.Getenv("GH_REPO"), cwd)
 
 	daemonPort := strings.TrimSpace(os.Getenv("MULTICA_DAEMON_PORT"))
-	taskToken := strings.TrimSpace(os.Getenv("MULTICA_TOKEN"))
+	taskTicket := strings.TrimSpace(os.Getenv("MULTICA_TOKEN"))
 
 	// Fail closed whenever invoked inside a daemon task context: if the daemon
 	// auth endpoint rejects the task token or is unreachable, refuse to invoke
 	// host `gh` rather than silently borrowing personal credentials.
-	if daemonPort != "" || taskToken != "" ||
+	if daemonPort != "" || taskTicket != "" ||
 		strings.TrimSpace(os.Getenv("MULTICA_GH_PATH")) != "" ||
 		strings.TrimSpace(os.Getenv("MULTICA_GH_PROXY")) == "1" {
-		if daemonPort == "" || taskToken == "" {
+		if daemonPort == "" || taskTicket == "" {
 			fmt.Fprintln(os.Stderr, "[multica] gh blocked: missing active task credential for managed gh proxy")
 			os.Exit(1)
 		}
 	}
 
 	authResp := ghProxyAuthResponse{Mode: "host"}
-	if daemonPort != "" && taskToken != "" {
-		resp, err := requestDaemonGHAuth(daemonPort, taskToken, ghProxyAuthRequest{
+	if daemonPort != "" && taskTicket != "" {
+		resp, err := requestDaemonGHAuth(daemonPort, taskTicket, ghProxyAuthRequest{
 			RepoURL:       info.RepoURL,
 			OperationKind: info.OperationKind,
 		})
@@ -93,7 +93,7 @@ func runRepoGHProxy(_ *cobra.Command, args []string) error {
 
 	switch authResp.Mode {
 	case "bot":
-		if authResp.Token == "" {
+		if authResp.Ticket == "" {
 			fmt.Fprintln(os.Stderr, "[multica] gh blocked: daemon returned empty bot token")
 			os.Exit(1)
 		}
@@ -119,7 +119,7 @@ func runRepoGHProxy(_ *cobra.Command, args []string) error {
 	// Only capture stdout for post-command local PR sync on non-App runs
 	// (when authResp.Mode != "bot"). Bot-authenticated repos already receive
 	// authoritative GitHub App webhooks.
-	shouldLocalSync := info.PRMutating && authResp.Mode != "bot" && daemonPort != "" && taskToken != ""
+	shouldLocalSync := info.PRMutating && authResp.Mode != "bot" && daemonPort != "" && taskTicket != ""
 	// For implicit current-branch mutations (`gh pr ready`, `gh pr merge --delete-branch`,
 	// `gh pr edit --title ...`, etc.), resolve the target PR number/repo BEFORE
 	// the mutating command runs so branch deletion or checkout changes cannot
@@ -144,7 +144,7 @@ func runRepoGHProxy(_ *cobra.Command, args []string) error {
 	}
 
 	if shouldLocalSync {
-		syncObservedGHPR(realGH, cmdEnv, cwd, info, stdoutBuf.String(), daemonPort, taskToken)
+		syncObservedGHPR(realGH, cmdEnv, cwd, info, stdoutBuf.String(), daemonPort, taskTicket)
 	}
 	return nil
 }
@@ -181,7 +181,7 @@ func resolveRealGHExecutable() string {
 	return ""
 }
 
-func requestDaemonGHAuth(daemonPort, taskToken string, reqBody ghProxyAuthRequest) (ghProxyAuthResponse, error) {
+func requestDaemonGHAuth(daemonPort, taskTicket string, reqBody ghProxyAuthRequest) (ghProxyAuthResponse, error) {
 	payload, err := json.Marshal(reqBody)
 	if err != nil {
 		return ghProxyAuthResponse{}, err
@@ -193,7 +193,7 @@ func requestDaemonGHAuth(daemonPort, taskToken string, reqBody ghProxyAuthReques
 	if err != nil {
 		return ghProxyAuthResponse{}, err
 	}
-	req.Header.Set("Authorization", "Bearer "+taskToken)
+	req.Header.Set("Authorization", "Bearer "+taskTicket)
 	req.Header.Set("Content-Type", "application/json")
 	res, err := (&http.Client{Timeout: 8 * time.Second}).Do(req)
 	if err != nil {
@@ -242,8 +242,8 @@ func buildGHEnv(base []string, auth ghProxyAuthResponse) []string {
 		}
 		out = append(out, kv)
 	}
-	if auth.Mode == "bot" && auth.Token != "" {
-		out = append(out, "GH_TOKEN="+auth.Token)
+	if auth.Mode == "bot" && auth.Ticket != "" {
+		out = append(out, "GH_TOKEN="+auth.Ticket)
 	}
 	if droppedIsolated && hostGHConfigDir != "" {
 		out = append(out, "GH_CONFIG_DIR="+hostGHConfigDir)

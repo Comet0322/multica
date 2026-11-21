@@ -98,9 +98,9 @@ func runAuthLoginRemote(cmd *cobra.Command, in io.Reader) error {
 			continue
 		}
 
-		jwtToken, err := exchangeRemoteLoginCode(client, code, verifier)
+		jwtTicket, err := exchangeRemoteLoginCode(client, code, verifier)
 		if err == nil {
-			return finishBrowserLogin(cmd, serverURL, appURL, jwtToken)
+			return finishBrowserLogin(cmd, serverURL, appURL, jwtTicket)
 		}
 		var httpErr *cli.HTTPError
 		if errors.As(err, &httpErr) {
@@ -123,7 +123,7 @@ func exchangeRemoteLoginCode(client *cli.APIClient, code, verifier string) (stri
 	ctx, cancel := cli.APIContext(context.Background())
 	defer cancel()
 	var resp struct {
-		Token string `json:"token"`
+		Ticket string `json:"token"`
 	}
 	if err := client.PostJSON(ctx, "/auth/cli-login", map[string]string{
 		"code":          code,
@@ -131,8 +131,8 @@ func exchangeRemoteLoginCode(client *cli.APIClient, code, verifier string) (stri
 	}, &resp); err != nil {
 		return "", err
 	}
-	if resp.Token == "" {
+	if resp.Ticket == "" {
 		return "", fmt.Errorf("server returned no session token")
 	}
-	return resp.Token, nil
+	return resp.Ticket, nil
 }

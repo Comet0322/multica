@@ -102,12 +102,12 @@ func TestIssueQoderRepositoryTokenSingleRepositoryScope(t *testing.T) {
 		})
 	})
 
-	token, gotInstallation, err := testHandler.issueQoderRepositoryToken(context.Background(), testWorkspaceID, "acme", "app")
+	ticket, gotInstallation, err := testHandler.issueQoderRepositoryToken(context.Background(), testWorkspaceID, "acme", "app")
 	if err != nil {
 		t.Fatalf("issueQoderRepositoryToken: %v", err)
 	}
-	if token != "ghs_one_repo" || gotInstallation != installationID {
-		t.Fatalf("token=%q installation=%d", token, gotInstallation)
+	if ticket != "ghs_one_repo" || gotInstallation != installationID {
+		t.Fatalf("token=%q installation=%d", ticket, gotInstallation)
 	}
 	if len(requestBodies) != 1 {
 		t.Fatalf("expected one token request, got %d", len(requestBodies))
@@ -190,9 +190,9 @@ func TestManagedAgentRepositoryTokenRequestsOnlyGrantedOptionalPermissions(t *te
 					"repositories": []map[string]any{{"name": "app", "owner": map[string]any{"login": "acme"}}},
 				})
 			})
-			token, err := testHandler.issueWorkspaceRepositoriesToken(context.Background(), testWorkspaceID, "acme", []string{"app"})
-			if err != nil || token != "ghs_granted" {
-				t.Fatalf("issueWorkspaceRepositoriesToken = (%q, %v)", token, err)
+			ticket, err := testHandler.issueWorkspaceRepositoriesToken(context.Background(), testWorkspaceID, "acme", []string{"app"})
+			if err != nil || ticket != "ghs_granted" {
+				t.Fatalf("issueWorkspaceRepositoriesToken = (%q, %v)", ticket, err)
 			}
 			want := map[string]string{}
 			for k, v := range core {
@@ -218,11 +218,11 @@ func TestManagedAgentRepositoryTokenUnreadableInstallation(t *testing.T) {
 	for _, tc := range []struct {
 		name          string
 		issuesGranted bool
-		wantToken     string
+		wantTicket    string
 		wantRequests  int
 	}{
-		{name: "issues granted", issuesGranted: true, wantToken: "ghs_with_issues", wantRequests: 1},
-		{name: "issues refused", issuesGranted: false, wantToken: "ghs_core_only", wantRequests: 2},
+		{name: "issues granted", issuesGranted: true, wantTicket: "ghs_with_issues", wantRequests: 1},
+		{name: "issues refused", issuesGranted: false, wantTicket: "ghs_core_only", wantRequests: 2},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var requested []map[string]string
@@ -237,23 +237,23 @@ func TestManagedAgentRepositoryTokenUnreadableInstallation(t *testing.T) {
 					t.Errorf("decode request: %v", err)
 				}
 				requested = append(requested, body.Permissions)
-				token := "ghs_core_only"
+				ticket := "ghs_core_only"
 				if _, ok := body.Permissions["issues"]; ok {
 					if !tc.issuesGranted {
 						writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"message": "The permissions requested are not granted to this installation."})
 						return
 					}
-					token = "ghs_with_issues"
+					ticket = "ghs_with_issues"
 				}
 				writeJSON(w, http.StatusCreated, map[string]any{
-					"token":        token,
+					"token":        ticket,
 					"repositories": []map[string]any{{"name": "app", "owner": map[string]any{"login": "acme"}}},
 				})
 			})
 
-			token, err := testHandler.issueWorkspaceRepositoriesToken(context.Background(), testWorkspaceID, "acme", []string{"app"})
-			if err != nil || token != tc.wantToken {
-				t.Fatalf("issueWorkspaceRepositoriesToken = (%q, %v)", token, err)
+			ticket, err := testHandler.issueWorkspaceRepositoriesToken(context.Background(), testWorkspaceID, "acme", []string{"app"})
+			if err != nil || ticket != tc.wantTicket {
+				t.Fatalf("issueWorkspaceRepositoriesToken = (%q, %v)", ticket, err)
 			}
 			if len(requested) != tc.wantRequests {
 				t.Fatalf("expected %d token requests, got %v", tc.wantRequests, requested)
@@ -306,9 +306,9 @@ func TestCreateRepositoryInstallationToken_StalledInstallationRead(t *testing.T)
 
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	token, err := createRepositoryInstallationToken(ctx, "jwt", 909090, "acme", "app", managedAgentTokenOptionalPermissions)
-	if err != nil || token != "ghs_after_stall" {
-		t.Fatalf("createRepositoryInstallationToken = (%q, %v)", token, err)
+	ticket, err := createRepositoryInstallationToken(ctx, "jwt", 909090, "acme", "app", managedAgentTicketOptionalPermissions)
+	if err != nil || ticket != "ghs_after_stall" {
+		t.Fatalf("createRepositoryInstallationToken = (%q, %v)", ticket, err)
 	}
 	want := map[string]string{"contents": "write", "pull_requests": "write", "metadata": "read", "issues": "write"}
 	if len(requested) != 1 || !reflect.DeepEqual(requested[0], want) {
@@ -372,7 +372,7 @@ func TestIssueQoderRepositoryTokenRejectsWiderScope(t *testing.T) {
 			"repositories": []map[string]any{},
 		})
 	})
-	if token, _, err := testHandler.issueQoderRepositoryToken(context.Background(), testWorkspaceID, "acme", "app"); err == nil || token != "" {
-		t.Fatalf("wide-scope token accepted: token=%q err=%v", token, err)
+	if ticket, _, err := testHandler.issueQoderRepositoryToken(context.Background(), testWorkspaceID, "acme", "app"); err == nil || ticket != "" {
+		t.Fatalf("wide-scope token accepted: token=%q err=%v", ticket, err)
 	}
 }

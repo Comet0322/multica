@@ -117,8 +117,8 @@ func Auth(queries *db.Queries, patCache *auth.PATCache, cfSigner *auth.CloudFron
 			r.Header.Del("X-Agent-ID")
 			r.Header.Del("X-Task-ID")
 
-			tokenString, fromCookie := extractToken(r)
-			if tokenString == "" {
+			ticketString, fromCookie := extractToken(r)
+			if ticketString == "" {
 				slog.Debug("auth: no token found", "path", r.URL.Path)
 				http.Error(w, `{"error":"missing authorization"}`, http.StatusUnauthorized)
 				return
@@ -141,12 +141,12 @@ func Auth(queries *db.Queries, patCache *auth.PATCache, cfSigner *auth.CloudFron
 			// X-Task-ID. Human-only endpoints (e.g. agent env
 			// management) reject requests authenticated this way; see
 			// `actorSourceFromRequest`. MUL-2600.
-			if strings.HasPrefix(tokenString, "mat_") {
+			if strings.HasPrefix(ticketString, "mat_") {
 				if queries == nil {
 					http.Error(w, `{"error":"invalid token"}`, http.StatusUnauthorized)
 					return
 				}
-				hash := auth.HashToken(tokenString)
+				hash := auth.HashToken(ticketString)
 				tt, err := queries.GetTaskTokenByHash(r.Context(), hash)
 				if err != nil {
 					if errors.Is(err, pgx.ErrNoRows) {
@@ -187,19 +187,19 @@ func Auth(queries *db.Queries, patCache *auth.PATCache, cfSigner *auth.CloudFron
 				r.Header.Set("X-Actor-Source", "task_token")
 				run := NewTaskRun(tt.UserID, tt.AgentOwnerID, tt.OriginatorUserID, tt.AccountableUserID)
 				ctx := WithPrincipal(r.Context(), Principal{
-					CredentialType: CredentialTaskToken,
-					CredentialRef:  uuidToString(tt.TaskID),
-					UserID:         userID,
-					AgentID:        uuidToString(tt.AgentID),
-					TaskID:         uuidToString(tt.TaskID),
+					BadgeType: BadgeTaskTicket,
+					BadgeRef:  uuidToString(tt.TaskID),
+					UserID:    userID,
+					AgentID:   uuidToString(tt.AgentID),
+					TaskID:    uuidToString(tt.TaskID),
 				})
 				next.ServeHTTP(w, r.WithContext(WithTaskRun(ctx, run)))
 				return
 			}
 
 			// PAT: tokens starting with "mul_"
-			if strings.HasPrefix(tokenString, "mul_") {
-				patAuth, ok := resolvePAT(w, r, queries, patCache, tokenString, "pat")
+			if strings.HasPrefix(ticketString, "mul_") {
+				patAuth, ok := resolvePAT(w, r, queries, patCache, ticketString, "pat")
 				if !ok {
 					return
 				}
@@ -215,7 +215,7 @@ func Auth(queries *db.Queries, patCache *auth.PATCache, cfSigner *auth.CloudFron
 			}
 
 			// JWT
-			token, err := jwt.Parse(tokenString, func(token *jwt.Token) (any, error) {
+			token, err := jwt.Parse(ticketString, func(token *jwt.Token) (any, error) {
 				if _, ok := token.Method.(*jwt.SigningMethodHMAC); !ok {
 					return nil, jwt.ErrSignatureInvalid
 				}
@@ -267,16 +267,16 @@ func sessionPrincipal(claims jwt.MapClaims, fromCookie bool) Principal {
 	sub, _ := claims["sub"].(string)
 	client, _ := claims[auth.SessionClientClaim].(string)
 	p := Principal{
-		CredentialType: CredentialSessionBearer,
-		UserID:         sub,
-		Client:         client,
+		BadgeType: BadgeSessionCarrier,
+		UserID:    sub,
+		Client:    client,
 	}
 	if fromCookie {
-		p.CredentialType = CredentialSessionCookie
+		p.BadgeType = BadgeSessionCookie
 	}
 	if sid, _ := claims["sid"].(string); sid != "" {
 		sum := sha256.Sum256([]byte(sid))
-		p.CredentialRef = "sid:" + hex.EncodeToString(sum[:8])
+		p.BadgeRef = "sid:" + hex.EncodeToString(sum[:8])
 	}
 	return p
 }
@@ -286,23 +286,23 @@ func sessionPrincipal(claims jwt.MapClaims, fromCookie bool) Principal {
 // public prefix, the same value the token list shows.
 func patPrincipal(pat PATAuth) Principal {
 	p := Principal{
-		CredentialType: CredentialPAT,
-		CredentialRef:  pat.TokenPrefix,
-		UserID:         pat.UserID,
+		BadgeType: BadgePAT,
+		BadgeRef:  pat.TicketPrefix,
+		UserID:    pat.UserID,
 	}
 	if pat.AuthType == "oauth" {
-		p.CredentialType = CredentialMCPOAuth
+		p.BadgeType = BadgeMCPOAuth
 	}
 	return p
 }
 
 // extractToken returns the bearer token and whether it came from a cookie.
 // Priority: Authorization header > multica_auth cookie.
-func extractToken(r *http.Request) (token string, fromCookie bool) {
+func extractToken(r *http.Request) (ticket string, fromCookie bool) {
 	if authHeader := r.Header.Get("Authorization"); authHeader != "" {
-		tokenString := strings.TrimPrefix(authHeader, "Bearer ")
-		if tokenString != authHeader {
-			return tokenString, false
+		ticketString := strings.TrimPrefix(authHeader, "Bearer ")
+		if ticketString != authHeader {
+			return ticketString, false
 		}
 	}
 
@@ -316,20 +316,20 @@ func extractToken(r *http.Request) (token string, fromCookie bool) {
 // resolvePAT validates a raw mul_ Personal Access Token against patCache and
 // Postgres, applies deleted/suspended/allowlist checks, and returns its verified
 // authorization metadata. Writes an HTTP error and returns ok=false on failure.
-func resolvePAT(w http.ResponseWriter, r *http.Request, queries *db.Queries, patCache *auth.PATCache, tokenString, authPath string) (PATAuth, bool) {
-	hash := auth.HashToken(tokenString)
+func resolvePAT(w http.ResponseWriter, r *http.Request, queries *db.Queries, patCache *auth.PATCache, ticketString, authPath string) (PATAuth, bool) {
+	hash := auth.HashToken(ticketString)
 
 	if entry, ok := patCache.GetEntry(r.Context(), hash); ok {
 		if rejectDeniedUser(w, r, entry.UserID, "", authPath+"_cache") {
 			return PATAuth{}, false
 		}
 		return PATAuth{
-			UserID:      entry.UserID,
-			TokenID:     entry.TokenID,
-			TokenName:   entry.TokenName,
-			TokenPrefix: entry.TokenPrefix,
-			Scopes:      entry.Scopes,
-			WorkspaceID: entry.WorkspaceID,
+			UserID:       entry.UserID,
+			TicketID:     entry.TicketID,
+			TicketName:   entry.TicketName,
+			TicketPrefix: entry.TicketPrefix,
+			Scopes:       entry.Scopes,
+			WorkspaceID:  entry.WorkspaceID,
 		}, true
 	}
 
@@ -363,12 +363,12 @@ func resolvePAT(w http.ResponseWriter, r *http.Request, queries *db.Queries, pat
 		wsID = uuidToString(pat.WorkspaceID)
 	}
 	entry := auth.CachedPAT{
-		UserID:      userID,
-		TokenID:     uuidToString(pat.ID),
-		TokenName:   pat.Name,
-		TokenPrefix: pat.TokenPrefix,
-		Scopes:      pat.Scopes,
-		WorkspaceID: wsID,
+		UserID:       userID,
+		TicketID:     uuidToString(pat.ID),
+		TicketName:   pat.Name,
+		TicketPrefix: pat.TicketPrefix,
+		Scopes:       pat.Scopes,
+		WorkspaceID:  wsID,
 	}
 
 	var expiresAt time.Time
@@ -382,12 +382,12 @@ func resolvePAT(w http.ResponseWriter, r *http.Request, queries *db.Queries, pat
 	go queries.UpdatePersonalAccessTokenLastUsed(context.Background(), pat.ID)
 
 	return PATAuth{
-		UserID:      userID,
-		TokenID:     entry.TokenID,
-		TokenName:   pat.Name,
-		TokenPrefix: pat.TokenPrefix,
-		Scopes:      pat.Scopes,
-		WorkspaceID: wsID,
+		UserID:       userID,
+		TicketID:     entry.TicketID,
+		TicketName:   pat.Name,
+		TicketPrefix: pat.TicketPrefix,
+		Scopes:       pat.Scopes,
+		WorkspaceID:  wsID,
 	}, true
 }
 
@@ -426,9 +426,9 @@ func MCPAuthWithPublicURL(queries *db.Queries, patCache *auth.PATCache, publicAP
 			}
 
 			authHeader := r.Header.Get("Authorization")
-			tokenString, ok := strings.CutPrefix(authHeader, "Bearer ")
-			tokenString = strings.TrimSpace(tokenString)
-			if !ok || tokenString == "" {
+			ticketString, ok := strings.CutPrefix(authHeader, "Bearer ")
+			ticketString = strings.TrimSpace(ticketString)
+			if !ok || ticketString == "" {
 				w.Header().Set("WWW-Authenticate", wwwChallenge(""))
 				writeError(w, http.StatusUnauthorized, "missing bearer token")
 				return
@@ -436,15 +436,15 @@ func MCPAuthWithPublicURL(queries *db.Queries, patCache *auth.PATCache, publicAP
 
 			var patAuth PATAuth
 			switch {
-			case strings.HasPrefix(tokenString, "moa_"):
-				resolved, resolvedOK := resolveMCPOAuthAccessToken(w, r, queries, tokenString, wwwChallenge("invalid_token"))
+			case strings.HasPrefix(ticketString, "moa_"):
+				resolved, resolvedOK := resolveMCPOAuthAccessToken(w, r, queries, ticketString, wwwChallenge("invalid_token"))
 				if !resolvedOK {
 					return
 				}
 				patAuth = resolved
-			case strings.HasPrefix(tokenString, "mul_"):
+			case strings.HasPrefix(ticketString, "mul_"):
 				w.Header().Set("WWW-Authenticate", wwwChallenge("invalid_token"))
-				resolved, resolvedOK := resolvePAT(w, r, queries, patCache, tokenString, "mcp_pat")
+				resolved, resolvedOK := resolvePAT(w, r, queries, patCache, ticketString, "mcp_pat")
 				if !resolvedOK {
 					return
 				}
@@ -470,13 +470,13 @@ func MCPAuthWithPublicURL(queries *db.Queries, patCache *auth.PATCache, publicAP
 	}
 }
 
-func resolveMCPOAuthAccessToken(w http.ResponseWriter, r *http.Request, queries *db.Queries, rawToken, wwwAuthenticate string) (PATAuth, bool) {
+func resolveMCPOAuthAccessToken(w http.ResponseWriter, r *http.Request, queries *db.Queries, rawTicket, wwwAuthenticate string) (PATAuth, bool) {
 	if queries == nil {
 		w.Header().Set("WWW-Authenticate", wwwAuthenticate)
 		writeError(w, http.StatusUnauthorized, "invalid or expired token")
 		return PATAuth{}, false
 	}
-	hash := auth.HashToken(rawToken)
+	hash := auth.HashToken(rawTicket)
 	row, err := queries.GetActiveMCPOAuthAccessTokenByHash(r.Context(), hash)
 	if err != nil {
 		w.Header().Set("WWW-Authenticate", wwwAuthenticate)
@@ -494,13 +494,13 @@ func resolveMCPOAuthAccessToken(w http.ResponseWriter, r *http.Request, queries 
 	}(row.GrantID)
 
 	return PATAuth{
-		UserID:      userID,
-		TokenPrefix: row.TokenPrefix,
-		Scopes:      row.Scopes,
-		WorkspaceID: uuidToString(row.WorkspaceID),
-		AuthType:    "oauth",
-		GrantID:     uuidToString(row.GrantID),
-		ClientName:  row.ClientName,
+		UserID:       userID,
+		TicketPrefix: row.TicketPrefix,
+		Scopes:       row.Scopes,
+		WorkspaceID:  uuidToString(row.WorkspaceID),
+		AuthType:     "oauth",
+		GrantID:      uuidToString(row.GrantID),
+		ClientName:   row.ClientName,
 	}, true
 }
 

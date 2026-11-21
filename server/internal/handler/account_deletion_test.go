@@ -249,9 +249,9 @@ func TestAccountDeletionEndToEnd(t *testing.T) {
 
 	// Every credential minted before the deletion is refused.
 	protected := middleware.Auth(testHandler.Queries, nil, nil)(http.HandlerFunc(testHandler.GetMe))
-	for _, token := range []string{session, pat} {
+	for _, ticket := range []string{session, pat} {
 		req := testutil.JSONRequest(http.MethodGet, "/api/me", nil)
-		req.Header.Set("Authorization", "Bearer "+token)
+		req.Header.Set("Authorization", "Bearer "+ticket)
 		testutil.Call(t, protected.ServeHTTP, req).Want(http.StatusUnauthorized)
 	}
 

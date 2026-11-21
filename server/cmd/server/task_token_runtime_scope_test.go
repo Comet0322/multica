@@ -48,7 +48,7 @@ func TestTaskTokenCannotAccessRuntimesInOtherWorkspace(t *testing.T) {
 		"originator_user_id":  db.UserID,
 		"accountable_user_id": db.UserID,
 	})
-	tokenA := mintInboxTaskToken(t, db, taskA, agentA)
+	ticketA := mintInboxTaskToken(t, db, taskA, agentA)
 
 	runtimeB := db.Runtime(t, "Runtime B", dbfx.Cols{
 		"workspace_id": wsB,
@@ -67,7 +67,7 @@ func TestTaskTokenCannotAccessRuntimesInOtherWorkspace(t *testing.T) {
 
 	router, _ := NewRouterWithOptions(testPool, realtime.NewHub(), events.New(), analytics.NoopClient{}, nil, RouterOptions{})
 
-	call := func(token, workspaceHeader, method, path string, body any) *httptest.ResponseRecorder {
+	call := func(ticket, workspaceHeader, method, path string, body any) *httptest.ResponseRecorder {
 		var reader *bytes.Reader
 		if body == nil {
 			reader = bytes.NewReader(nil)
@@ -79,7 +79,7 @@ func TestTaskTokenCannotAccessRuntimesInOtherWorkspace(t *testing.T) {
 			reader = bytes.NewReader(raw)
 		}
 		req := httptest.NewRequest(method, path, reader)
-		req.Header.Set("Authorization", "Bearer "+token)
+		req.Header.Set("Authorization", "Bearer "+ticket)
 		if workspaceHeader != "" {
 			req.Header.Set("X-Workspace-ID", workspaceHeader)
 		}
@@ -138,7 +138,7 @@ func TestTaskTokenCannotAccessRuntimesInOtherWorkspace(t *testing.T) {
 			if rt.method == http.MethodPost || rt.method == http.MethodPatch {
 				body = routeBody(rt.pattern)
 			}
-			rec := call(tokenA, wsHeader, rt.method, path, body)
+			rec := call(ticketA, wsHeader, rt.method, path, body)
 			if rec.Code != http.StatusNotFound {
 				t.Errorf("task token (wsHeader=%q) %s %s: status %d, want 404: %s", wsHeader, rt.method, path, rec.Code, rec.Body)
 			}
@@ -155,10 +155,10 @@ func TestTaskTokenCannotAccessRuntimesInOtherWorkspace(t *testing.T) {
 	}
 
 	// Same-workspace task token controls still succeed.
-	if rec := call(tokenA, wsA, http.MethodGet, "/api/runtimes/"+runtimeA+"/usage", nil); rec.Code != http.StatusOK {
+	if rec := call(ticketA, wsA, http.MethodGet, "/api/runtimes/"+runtimeA+"/usage", nil); rec.Code != http.StatusOK {
 		t.Fatalf("same-workspace task token GET usage: status %d, want 200: %s", rec.Code, rec.Body)
 	}
-	if rec := call(tokenA, wsA, http.MethodPatch, "/api/runtimes/"+runtimeA, map[string]any{"custom_name": "Renamed A"}); rec.Code != http.StatusOK {
+	if rec := call(ticketA, wsA, http.MethodPatch, "/api/runtimes/"+runtimeA, map[string]any{"custom_name": "Renamed A"}); rec.Code != http.StatusOK {
 		t.Fatalf("same-workspace task token PATCH: status %d, want 200: %s", rec.Code, rec.Body)
 	}
 
@@ -175,7 +175,7 @@ func TestTaskTokenCannotAccessRuntimesInOtherWorkspace(t *testing.T) {
 		{http.MethodPost, restart, restartBody},
 		{http.MethodPost, restart + "/" + restartID + "/cancel", nil},
 	} {
-		if rec := call(tokenA, wsA, route.method, route.path, route.body); rec.Code != http.StatusForbidden {
+		if rec := call(ticketA, wsA, route.method, route.path, route.body); rec.Code != http.StatusForbidden {
 			t.Errorf("same-workspace task token %s %s: status %d, want 403: %s", route.method, route.path, rec.Code, rec.Body)
 		}
 	}

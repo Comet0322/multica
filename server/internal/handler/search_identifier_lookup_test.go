@@ -171,7 +171,7 @@ func TestIssueSearch_IdentifierPointLookupHidesPrivateProjects(t *testing.T) {
 		SELECT w.issue_prefix || '-' || i.number
 		FROM issue i JOIN workspace w ON w.id = i.workspace_id
 		WHERE i.id = $1
-	`, f.secretIssue).Scan(&identifier); err != nil {
+	`, f.sealedIssue).Scan(&identifier); err != nil {
 		t.Fatalf("load secret identifier: %v", err)
 	}
 
@@ -179,7 +179,7 @@ func TestIssueSearch_IdentifierPointLookupHidesPrivateProjects(t *testing.T) {
 		userID string
 		want   []string
 	}{
-		{f.insider, []string{f.secretIssue}},
+		{f.insider, []string{f.sealedIssue}},
 		{f.outsider, nil},
 		{f.outsideAdmin, nil},
 	} {

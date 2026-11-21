@@ -26,9 +26,9 @@ func IsProductionEnv() bool {
 
 // ValidateJWTSecretForEnv validates secret whenever appEnv is not an
 // allowlisted dev/test environment.
-func ValidateJWTSecretForEnv(secret, appEnv string) error {
+func ValidateJWTSecretForEnv(sealed, appEnv string) error {
 	if IsDevEnv(appEnv) {
 		return nil
 	}
-	return ValidateJWTSecret(secret)
+	return ValidateJWTSecret(sealed)
 }

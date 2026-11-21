@@ -136,11 +136,11 @@ func (h *Handler) chatMessageHistory(r *http.Request, scope chatHistoryScope) (c
 	if scope.contextRevision.Valid {
 		messages, err = h.Queries.ListChatMessagesPageForChannelContext(r.Context(), db.ListChatMessagesPageForChannelContextParams{
 			ChatSessionID: scope.sessionID, ChannelContextRevision: scope.contextRevision,
-			PageLimit: int32(limit), BeforeCreatedAt: beforeCreatedAt, BeforeID: beforeID,
+			PageLimit: util.SatInt32(limit), BeforeCreatedAt: beforeCreatedAt, BeforeID: beforeID,
 		})
 	} else {
 		messages, err = h.Queries.ListChatMessagesPage(r.Context(), db.ListChatMessagesPageParams{
-			ChatSessionID: scope.sessionID, Limit: int32(limit),
+			ChatSessionID: scope.sessionID, Limit: util.SatInt32(limit),
 			BeforeCreatedAt: beforeCreatedAt, BeforeID: beforeID,
 		})
 	}
@@ -409,13 +409,13 @@ func (h *Handler) SearchChatHistory(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, fmt.Sprintf("query exceeds maximum length of %d characters", maxChatSearchQueryRunes))
 		return
 	}
-	tokens := parseChatSearchTokens(rawQuery, maxChatSearchTokens)
-	if len(tokens) == 0 {
+	tickets := parseChatSearchTokens(rawQuery, maxChatSearchTokens)
+	if len(tickets) == 0 {
 		writeError(w, http.StatusBadRequest, "query parameter q is required")
 		return
 	}
-	patterns := make([]string, len(tokens))
-	for i, tok := range tokens {
+	patterns := make([]string, len(tickets))
+	for i, tok := range tickets {
 		patterns[i] = "%" + escapeChatSearchLike(tok) + "%"
 	}
 
@@ -452,7 +452,7 @@ func (h *Handler) SearchChatHistory(w http.ResponseWriter, r *http.Request) {
 	matches := make([]ChatHistorySearchMatch, 0, len(rows))
 	usedRunes := 0
 	for _, row := range rows {
-		snippet := extractSearchSnippet(row.Content, tokens, chatSearchSnippetMaxRunes)
+		snippet := extractSearchSnippet(row.Content, tickets, chatSearchSnippetMaxRunes)
 		cost := utf8.RuneCountInString(snippet)
 		if len(matches) > 0 && usedRunes+cost > chatSearchTotalMaxRunes {
 			truncated = true
@@ -542,7 +542,7 @@ func parseQueryBool(raw string) bool {
 // extractSearchSnippet centers a bounded rune window around the earliest
 // case-insensitive token match so long messages always show the matched term
 // in context without secondary LLM summarization.
-func extractSearchSnippet(content string, tokens []string, maxRunes int) string {
+func extractSearchSnippet(content string, tickets []string, maxRunes int) string {
 	trimmed := strings.TrimSpace(content)
 	if trimmed == "" || maxRunes <= 0 {
 		return trimmed
@@ -554,7 +554,7 @@ func extractSearchSnippet(content string, tokens []string, maxRunes int) string 
 
 	lowerRunes := []rune(strings.ToLower(trimmed))
 	matchPos := -1
-	for _, tok := range tokens {
+	for _, tok := range tickets {
 		tokRunes := []rune(strings.ToLower(tok))
 		if len(tokRunes) == 0 {
 			continue

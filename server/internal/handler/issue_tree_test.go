@@ -154,16 +154,16 @@ func TestGetIssueTree_PrivateProjectVisibility(t *testing.T) {
 		"parent_issue_id": root,
 		"status":          "todo",
 	})
-	secretChild := dbfx.Issue(t, f.marker+" tree secret child", testutil.Cols{
+	sealedChild := dbfx.Issue(t, f.marker+" tree secret child", testutil.Cols{
 		"parent_issue_id": root,
 		"project_id":      f.projectID,
 		"status":          "in_progress",
 	})
-	publicUnderSecret := dbfx.Issue(t, f.marker+" tree public under secret", testutil.Cols{
-		"parent_issue_id": secretChild,
+	publicUnderSealed := dbfx.Issue(t, f.marker+" tree public under secret", testutil.Cols{
+		"parent_issue_id": sealedChild,
 		"status":          "todo",
 	})
-	secretGrand := dbfx.Issue(t, f.marker+" tree secret grand", testutil.Cols{
+	sealedGrand := dbfx.Issue(t, f.marker+" tree secret grand", testutil.Cols{
 		"parent_issue_id": publicChild,
 		"project_id":      f.projectID,
 		"status":          "todo",
@@ -184,15 +184,15 @@ func TestGetIssueTree_PrivateProjectVisibility(t *testing.T) {
 	}
 
 	// Non-member querying publicUnderSecret stops upward walk at secretChild (visible root is itself).
-	req = withURLParam(asUser(newRequest("GET", "/api/issues/"+publicUnderSecret+"/tree?workspace_id="+testWorkspaceID, nil), f.outsider), "id", publicUnderSecret)
+	req = withURLParam(asUser(newRequest("GET", "/api/issues/"+publicUnderSealed+"/tree?workspace_id="+testWorkspaceID, nil), f.outsider), "id", publicUnderSealed)
 	var isolatedTree IssueTreeResponse
 	testutil.Call(t, testHandler.GetIssueTree, req).Want(http.StatusOK).JSON(&isolatedTree)
-	if isolatedTree.RootID != publicUnderSecret || len(isolatedTree.Nodes) != 1 || isolatedTree.Nodes[0].ParentIssueID != nil {
+	if isolatedTree.RootID != publicUnderSealed || len(isolatedTree.Nodes) != 1 || isolatedTree.Nodes[0].ParentIssueID != nil {
 		t.Fatalf("publicUnderSecret leaked hidden ancestor: %+v", isolatedTree)
 	}
 
 	// Non-member querying secretChild gets 404.
-	req = withURLParam(asUser(newRequest("GET", "/api/issues/"+secretChild+"/tree?workspace_id="+testWorkspaceID, nil), f.outsider), "id", secretChild)
+	req = withURLParam(asUser(newRequest("GET", "/api/issues/"+sealedChild+"/tree?workspace_id="+testWorkspaceID, nil), f.outsider), "id", sealedChild)
 	testutil.Call(t, testHandler.GetIssueTree, req).Want(http.StatusNotFound)
 
 	// Project member sees all 5 nodes (including secretGrand).
@@ -206,8 +206,8 @@ func TestGetIssueTree_PrivateProjectVisibility(t *testing.T) {
 	for _, n := range ownerTree.Nodes {
 		ownerIDs = append(ownerIDs, n.ID)
 	}
-	if !slices.Contains(ownerIDs, secretGrand) {
-		t.Fatalf("owner tree missing secretGrand %s", secretGrand)
+	if !slices.Contains(ownerIDs, sealedGrand) {
+		t.Fatalf("owner tree missing secretGrand %s", sealedGrand)
 	}
 }
 
@@ -363,7 +363,7 @@ func TestGetIssueTree_HiddenStartIsNotFound(t *testing.T) {
 	if err != nil {
 		t.Fatalf("outsider hidden projects: %v", err)
 	}
-	secret, err := testHandler.Queries.GetIssue(ctx, parseUUID(f.secretIssue))
+	secret, err := testHandler.Queries.GetIssue(ctx, parseUUID(f.sealedIssue))
 	if err != nil {
 		t.Fatalf("GetIssue secret: %v", err)
 	}
@@ -401,7 +401,7 @@ func TestGetIssueTree_GuestAccess(t *testing.T) {
 		"parent_issue_id": sharedUnderOther,
 	})
 	_ = dbfx.Issue(t, f.marker+" secret child", testutil.Cols{
-		"project_id":      f.secret,
+		"project_id":      f.sealed,
 		"parent_issue_id": sharedUnderOther,
 	})
 	_ = dbfx.Issue(t, f.marker+" loose child", testutil.Cols{
@@ -430,7 +430,7 @@ func TestGetIssueTree_GuestAccess(t *testing.T) {
 		issue string
 	}{
 		{"unshared workspace project", f.otherIssue},
-		{"private project", f.secretIssue},
+		{"private project", f.sealedIssue},
 		{"issue outside any project", f.looseIssue},
 	} {
 		rec := guestRequest(t, testHandler.GetIssueTree, f.guest, http.MethodGet, "/api/issues/"+tc.issue+"/tree", nil, "id", tc.issue)

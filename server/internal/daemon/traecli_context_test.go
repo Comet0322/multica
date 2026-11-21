@@ -95,7 +95,7 @@ func newTraeBriefTest(t *testing.T) (*Daemon, Task, string) {
 	}
 	task := Task{
 		ID: "test-first", WorkspaceID: "test-workspace", RuntimeID: "test-runtime",
-		AgentID: "test-agent", AuthToken: "mat_test_trae_brief", ChatSessionID: "test-chat", ChatMessage: "FIRST_TURN",
+		AgentID: "test-agent", AuthTicket: "mat_test_trae_brief", ChatSessionID: "test-chat", ChatMessage: "FIRST_TURN",
 		Agent: &AgentData{ID: "test-agent", Name: "test", Instructions: traeBriefCanary},
 	}
 	return d, task, capture

@@ -157,12 +157,12 @@ func TestRunReportsThenReseals(t *testing.T) {
 
 	// After re-sealing, the new key alone opens every value it can own.
 	assertOpens(t, f.newOnly, f.channelSecret(t), "feishu-secret")
-	var vcsToken string
+	var vcsTicket string
 	var appAccess, appRefresh []byte
-	if err := f.pool.QueryRow(ctx, `SELECT access_token_encrypted FROM vcs_connection WHERE id = $1`, f.vcsID).Scan(&vcsToken); err != nil {
+	if err := f.pool.QueryRow(ctx, `SELECT access_token_encrypted FROM vcs_connection WHERE id = $1`, f.vcsID).Scan(&vcsTicket); err != nil {
 		t.Fatal(err)
 	}
-	raw, err := base64.StdEncoding.DecodeString(vcsToken)
+	raw, err := base64.StdEncoding.DecodeString(vcsTicket)
 	if err != nil {
 		t.Fatal(err)
 	}

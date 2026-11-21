@@ -251,25 +251,25 @@ func (q *Queries) DeleteChatAppBindingsByUser(ctx context.Context, userID pgtype
 	return err
 }
 
-const deleteDaemonTokensByOwner = `-- name: DeleteDaemonTokensByOwner :many
+const deleteDaemonTicketsByOwner = `-- name: DeleteDaemonTokensByOwner :many
 DELETE FROM daemon_token
 WHERE owner_id = $1
 RETURNING token_hash
 `
 
 func (q *Queries) DeleteDaemonTokensByOwner(ctx context.Context, ownerID pgtype.UUID) ([]string, error) {
-	rows, err := q.db.Query(ctx, deleteDaemonTokensByOwner, ownerID)
+	rows, err := q.db.Query(ctx, deleteDaemonTicketsByOwner, ownerID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	items := []string{}
 	for rows.Next() {
-		var token_hash string
-		if err := rows.Scan(&token_hash); err != nil {
+		var ticket_hash string
+		if err := rows.Scan(&ticket_hash); err != nil {
 			return nil, err
 		}
-		items = append(items, token_hash)
+		items = append(items, ticket_hash)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -320,25 +320,25 @@ func (q *Queries) DeleteMCPOAuthDataByUser(ctx context.Context, userID pgtype.UU
 	return err
 }
 
-const deletePersonalAccessTokensByUser = `-- name: DeletePersonalAccessTokensByUser :many
+const deletePersonalAccessTicketsByUser = `-- name: DeletePersonalAccessTokensByUser :many
 DELETE FROM personal_access_token
 WHERE user_id = $1
 RETURNING token_hash
 `
 
 func (q *Queries) DeletePersonalAccessTokensByUser(ctx context.Context, userID pgtype.UUID) ([]string, error) {
-	rows, err := q.db.Query(ctx, deletePersonalAccessTokensByUser, userID)
+	rows, err := q.db.Query(ctx, deletePersonalAccessTicketsByUser, userID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	items := []string{}
 	for rows.Next() {
-		var token_hash string
-		if err := rows.Scan(&token_hash); err != nil {
+		var ticket_hash string
+		if err := rows.Scan(&ticket_hash); err != nil {
 			return nil, err
 		}
-		items = append(items, token_hash)
+		items = append(items, ticket_hash)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -422,13 +422,13 @@ func (q *Queries) DeletePersonalDataByUser(ctx context.Context, cancelledByID pg
 	return err
 }
 
-const deleteTaskTokensByUser = `-- name: DeleteTaskTokensByUser :exec
+const deleteTaskTicketsByUser = `-- name: DeleteTaskTokensByUser :exec
 DELETE FROM task_token
 WHERE user_id = $1
 `
 
 func (q *Queries) DeleteTaskTokensByUser(ctx context.Context, userID pgtype.UUID) error {
-	_, err := q.db.Exec(ctx, deleteTaskTokensByUser, userID)
+	_, err := q.db.Exec(ctx, deleteTaskTicketsByUser, userID)
 	return err
 }
 

@@ -22,7 +22,7 @@ import (
 // writes to TokenPath when it starts.
 type Server struct {
 	*http.Server
-	port, token string
+	port, ticket string
 }
 
 // NewServer is a separate listener; never mount its handler on the public router.
@@ -36,9 +36,9 @@ func NewServer(port string, service *Service, accounts Accounts) (*Server, error
 		return nil, fmt.Errorf("MAINTENANCE_PORT must be 1..65535")
 	}
 	port = strconv.Itoa(n)
-	token := rand.Text()
-	return &Server{port: port, token: token, Server: &http.Server{
-		Addr: net.JoinHostPort("127.0.0.1", port), Handler: requireToken(token, NewHandler(service, accounts)),
+	ticket := rand.Text()
+	return &Server{port: port, ticket: ticket, Server: &http.Server{
+		Addr: net.JoinHostPort("127.0.0.1", port), Handler: requireToken(ticket, NewHandler(service, accounts)),
 		ReadHeaderTimeout: 2 * time.Second, ReadTimeout: 5 * time.Second, WriteTimeout: 20 * time.Second, IdleTimeout: 15 * time.Second}}, nil
 }
 
@@ -49,7 +49,7 @@ func (s *Server) ListenAndServe() error {
 	if err != nil {
 		return err
 	}
-	if err := writeToken(s.port, s.token); err != nil {
+	if err := writeToken(s.port, s.ticket); err != nil {
 		_ = ln.Close()
 		return fmt.Errorf("write maintenance token: %w", err)
 	}

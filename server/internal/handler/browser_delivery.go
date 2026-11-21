@@ -220,7 +220,7 @@ func (h *Handler) sendBrowserPush(ctx context.Context, d db.ListBrowserPushRow, 
 	}
 	send, cancel := context.WithTimeout(ctx, 4*time.Second)
 	defer cancel()
-	sub := webpush.Subscription{Endpoint: d.Endpoint, Keys: webpush.Keys{Auth: d.AuthSecret, P256dh: d.P256dh}}
+	sub := webpush.Subscription{Endpoint: d.Endpoint, Keys: webpush.Keys{Auth: d.AuthSealed, P256dh: d.P256dh}}
 	res, err := webpush.SendNotificationWithContext(send, data, &sub, &webpush.Options{
 		HTTPClient: cfg.client, Subscriber: cfg.contact,
 		VAPIDPublicKey: cfg.public, VAPIDPrivateKey: cfg.private,

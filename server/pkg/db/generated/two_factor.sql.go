@@ -48,8 +48,8 @@ WHERE token_hash = $1
 `
 
 // Single use: only the request that flips consumed_at gets a session.
-func (q *Queries) CompleteLoginChallenge(ctx context.Context, tokenHash string) (int64, error) {
-	result, err := q.db.Exec(ctx, completeLoginChallenge, tokenHash)
+func (q *Queries) CompleteLoginChallenge(ctx context.Context, ticketHash string) (int64, error) {
+	result, err := q.db.Exec(ctx, completeLoginChallenge, ticketHash)
 	if err != nil {
 		return 0, err
 	}
@@ -93,17 +93,17 @@ RETURNING token_hash, user_id, first_factor, attempts, expires_at, consumed_at, 
 `
 
 type ConsumeLoginChallengeAttemptParams struct {
-	TokenHash   string `json:"token_hash"`
+	TicketHash  string `json:"token_hash"`
 	MaxAttempts int32  `json:"max_attempts"`
 }
 
 // Claims one attempt on a live pending sign-in before the second factor is
 // checked, so concurrent requests cannot exceed the attempt ceiling.
 func (q *Queries) ConsumeLoginChallengeAttempt(ctx context.Context, arg ConsumeLoginChallengeAttemptParams) (AuthLoginChallenge, error) {
-	row := q.db.QueryRow(ctx, consumeLoginChallengeAttempt, arg.TokenHash, arg.MaxAttempts)
+	row := q.db.QueryRow(ctx, consumeLoginChallengeAttempt, arg.TicketHash, arg.MaxAttempts)
 	var i AuthLoginChallenge
 	err := row.Scan(
-		&i.TokenHash,
+		&i.TicketHash,
 		&i.UserID,
 		&i.FirstFactor,
 		&i.Attempts,
@@ -164,7 +164,7 @@ VALUES (
 `
 
 type CreateLoginChallengeParams struct {
-	TokenHash   string      `json:"token_hash"`
+	TicketHash  string      `json:"token_hash"`
 	UserID      pgtype.UUID `json:"user_id"`
 	FirstFactor string      `json:"first_factor"`
 	TtlSeconds  float64     `json:"ttl_seconds"`
@@ -172,7 +172,7 @@ type CreateLoginChallengeParams struct {
 
 func (q *Queries) CreateLoginChallenge(ctx context.Context, arg CreateLoginChallengeParams) error {
 	_, err := q.db.Exec(ctx, createLoginChallenge,
-		arg.TokenHash,
+		arg.TicketHash,
 		arg.UserID,
 		arg.FirstFactor,
 		arg.TtlSeconds,
@@ -443,16 +443,16 @@ WHERE token_hash = $1
 `
 
 type GetLiveLoginChallengeParams struct {
-	TokenHash   string `json:"token_hash"`
+	TicketHash  string `json:"token_hash"`
 	MaxAttempts int32  `json:"max_attempts"`
 }
 
 // Reads a pending sign-in without using up one of its attempts.
 func (q *Queries) GetLiveLoginChallenge(ctx context.Context, arg GetLiveLoginChallengeParams) (AuthLoginChallenge, error) {
-	row := q.db.QueryRow(ctx, getLiveLoginChallenge, arg.TokenHash, arg.MaxAttempts)
+	row := q.db.QueryRow(ctx, getLiveLoginChallenge, arg.TicketHash, arg.MaxAttempts)
 	var i AuthLoginChallenge
 	err := row.Scan(
-		&i.TokenHash,
+		&i.TicketHash,
 		&i.UserID,
 		&i.FirstFactor,
 		&i.Attempts,

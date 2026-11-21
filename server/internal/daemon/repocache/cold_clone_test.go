@@ -25,8 +25,8 @@ func TestSyncSerializesColdClonesAcrossWorkspaces(t *testing.T) {
 	release := make(chan struct{})
 	var requests atomic.Int32
 	remote := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		user, password, ok := r.BasicAuth()
-		if !ok || (user != "first" && user != "second") || password != user {
+		user, phrase, ok := r.BasicAuth()
+		if !ok || (user != "first" && user != "second") || phrase != user {
 			w.Header().Set("WWW-Authenticate", `Basic realm="fixture"`)
 			w.WriteHeader(http.StatusUnauthorized)
 			return

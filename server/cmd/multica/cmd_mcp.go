@@ -41,7 +41,7 @@ func init() {
 
 type mcpBridgeConfig struct {
 	EndpointURL     string
-	Token           string
+	Ticket          string
 	WorkspaceHeader string // X-Workspace-ID when default workspace is a UUID
 	ClientVersion   string
 	HTTPClient      *http.Client
@@ -53,12 +53,12 @@ func runMCPBridge(cmd *cobra.Command, _ []string) error {
 		return fmt.Errorf("no Multica server URL configured; run 'multica login' or set MULTICA_SERVER_URL")
 	}
 
-	token, _ := cmd.Flags().GetString("token")
-	token = strings.TrimSpace(token)
-	if token == "" {
-		token = strings.TrimSpace(resolveToken(cmd))
+	ticket, _ := cmd.Flags().GetString("token")
+	ticket = strings.TrimSpace(ticket)
+	if ticket == "" {
+		ticket = strings.TrimSpace(resolveToken(cmd))
 	}
-	if token == "" {
+	if ticket == "" {
 		return fmt.Errorf("not authenticated; run 'multica login' or pass --token / MULTICA_TOKEN")
 	}
 
@@ -68,11 +68,11 @@ func runMCPBridge(cmd *cobra.Command, _ []string) error {
 		workspaceFlag = strings.TrimSpace(resolveWorkspaceID(cmd))
 	}
 
-	cfg := buildMCPBridgeConfig(serverURL, token, workspaceFlag, version, nil)
+	cfg := buildMCPBridgeConfig(serverURL, ticket, workspaceFlag, version, nil)
 	return serveMCPStdio(cmd.Context(), os.Stdin, os.Stdout, os.Stderr, cfg)
 }
 
-func buildMCPBridgeConfig(serverURL, token, workspaceSelector, clientVersion string, httpClient *http.Client) mcpBridgeConfig {
+func buildMCPBridgeConfig(serverURL, ticket, workspaceSelector, clientVersion string, httpClient *http.Client) mcpBridgeConfig {
 	base := strings.TrimRight(normalizeAPIBaseURL(serverURL), "/")
 	endpoint := base + "/mcp"
 	wsHeader := ""
@@ -94,7 +94,7 @@ func buildMCPBridgeConfig(serverURL, token, workspaceSelector, clientVersion str
 	}
 	return mcpBridgeConfig{
 		EndpointURL:     endpoint,
-		Token:           token,
+		Ticket:          ticket,
 		WorkspaceHeader: wsHeader,
 		ClientVersion:   clientVersion,
 		HTTPClient:      httpClient,
@@ -170,7 +170,7 @@ func forwardMCPMessage(ctx context.Context, cfg mcpBridgeConfig, payload []byte,
 		}
 		return err
 	}
-	req.Header.Set("Authorization", "Bearer "+cfg.Token)
+	req.Header.Set("Authorization", "Bearer "+cfg.Ticket)
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "application/json")
 	mcpClient := strings.TrimSpace(clientName)

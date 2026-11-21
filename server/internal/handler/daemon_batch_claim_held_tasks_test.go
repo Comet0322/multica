@@ -78,8 +78,8 @@ func TestClaimTasksByRuntime_HeldTaskIDsRedeliversLostClaims(t *testing.T) {
 	if len(resp.Tasks) != 1 || resp.Tasks[0].ID != pinnedTask {
 		t.Fatalf("recovery redelivered %+v, want only the pinned runtime's task %s", resp.Tasks, pinnedTask)
 	}
-	if !strings.HasPrefix(resp.Tasks[0].AuthToken, "mat_") {
-		t.Fatalf("redelivered task has no task token: %q", resp.Tasks[0].AuthToken)
+	if !strings.HasPrefix(resp.Tasks[0].AuthTicket, "mat_") {
+		t.Fatalf("redelivered task has no task token: %q", resp.Tasks[0].AuthTicket)
 	}
 	after, err := testHandler.Queries.GetAgentTask(ctx, util.MustParseUUID(pinnedTask))
 	if err != nil {

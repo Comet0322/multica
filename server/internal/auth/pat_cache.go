@@ -37,12 +37,12 @@ const (
 
 // CachedPAT holds the authorization attributes cached for a Personal Access Token.
 type CachedPAT struct {
-	UserID      string   `json:"u"`
-	TokenID     string   `json:"i,omitempty"`
-	TokenName   string   `json:"n,omitempty"`
-	TokenPrefix string   `json:"p,omitempty"`
-	Scopes      []string `json:"s,omitempty"`
-	WorkspaceID string   `json:"w,omitempty"`
+	UserID       string   `json:"u"`
+	TicketID     string   `json:"i,omitempty"`
+	TicketName   string   `json:"n,omitempty"`
+	TicketPrefix string   `json:"p,omitempty"`
+	Scopes       []string `json:"s,omitempty"`
+	WorkspaceID  string   `json:"w,omitempty"`
 }
 
 // PATCache caches resolved PAT lookups in Redis. A nil *PATCache is safe

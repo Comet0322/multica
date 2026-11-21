@@ -89,17 +89,17 @@ func TestPublicMCPGetIssuePagesLongDiscussion(t *testing.T) {
 	}
 
 	router, _ := NewRouterWithOptions(testPool, realtime.NewHub(), events.New(), analytics.NoopClient{}, nil, RouterOptions{})
-	ownerToken := mintScopedPATDirect(t, fx.UserID, []string{auth.PATScopeMCPRead}, fx.WorkspaceID)
-	outsiderToken := mintScopedPATDirect(t, outsider, []string{auth.PATScopeMCPRead}, fx.WorkspaceID)
+	ownerTicket := mintScopedPATDirect(t, fx.UserID, []string{auth.PATScopeMCPRead}, fx.WorkspaceID)
+	outsiderTicket := mintScopedPATDirect(t, outsider, []string{auth.PATScopeMCPRead}, fx.WorkspaceID)
 
-	call := func(token string, args map[string]any) (map[string]any, string) {
+	call := func(ticket string, args map[string]any) (map[string]any, string) {
 		t.Helper()
 		raw, _ := json.Marshal(map[string]any{
 			"jsonrpc": "2.0", "id": 1, "method": "tools/call",
 			"params": map[string]any{"name": "get_issue", "arguments": args},
 		})
 		req := httptest.NewRequest(http.MethodPost, "/w/"+slug+"/mcp", bytes.NewReader(raw))
-		req.Header.Set("Authorization", "Bearer "+token)
+		req.Header.Set("Authorization", "Bearer "+ticket)
 		req.Header.Set("Content-Type", "application/json")
 		rec := httptest.NewRecorder()
 		router.ServeHTTP(rec, req)
@@ -129,7 +129,7 @@ func TestPublicMCPGetIssuePagesLongDiscussion(t *testing.T) {
 	}
 	mustCall := func(args map[string]any) map[string]any {
 		t.Helper()
-		payload, errText := call(ownerToken, args)
+		payload, errText := call(ownerTicket, args)
 		if errText != "" {
 			t.Fatalf("get_issue %v failed: %s", args, errText)
 		}
@@ -232,10 +232,10 @@ func TestPublicMCPGetIssuePagesLongDiscussion(t *testing.T) {
 
 	// A member outside the private project cannot read the comment, and a
 	// comment cannot be read through another issue.
-	if _, errText := call(outsiderToken, map[string]any{"issue": issueID, "content_of": replyIDs[60]}); !strings.Contains(errText, "not found") {
+	if _, errText := call(outsiderTicket, map[string]any{"issue": issueID, "content_of": replyIDs[60]}); !strings.Contains(errText, "not found") {
 		t.Fatalf("outsider read the private comment: %q", errText)
 	}
-	if _, errText := call(ownerToken, map[string]any{"issue": otherIssue, "content_of": replyIDs[60]}); !strings.Contains(errText, "comment not found") {
+	if _, errText := call(ownerTicket, map[string]any{"issue": otherIssue, "content_of": replyIDs[60]}); !strings.Contains(errText, "comment not found") {
 		t.Fatalf("comment read through another issue: %q", errText)
 	}
 }

@@ -29,12 +29,12 @@ type ClientIdentity struct {
 	// connection (empty for user credentials). RPCs replay requests without
 	// an Authorization header, so credential-specific checks such as Qoder
 	// revocation re-validate this hash on every call (MUL-8154).
-	DaemonTokenHash string
+	DaemonTicketHash string
 	// DaemonTokenOwnerID is the runtime owner that token is bound to (empty
 	// for Qoder-managed tokens and user credentials), replayed into every RPC
 	// so the per-runtime owner binding holds over WS as well (MUL-8154).
-	DaemonTokenOwnerID string
-	UserID             string
+	DaemonTicketOwnerID string
+	UserID              string
 	// WorkspaceID is the legacy single-workspace scope used by older callers
 	// and daemon-token auth. New code should populate WorkspaceIDs from the
 	// runtime rows authorized for this connection.
@@ -60,8 +60,8 @@ type ClientIdentity struct {
 
 // PersonalAccessToken is the PAT metadata a connection keeps for its RPCs.
 type PersonalAccessToken struct {
-	TokenPrefix string
-	Scopes      []string
+	TicketPrefix string
+	Scopes       []string
 	// WorkspaceID is the workspace the token is bound to; empty for a token
 	// that may reach every workspace its user belongs to.
 	WorkspaceID string
@@ -419,9 +419,9 @@ func NewHub() *Hub {
 			// Daemon clients authenticate with Authorization headers before the
 			// upgrade. Browsers cannot set those headers through the native WS API,
 			// and DaemonAuth does not accept cookies, so cookie-based CSWSH does
-			// not apply to this endpoint. Re-evaluate this if DaemonAuth ever
-			// grows cookie fallback.
-			CheckOrigin: func(r *http.Request) bool { return true },
+			// not apply to this endpoint. Native daemon clients send no Origin
+			// header, so any request that carries one is a browser and is refused.
+			CheckOrigin: func(r *http.Request) bool { return r.Header.Get("Origin") == "" },
 		},
 		clients:            make(map[*client]bool),
 		byRuntime:          make(map[string]map[*client]bool),

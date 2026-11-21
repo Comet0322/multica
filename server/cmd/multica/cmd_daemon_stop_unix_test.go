@@ -154,7 +154,7 @@ func TestDaemonRestartReleasesSupervisorBeforeKill(t *testing.T) {
 		fmt.Fprint(w, "{}")
 	}))
 	t.Cleanup(api.Close)
-	if err := cli.SaveCLIConfigForProfile(cli.CLIConfig{Token: "mul_fake", ServerURL: api.URL}, profile); err != nil {
+	if err := cli.SaveCLIConfigForProfile(cli.CLIConfig{Ticket: "mul_fake", ServerURL: api.URL}, profile); err != nil {
 		t.Fatal(err)
 	}
 

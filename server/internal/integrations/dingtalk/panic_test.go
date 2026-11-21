@@ -89,13 +89,13 @@ func TestResolveMediaKeepsOtherImagesAfterOnePanics(t *testing.T) {
 
 func TestSharedLookupsReturnAnErrorAfterPanic(t *testing.T) {
 	var panicOn atomic.Value
-	panicOn.Store(accessTokenPath)
+	panicOn.Store(accessTicketPath)
 	client := NewClient(&http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
 		if strings.HasSuffix(r.URL.Path, panicOn.Load().(string)) {
 			panic("bad response")
 		}
 		body := `{"chatbotInstanceVOList":[{"robotCode":"release","name":"Release Bot"}]}`
-		if r.URL.Path == accessTokenPath {
+		if r.URL.Path == accessTicketPath {
 			body = `{"accessToken":"tok","expireIn":7200}`
 		}
 		return &http.Response{StatusCode: http.StatusOK, Header: http.Header{"Content-Type": []string{"application/json"}},
@@ -104,12 +104,12 @@ func TestSharedLookupsReturnAnErrorAfterPanic(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
 
-	if token, err := client.accessToken(ctx, "app", "secret"); token != "" || !errors.Is(err, errPanicked) {
-		t.Fatalf("accessToken = %q, %v, want errPanicked", token, err)
+	if ticket, err := client.accessToken(ctx, "app", "secret"); ticket != "" || !errors.Is(err, errPanicked) {
+		t.Fatalf("accessToken = %q, %v, want errPanicked", ticket, err)
 	}
 	panicOn.Store("never")
-	if token, err := client.accessToken(ctx, "app", "secret"); token != "tok" || err != nil {
-		t.Fatalf("accessToken after the panic = %q, %v", token, err)
+	if ticket, err := client.accessToken(ctx, "app", "secret"); ticket != "tok" || err != nil {
+		t.Fatalf("accessToken after the panic = %q, %v", ticket, err)
 	}
 
 	// The token is cached now, so only the name lookup reaches the transport.

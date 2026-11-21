@@ -560,16 +560,16 @@ func TestCheckoutManagedBotIdentityAndPerWorktreeTrailer(t *testing.T) {
 		TaskID:              firstTaskID,
 		CoAuthoredByEnabled: true,
 		GitIdentity: &GitIdentityConfig{
-			AuthorName:          "Emacs (Multica)",
-			AuthorEmail:         "12345+multica[bot]@users.noreply.github.com",
-			CommitterName:       "multica[bot]",
-			CommitterEmail:      "12345+multica[bot]@users.noreply.github.com",
-			DisableSigning:      true,
-			RemoteHTTPSURL:      "https://github.com/acme/demo.git",
-			GitHubOwner:         "acme",
-			GitHubRepo:          "demo",
-			CredentialHelperURL: "http://127.0.0.1:19514/repo/git-credential",
-			CoAuthorTrailer:     "Co-authored-by: Alice <42+alice@users.noreply.github.com>",
+			AuthorName:      "Emacs (Multica)",
+			AuthorEmail:     "12345+multica[bot]@users.noreply.github.com",
+			CommitterName:   "multica[bot]",
+			CommitterEmail:  "12345+multica[bot]@users.noreply.github.com",
+			DisableSigning:  true,
+			RemoteHTTPSURL:  "https://github.com/acme/demo.git",
+			GitHubOwner:     "acme",
+			GitHubRepo:      "demo",
+			BadgeHelperURL:  "http://127.0.0.1:19514/repo/git-credential",
+			CoAuthorTrailer: "Co-authored-by: Alice <42+alice@users.noreply.github.com>",
 		},
 	})
 	if err != nil {
@@ -655,14 +655,14 @@ func TestCheckoutIsolatedManagedBotRollbackToHost(t *testing.T) {
 		CoAuthoredByEnabled: true,
 		IsolatedGitMetadata: true,
 		GitIdentity: &GitIdentityConfig{
-			AuthorName:          "Emacs (Multica)",
-			AuthorEmail:         "49699333+multica[bot]@users.noreply.github.com",
-			CommitterName:       "multica[bot]",
-			CommitterEmail:      "49699333+multica[bot]@users.noreply.github.com",
-			DisableSigning:      true,
-			RemoteHTTPSURL:      "https://github.com/acme/demo.git",
-			CredentialHelperURL: "http://127.0.0.1:19514/repo/git-credential",
-			CoAuthorTrailer:     "Co-authored-by: Alice <42+alice@users.noreply.github.com>",
+			AuthorName:      "Emacs (Multica)",
+			AuthorEmail:     "49699333+multica[bot]@users.noreply.github.com",
+			CommitterName:   "multica[bot]",
+			CommitterEmail:  "49699333+multica[bot]@users.noreply.github.com",
+			DisableSigning:  true,
+			RemoteHTTPSURL:  "https://github.com/acme/demo.git",
+			BadgeHelperURL:  "http://127.0.0.1:19514/repo/git-credential",
+			CoAuthorTrailer: "Co-authored-by: Alice <42+alice@users.noreply.github.com>",
 		},
 	})
 	if err != nil {
@@ -685,7 +685,7 @@ func TestCheckoutIsolatedManagedBotRollbackToHost(t *testing.T) {
 		t.Fatalf("CreateWorktree host rollback: %v", err)
 	}
 	gitDir := gitIdentityCommand(t, "-C", isoHost.Path, "rev-parse", "--absolute-git-dir")
-	for _, artifact := range []string{"multica-identity.config", commitTrailerFileName, credentialHelperFileName} {
+	for _, artifact := range []string{"multica-identity.config", commitTrailerFileName, badgeHelperFileName} {
 		if _, statErr := os.Stat(filepath.Join(gitDir, artifact)); !os.IsNotExist(statErr) {
 			t.Fatalf("expected %s to be removed on host rollback, got err=%v", artifact, statErr)
 		}
@@ -723,14 +723,14 @@ func TestCheckoutManagedBotCredentialHelperPathWithSpaces(t *testing.T) {
 		CoAuthoredByEnabled: true,
 		IsolatedGitMetadata: true,
 		GitIdentity: &GitIdentityConfig{
-			AuthorName:          "Emacs (Multica)",
-			AuthorEmail:         "49699333+multica[bot]@users.noreply.github.com",
-			CommitterName:       "multica[bot]",
-			CommitterEmail:      "49699333+multica[bot]@users.noreply.github.com",
-			DisableSigning:      true,
-			RemoteHTTPSURL:      "https://github.com/acme/demo.git",
-			CredentialHelperURL: credSrv.URL,
-			CoAuthorTrailer:     CoAuthorTrailerNone,
+			AuthorName:      "Emacs (Multica)",
+			AuthorEmail:     "49699333+multica[bot]@users.noreply.github.com",
+			CommitterName:   "multica[bot]",
+			CommitterEmail:  "49699333+multica[bot]@users.noreply.github.com",
+			DisableSigning:  true,
+			RemoteHTTPSURL:  "https://github.com/acme/demo.git",
+			BadgeHelperURL:  credSrv.URL,
+			CoAuthorTrailer: CoAuthorTrailerNone,
 		},
 	})
 	if err != nil {

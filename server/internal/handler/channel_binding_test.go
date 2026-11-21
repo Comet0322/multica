@@ -99,10 +99,10 @@ func (f *channelBindingFixture) bind(t *testing.T, installation, channelType, ch
 	})
 }
 
-func (f *channelBindingFixture) preview(t *testing.T, user, channelType, token string) *testutil.Response {
+func (f *channelBindingFixture) preview(t *testing.T, user, channelType, ticket string) *testutil.Response {
 	t.Helper()
 	return testutil.Call(t, f.h.PreviewChannelBinding, newRequestAsUser(user, http.MethodPost, "/api/channel-binding/preview",
-		PreviewChannelBindingRequest{ChannelType: channelType, Token: token}))
+		PreviewChannelBindingRequest{ChannelType: channelType, Ticket: ticket}))
 }
 
 func (f *channelBindingFixture) list(t *testing.T, user string) []MyChannelBindingResponse {
@@ -226,9 +226,9 @@ func TestChannelBindingPreviewRefusals(t *testing.T) {
 	refused := func(name string, res *testutil.Response, status int) {
 		t.Helper()
 		body := res.Want(status).Text()
-		for _, secret := range []string{p.userID, p.userName, "Acme", f.slug, "Release Bot", f.workspace} {
-			if strings.Contains(body, secret) {
-				t.Errorf("%s: response names %q: %s", name, secret, body)
+		for _, sealed := range []string{p.userID, p.userName, "Acme", f.slug, "Release Bot", f.workspace} {
+			if strings.Contains(body, sealed) {
+				t.Errorf("%s: response names %q: %s", name, sealed, body)
 			}
 		}
 	}
@@ -253,7 +253,7 @@ func TestChannelBindingEndpointsNeedASignedInSession(t *testing.T) {
 	for name, h := range map[string]http.HandlerFunc{
 		"preview": f.h.PreviewChannelBinding, "list": f.h.ListMyChannelBindings, "unlink": f.h.DeleteMyChannelBinding,
 	} {
-		for credential, mark := range map[string]func(*http.Request) *http.Request{
+		for badge, mark := range map[string]func(*http.Request) *http.Request{
 			"personal access token": func(r *http.Request) *http.Request {
 				return r.WithContext(middleware.WithPersonalAccessToken(r.Context(), middleware.PATAuth{}))
 			},
@@ -264,7 +264,7 @@ func TestChannelBindingEndpointsNeedASignedInSession(t *testing.T) {
 		} {
 			req := withURLParam(newRequestAsUser(f.member, http.MethodPost, "/", map[string]string{"channel_type": "telegram", "token": "x"}), "bindingId", binding)
 			if res := testutil.Call(t, h, mark(req)); res.Code != http.StatusForbidden {
-				t.Errorf("%s with a %s: status %d, want 403", name, credential, res.Code)
+				t.Errorf("%s with a %s: status %d, want 403", name, badge, res.Code)
 			}
 		}
 	}

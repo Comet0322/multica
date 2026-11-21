@@ -25,7 +25,7 @@ func TestManagedAgentTokenPermissions_IncludesWorkflowsWhenGranted(t *testing.T)
 		"checks":        "read",
 		"statuses":      "read",
 	}
-	got := repositoryTokenPermissionsFor(managedAgentTokenOptionalPermissions, granted)
+	got := repositoryTokenPermissionsFor(managedAgentTicketOptionalPermissions, granted)
 	if got["workflows"] != "write" {
 		t.Fatalf("workflows permission = %q, want write (full map: %v)", got["workflows"], got)
 	}
@@ -35,7 +35,7 @@ func TestManagedAgentTokenPermissions_IncludesWorkflowsWhenGranted(t *testing.T)
 
 	// Older installations without Workflows degrade smoothly without requesting it.
 	delete(granted, "workflows")
-	degraded := repositoryTokenPermissionsFor(managedAgentTokenOptionalPermissions, granted)
+	degraded := repositoryTokenPermissionsFor(managedAgentTicketOptionalPermissions, granted)
 	if _, exists := degraded["workflows"]; exists {
 		t.Fatalf("expected workflows to be omitted when installation has not granted it, got %v", degraded)
 	}

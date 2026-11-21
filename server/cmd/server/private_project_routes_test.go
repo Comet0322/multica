@@ -382,7 +382,7 @@ func (f *privateRouteFixture) captureToken() string {
 		if err != nil {
 			f.t.Fatalf("capture source context: %v", err)
 		}
-		return build.Token
+		return build.Ticket
 	})
 }
 
@@ -477,14 +477,14 @@ func TestEveryRouteByProjectObjectIDHidesPrivateProjects(t *testing.T) {
 		email := "private-routes-" + uuid.NewString() + "@example.test"
 		id := fx.User(t, name, email)
 		fx.Member(t, fx.WorkspaceID, id, "admin")
-		token, err := generateTestJWT(id, email, name)
+		ticket, err := generateTestJWT(id, email, name)
 		if err != nil {
 			t.Fatalf("sign %s token: %v", name, err)
 		}
-		return id, token
+		return id, ticket
 	}
-	insiderID, insiderToken := newAdmin("Private routes insider")
-	outsiderID, outsiderToken := newAdmin("Private routes outsider")
+	insiderID, insiderTicket := newAdmin("Private routes insider")
+	outsiderID, outsiderTicket := newAdmin("Private routes outsider")
 
 	shared := privateRouteShared{insiderID: insiderID}
 	shared.runtimeID = fx.Runtime(t, "Private routes runtime", dbfx.Cols{"owner_id": insiderID})
@@ -510,7 +510,7 @@ func TestEveryRouteByProjectObjectIDHidesPrivateProjects(t *testing.T) {
 	// No release flags: project routes are always on, so their permission
 	// checks have to hold without one.
 	router, _ := NewRouterWithOptions(testPool, realtime.NewHub(), events.New(), analytics.NoopClient{}, nil, RouterOptions{})
-	call := func(token, method, path, body string) routeAnswer {
+	call := func(ticket, method, path, body string) routeAnswer {
 		var req *http.Request
 		switch method {
 		case http.MethodPost, http.MethodPut, http.MethodPatch:
@@ -522,7 +522,7 @@ func TestEveryRouteByProjectObjectIDHidesPrivateProjects(t *testing.T) {
 		default:
 			req = httptest.NewRequest(method, path, nil)
 		}
-		req.Header.Set("Authorization", "Bearer "+token)
+		req.Header.Set("Authorization", "Bearer "+ticket)
 		req.Header.Set("X-Workspace-ID", fx.WorkspaceID)
 		rec := httptest.NewRecorder()
 		router.ServeHTTP(rec, req)
@@ -565,8 +565,8 @@ func TestEveryRouteByProjectObjectIDHidesPrivateProjects(t *testing.T) {
 		}
 
 		existing, missing, body := request(outsiderID)
-		notFound := call(outsiderToken, method, routePath(pattern, missing), body)
-		hidden := call(outsiderToken, method, routePath(pattern, existing), body)
+		notFound := call(outsiderTicket, method, routePath(pattern, missing), body)
+		hidden := call(outsiderTicket, method, routePath(pattern, existing), body)
 		// An answer that echoes the id it was asked about still matches.
 		for i := range existing {
 			hidden.body = strings.ReplaceAll(hidden.body, existing[i], missing[i])
@@ -578,8 +578,8 @@ func TestEveryRouteByProjectObjectIDHidesPrivateProjects(t *testing.T) {
 		// Control: the same request from a project member must not look like
 		// a missing id, or the outsider's answer above proves nothing.
 		existing, missing, body = request(insiderID)
-		insiderNotFound := call(insiderToken, method, routePath(pattern, missing), body)
-		if visible := call(insiderToken, method, routePath(pattern, existing), body); visible == insiderNotFound {
+		insiderNotFound := call(insiderTicket, method, routePath(pattern, missing), body)
+		if visible := call(insiderTicket, method, routePath(pattern, existing), body); visible == insiderNotFound {
 			t.Errorf("a project member got the missing-id answer too, %v: the fixture does not reach the object, or the route needs a request in privateProjectRouteRequests", visible)
 		}
 	}
@@ -660,14 +660,14 @@ func TestEditProjectDescription_WithoutFlagsHidesPrivateProject(t *testing.T) {
 		email := "no-flag-" + uuid.NewString() + "@example.test"
 		id := fx.User(t, name, email)
 		fx.Member(t, fx.WorkspaceID, id, "admin")
-		token, err := generateTestJWT(id, email, name)
+		ticket, err := generateTestJWT(id, email, name)
 		if err != nil {
 			t.Fatalf("sign %s token: %v", name, err)
 		}
-		return id, token
+		return id, ticket
 	}
-	insiderID, insiderToken := newAdmin("No flag insider")
-	_, outsiderToken := newAdmin("No flag outsider")
+	insiderID, insiderTicket := newAdmin("No flag insider")
+	_, outsiderTicket := newAdmin("No flag outsider")
 
 	projectID := fx.Project(t, "Private project", dbfx.Cols{
 		"visibility":  projectaccess.VisibilityPrivate,
@@ -677,21 +677,21 @@ func TestEditProjectDescription_WithoutFlagsHidesPrivateProject(t *testing.T) {
 		"project_id = $1 AND user_id = $2", projectID, insiderID)
 
 	router, _ := NewRouterWithOptions(testPool, realtime.NewHub(), events.New(), analytics.NoopClient{}, nil, RouterOptions{})
-	callEdit := func(token, pid string) routeAnswer {
+	callEdit := func(ticket, pid string) routeAnswer {
 		req := httptest.NewRequest(http.MethodPost, "/api/projects/"+pid+"/description/edits", strings.NewReader(`{"edits":[{"old_text":"Original","new_text":"Mutated"}]}`))
 		req.Header.Set("Content-Type", "application/json")
-		req.Header.Set("Authorization", "Bearer "+token)
+		req.Header.Set("Authorization", "Bearer "+ticket)
 		req.Header.Set("X-Workspace-ID", fx.WorkspaceID)
 		rec := httptest.NewRecorder()
 		router.ServeHTTP(rec, req)
 		return routeAnswer{rec.Code, rec.Body.String()}
 	}
 
-	outsiderResp := callEdit(outsiderToken, projectID)
-	if missingResp := callEdit(outsiderToken, uuid.NewString()); outsiderResp != missingResp || outsiderResp.status != http.StatusNotFound {
+	outsiderResp := callEdit(outsiderTicket, projectID)
+	if missingResp := callEdit(outsiderTicket, uuid.NewString()); outsiderResp != missingResp || outsiderResp.status != http.StatusNotFound {
 		t.Fatalf("outsider edit = %s, missing project edit = %s, want the same 404", outsiderResp, missingResp)
 	}
-	if resp := callEdit(insiderToken, projectID); resp.status != http.StatusOK {
+	if resp := callEdit(insiderTicket, projectID); resp.status != http.StatusOK {
 		t.Fatalf("insider edit = %s, want 200", resp)
 	}
 }

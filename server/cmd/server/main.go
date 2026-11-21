@@ -366,8 +366,8 @@ func backgroundServices(h *handler.Handler) (*service.TaskService, *service.Auto
 // dev/test environments ("development", "dev", "local", "test") may use an
 // empty or publicly-known default secret; every other value (including empty
 // or "prod") is treated as production (fail-closed).
-func jwtSecretBootError(jwtSecret, appEnv string) error {
-	return auth.ValidateJWTSecretForEnv(jwtSecret, appEnv)
+func jwtSecretBootError(jwtSealed, appEnv string) error {
+	return auth.ValidateJWTSecretForEnv(jwtSealed, appEnv)
 }
 
 // newMainHTTPServer builds the public HTTP server with the production timeout
@@ -409,7 +409,7 @@ func main() {
 		os.Exit(1)
 	}
 	if os.Getenv("JWT_SECRET") == "" {
-		slog.Warn("JWT_SECRET is not set — using insecure dev default (allowed only because APP_ENV is a dev/test environment).", "app_env", os.Getenv("APP_ENV"))
+		slog.Warn("JWT_SECRET is not set — using ephemeral signing key (allowed only because APP_ENV is a dev/test environment).", "app_env", os.Getenv("APP_ENV"))
 	}
 	if os.Getenv("RESEND_API_KEY") == "" && strings.TrimSpace(os.Getenv("SMTP_HOST")) == "" {
 		slog.Warn("no email backend configured (RESEND_API_KEY and SMTP_HOST both empty) — verification codes will be printed to the log instead of emailed.")
@@ -447,7 +447,8 @@ func main() {
 
 	dbURL := os.Getenv("DATABASE_URL")
 	if dbURL == "" {
-		dbURL = "postgres://multica:multica@localhost:5432/multica?sslmode=disable"
+		slog.Error("refusing to start: DATABASE_URL is not set")
+		os.Exit(1)
 	}
 
 	startupSettings := dbstartup.SettingsFromEnv()

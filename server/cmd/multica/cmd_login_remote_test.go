@@ -161,7 +161,7 @@ func TestRunLoginRemoteRedeemsPastedCodeWithItsVerifier(t *testing.T) {
 	if err != nil {
 		t.Fatalf("LoadCLIConfig: %v", err)
 	}
-	if cfg.Token != "mul_remote_pat" || cfg.ServerURL != srv.URL || cfg.AppURL != "https://app.example.test" || cfg.WorkspaceID != "ws-1" {
+	if cfg.Ticket != "mul_remote_pat" || cfg.ServerURL != srv.URL || cfg.AppURL != "https://app.example.test" || cfg.WorkspaceID != "ws-1" {
 		t.Fatalf("config = %#v, want the PAT, server, app URL and first workspace", cfg)
 	}
 }

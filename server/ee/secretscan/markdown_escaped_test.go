@@ -10,11 +10,11 @@ import (
 // The web editor serializes a plain-text underscore as \_, so a GitHub token
 // typed into a comment is stored as ghp\_.... Secret scanning must still see it.
 func TestMarkdownEscapedSecretInCommentIsDetected(t *testing.T) {
-	escaped := strings.ReplaceAll(githubToken, "_", `\_`)
+	escaped := strings.ReplaceAll(githubTicket, "_", `\_`)
 
 	t.Run("findInWrite", func(t *testing.T) {
 		ms := findInWrite(handler.CommentWrite{Content: "token " + escaped})
-		if len(ms) != 1 || ms[0].Value != githubToken {
+		if len(ms) != 1 || ms[0].Value != githubTicket {
 			t.Fatalf("findInWrite(%q) = %+v, want the unescaped token", "token "+escaped, ms)
 		}
 	})

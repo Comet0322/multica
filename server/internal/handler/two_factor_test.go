@@ -62,9 +62,9 @@ func sessionRequest(userID, method, path string, body any) *http.Request {
 	return testutil.WithHeaders(testutil.JSONRequest(method, path, body), "X-User-ID", userID, "X-Client-Platform", "web")
 }
 
-func currentTOTP(t *testing.T, secret string) string {
+func currentTOTP(t *testing.T, sealed string) string {
 	t.Helper()
-	code, err := auth.TOTPCode(secret, auth.TOTPStep(time.Now()))
+	code, err := auth.TOTPCode(sealed, auth.TOTPStep(time.Now()))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -74,15 +74,15 @@ func currentTOTP(t *testing.T, secret string) string {
 // freshTOTP returns a code the account has not used yet. A code works once,
 // and a test cannot wait 30 seconds for the next one, so this forgets the
 // codes the account already used.
-func freshTOTP(t *testing.T, userID, secret string) string {
+func freshTOTP(t *testing.T, userID, sealed string) string {
 	t.Helper()
 	dbfx.Exec(t, `UPDATE user_totp SET last_used_step = 0 WHERE user_id = $1`, userID)
-	return currentTOTP(t, secret)
+	return currentTOTP(t, sealed)
 }
 
 // enrollTwoFactor turns two-step verification on through the three setup
 // requests and returns the authenticator secret and the recovery codes.
-func enrollTwoFactor(t *testing.T, outbox *accountEmailOutbox, userID string) (secret string, recoveryCodes []string) {
+func enrollTwoFactor(t *testing.T, outbox *accountEmailOutbox, userID string) (sealed string, recoveryCodes []string) {
 	t.Helper()
 	testutil.Call(t, testHandler.SendTwoFactorEmailCode, sessionRequest(userID, http.MethodPost, "/api/me/two-factor/email-code", nil)).
 		Want(http.StatusOK)
@@ -92,9 +92,9 @@ func enrollTwoFactor(t *testing.T, outbox *accountEmailOutbox, userID string) (s
 		Want(http.StatusOK).JSON(&setup)
 	var confirmed RecoveryCodesResponse
 	testutil.Call(t, testHandler.ConfirmTOTPSetup, sessionRequest(userID, http.MethodPost, "/api/me/two-factor/totp/confirm",
-		map[string]string{"code": currentTOTP(t, setup.Secret)})).
+		map[string]string{"code": currentTOTP(t, setup.Sealed)})).
 		Want(http.StatusOK).JSON(&confirmed)
-	return setup.Secret, confirmed.RecoveryCodes
+	return setup.Sealed, confirmed.RecoveryCodes
 }
 
 // passEmailFirstFactor signs in with a valid email code and returns what the
@@ -205,8 +205,8 @@ func TestTwoFactorEnrollAndSignIn(t *testing.T) {
 	testutil.Call(t, testHandler.StartTOTPSetup, sessionRequest(userID, http.MethodPost, "/api/me/two-factor/totp/setup",
 		map[string]string{"email_code": codeEmail.Code})).
 		Want(http.StatusOK).JSON(&setup)
-	if setup.Secret == "" || setup.ExpiresIn != 900 ||
-		!strings.HasPrefix(setup.OtpauthURL, "otpauth://totp/Multica:") || !strings.Contains(setup.OtpauthURL, "secret="+setup.Secret) {
+	if setup.Sealed == "" || setup.ExpiresIn != 900 ||
+		!strings.HasPrefix(setup.OtpauthURL, "otpauth://totp/Multica:") || !strings.Contains(setup.OtpauthURL, "secret="+setup.Sealed) {
 		t.Fatalf("setup response = %+v", setup)
 	}
 	// The email code is spent.
@@ -215,7 +215,7 @@ func TestTwoFactorEnrollAndSignIn(t *testing.T) {
 	// The secret is sealed at rest.
 	var sealed []byte
 	dbfx.QueryRow(t, `SELECT secret_sealed FROM user_totp WHERE user_id = $1`, userID).Scan(&sealed)
-	if len(sealed) == 0 || bytes.Contains(sealed, []byte(setup.Secret)) {
+	if len(sealed) == 0 || bytes.Contains(sealed, []byte(setup.Sealed)) {
 		t.Fatal("the stored authenticator secret must be sealed")
 	}
 	if status := twoFactorStatusOf(t, userID); status.Enabled {
@@ -225,14 +225,14 @@ func TestTwoFactorEnrollAndSignIn(t *testing.T) {
 
 	// Step 3: a code from the authenticator turns it on.
 	wrongTOTP := "000000"
-	if currentTOTP(t, setup.Secret) == wrongTOTP {
+	if currentTOTP(t, setup.Sealed) == wrongTOTP {
 		wrongTOTP = "000001"
 	}
 	wantTwoFactorError(t, testutil.Call(t, testHandler.ConfirmTOTPSetup, sessionRequest(userID, http.MethodPost, "/api/me/two-factor/totp/confirm",
 		map[string]string{"code": wrongTOTP})), http.StatusBadRequest, twoFactorInvalidCode)
 	var confirmed RecoveryCodesResponse
 	testutil.Call(t, testHandler.ConfirmTOTPSetup, sessionRequest(userID, http.MethodPost, "/api/me/two-factor/totp/confirm",
-		map[string]string{"code": currentTOTP(t, setup.Secret)})).
+		map[string]string{"code": currentTOTP(t, setup.Sealed)})).
 		Want(http.StatusOK).JSON(&confirmed)
 	if len(confirmed.RecoveryCodes) != auth.RecoveryCodeCount {
 		t.Fatalf("got %d recovery codes, want %d", len(confirmed.RecoveryCodes), auth.RecoveryCodeCount)
@@ -252,7 +252,7 @@ func TestTwoFactorEnrollAndSignIn(t *testing.T) {
 	wantTwoFactorError(t, testutil.Call(t, testHandler.SendTwoFactorEmailCode, sessionRequest(userID, http.MethodPost, "/api/me/two-factor/email-code", nil)),
 		http.StatusConflict, twoFactorAlreadyEnabledCode)
 	wantTwoFactorError(t, testutil.Call(t, testHandler.ConfirmTOTPSetup, sessionRequest(userID, http.MethodPost, "/api/me/two-factor/totp/confirm",
-		map[string]string{"code": currentTOTP(t, setup.Secret)})), http.StatusConflict, twoFactorAlreadyEnabledCode)
+		map[string]string{"code": currentTOTP(t, setup.Sealed)})), http.StatusConflict, twoFactorAlreadyEnabledCode)
 
 	// Signing in: the first factor now returns a challenge, not a session.
 	firstFactor := passEmailFirstFactor(t, email)
@@ -276,9 +276,9 @@ func TestTwoFactorEnrollAndSignIn(t *testing.T) {
 
 	wantTwoFactorError(t, completeSignIn(t, challenge, twoFactorMethodTOTP, wrongTOTP), http.StatusBadRequest, twoFactorInvalidCode)
 	var login LoginResponse
-	resp := completeSignIn(t, challenge, twoFactorMethodTOTP, freshTOTP(t, userID, setup.Secret)).Want(http.StatusOK).JSON(&login)
-	if login.Token == "" || login.User.ID != userID || login.User.Email != email {
-		t.Fatalf("second step response = token present %t, user %+v", login.Token != "", login.User)
+	resp := completeSignIn(t, challenge, twoFactorMethodTOTP, freshTOTP(t, userID, setup.Sealed)).Want(http.StatusOK).JSON(&login)
+	if login.Ticket == "" || login.User.ID != userID || login.User.Email != email {
+		t.Fatalf("second step response = token present %t, user %+v", login.Ticket != "", login.User)
 	}
 	var authCookie *http.Cookie
 	for _, cookie := range resp.Result().Cookies() {
@@ -289,7 +289,7 @@ func TestTwoFactorEnrollAndSignIn(t *testing.T) {
 	if authCookie == nil {
 		t.Fatal("the second step must set the auth cookie")
 	}
-	requireSplitLoginSessions(t, authCookie.Value, login.Token)
+	requireSplitLoginSessions(t, authCookie.Value, login.Ticket)
 	meReq = httptest.NewRequest(http.MethodGet, "/api/me", nil)
 	meReq.AddCookie(authCookie)
 	var me UserResponse
@@ -299,7 +299,7 @@ func TestTwoFactorEnrollAndSignIn(t *testing.T) {
 	}
 
 	// A challenge buys one session.
-	wantTwoFactorError(t, completeSignIn(t, challenge, twoFactorMethodTOTP, freshTOTP(t, userID, setup.Secret)),
+	wantTwoFactorError(t, completeSignIn(t, challenge, twoFactorMethodTOTP, freshTOTP(t, userID, setup.Sealed)),
 		http.StatusBadRequest, twoFactorChallengeExpiredCode)
 }
 
@@ -319,18 +319,18 @@ func TestTwoFactorSignInRefusesReplayedCode(t *testing.T) {
 	enableTwoFactor(t)
 	outbox := captureAccountEmails(t)
 	userID, email := newTwoFactorUser(t)
-	secret, _ := enrollTwoFactor(t, outbox, userID)
+	sealed, _ := enrollTwoFactor(t, outbox, userID)
 
-	code := freshTOTP(t, userID, secret)
+	code := freshTOTP(t, userID, sealed)
 	completeSignIn(t, startSignIn(t, email), twoFactorMethodTOTP, code).Want(http.StatusOK)
 	wantTwoFactorError(t, completeSignIn(t, startSignIn(t, email), twoFactorMethodTOTP, code), http.StatusBadRequest, twoFactorInvalidCode)
 
 	// The code that confirmed setup does not sign in either.
 	userID2, email2 := newTwoFactorUser(t)
-	secret2, _ := enrollTwoFactor(t, outbox, userID2)
+	sealed2, _ := enrollTwoFactor(t, outbox, userID2)
 	var lastUsed int64
 	dbfx.QueryRow(t, `SELECT last_used_step FROM user_totp WHERE user_id = $1`, userID2).Scan(&lastUsed)
-	setupCode, err := auth.TOTPCode(secret2, lastUsed)
+	setupCode, err := auth.TOTPCode(sealed2, lastUsed)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -423,9 +423,9 @@ func TestTwoFactorChallengeLimits(t *testing.T) {
 	enableTwoFactor(t)
 	outbox := captureAccountEmails(t)
 	userID, email := newTwoFactorUser(t)
-	secret, _ := enrollTwoFactor(t, outbox, userID)
+	sealed, _ := enrollTwoFactor(t, outbox, userID)
 
-	wantTwoFactorError(t, completeSignIn(t, "not-a-challenge", twoFactorMethodTOTP, freshTOTP(t, userID, secret)),
+	wantTwoFactorError(t, completeSignIn(t, "not-a-challenge", twoFactorMethodTOTP, freshTOTP(t, userID, sealed)),
 		http.StatusBadRequest, twoFactorChallengeExpiredCode)
 	testutil.Call(t, testHandler.CompleteTwoFactorLogin, testutil.JSONRequest(http.MethodPost, "/auth/two-factor",
 		map[string]string{"challenge": startSignIn(t, email), "method": "sms", "code": "123456"})).Want(http.StatusBadRequest)
@@ -436,17 +436,17 @@ func TestTwoFactorChallengeLimits(t *testing.T) {
 		wantTwoFactorError(t, completeSignIn(t, challenge, twoFactorMethodRecoveryCode, "0000-0000-0000-0000"),
 			http.StatusBadRequest, twoFactorInvalidCode)
 	}
-	wantTwoFactorError(t, completeSignIn(t, challenge, twoFactorMethodTOTP, freshTOTP(t, userID, secret)),
+	wantTwoFactorError(t, completeSignIn(t, challenge, twoFactorMethodTOTP, freshTOTP(t, userID, sealed)),
 		http.StatusBadRequest, twoFactorChallengeExpiredCode)
 
 	// A challenge that ran out of time.
 	challenge = startSignIn(t, email)
 	dbfx.Exec(t, `UPDATE auth_login_challenge SET expires_at = now() - interval '1 second' WHERE token_hash = $1`, auth.HashToken(challenge))
-	wantTwoFactorError(t, completeSignIn(t, challenge, twoFactorMethodTOTP, freshTOTP(t, userID, secret)),
+	wantTwoFactorError(t, completeSignIn(t, challenge, twoFactorMethodTOTP, freshTOTP(t, userID, sealed)),
 		http.StatusBadRequest, twoFactorChallengeExpiredCode)
 
 	// Signing in again from the first factor still works.
-	completeSignIn(t, startSignIn(t, email), twoFactorMethodTOTP, freshTOTP(t, userID, secret)).Want(http.StatusOK)
+	completeSignIn(t, startSignIn(t, email), twoFactorMethodTOTP, freshTOTP(t, userID, sealed)).Want(http.StatusOK)
 }
 
 // Failed second factors count per account across challenges and across
@@ -458,7 +458,7 @@ func TestTwoFactorLockout(t *testing.T) {
 	testHandler.VerificationLockoutThreshold = 3
 	t.Cleanup(func() { testHandler.VerificationLockoutThreshold = prevThreshold })
 	userID, email := newTwoFactorUser(t)
-	secret, recoveryCodes := enrollTwoFactor(t, outbox, userID)
+	sealed, recoveryCodes := enrollTwoFactor(t, outbox, userID)
 
 	wantTwoFactorError(t, completeSignIn(t, startSignIn(t, email), twoFactorMethodRecoveryCode, "0000-0000-0000-0000"),
 		http.StatusBadRequest, twoFactorInvalidCode)
@@ -475,7 +475,7 @@ func TestTwoFactorLockout(t *testing.T) {
 		t.Fatal("a lockout must say when to retry")
 	}
 	wantTwoFactorError(t, testutil.Call(t, testHandler.DisableTwoFactor, sessionRequest(userID, http.MethodPost, "/api/me/two-factor/disable",
-		map[string]string{"method": twoFactorMethodTOTP, "code": freshTOTP(t, userID, secret)})),
+		map[string]string{"method": twoFactorMethodTOTP, "code": freshTOTP(t, userID, sealed)})),
 		http.StatusTooManyRequests, twoFactorLockedCode)
 	if n := dbfx.Count(t, `SELECT count(*) FROM user_recovery_code WHERE user_id = $1 AND used_at IS NULL`, userID); n != auth.RecoveryCodeCount {
 		t.Fatalf("unused recovery codes = %d, want %d: a locked account must not spend codes", n, auth.RecoveryCodeCount)
@@ -499,13 +499,13 @@ func TestTwoFactorIgnoresRetiredFlag(t *testing.T) {
 	enableTwoFactor(t)
 	outbox := captureAccountEmails(t)
 	userID, email := newTwoFactorUser(t)
-	secret, _ := enrollTwoFactor(t, outbox, userID)
+	sealed, _ := enrollTwoFactor(t, outbox, userID)
 
 	withFeatureFlag(t, testHandler, "two_factor_auth", false)
 	if status := twoFactorStatusOf(t, userID); !status.Available || !status.Enabled {
 		t.Fatalf("status with the retired flag off = %+v, want available and on", status)
 	}
-	completeSignIn(t, startSignIn(t, email), twoFactorMethodTOTP, freshTOTP(t, userID, secret)).Want(http.StatusOK)
+	completeSignIn(t, startSignIn(t, email), twoFactorMethodTOTP, freshTOTP(t, userID, sealed)).Want(http.StatusOK)
 }
 
 // Without the key nobody can set two-step verification up, and an account
@@ -566,7 +566,7 @@ func TestAuthenticatorSetupSealedWithAnotherKeyStartsAgain(t *testing.T) {
 	confirm := func(setup TOTPSetupResponse) *testutil.Response {
 		t.Helper()
 		return testutil.Call(t, testHandler.ConfirmTOTPSetup, sessionRequest(userID, http.MethodPost, "/api/me/two-factor/totp/confirm",
-			map[string]string{"code": currentTOTP(t, setup.Secret)}))
+			map[string]string{"code": currentTOTP(t, setup.Sealed)}))
 	}
 
 	setup := startSetup()
@@ -646,31 +646,31 @@ func TestTwoFactorSetupCanBeRestartedAndExpires(t *testing.T) {
 			Want(http.StatusOK).JSON(&setup)
 		return setup
 	}
-	confirm := func(secret string) *testutil.Response {
+	confirm := func(sealed string) *testutil.Response {
 		t.Helper()
 		return testutil.Call(t, testHandler.ConfirmTOTPSetup, sessionRequest(userID, http.MethodPost, "/api/me/two-factor/totp/confirm",
-			map[string]string{"code": currentTOTP(t, secret)}))
+			map[string]string{"code": currentTOTP(t, sealed)}))
 	}
 
 	// Starting again replaces the secret: the first one no longer confirms.
 	first := startSetup()
 	second := startSetup()
-	if first.Secret == second.Secret {
+	if first.Sealed == second.Sealed {
 		t.Fatal("restarting setup must issue a new secret")
 	}
-	if currentTOTP(t, first.Secret) != currentTOTP(t, second.Secret) {
-		wantTwoFactorError(t, confirm(first.Secret), http.StatusBadRequest, twoFactorInvalidCode)
+	if currentTOTP(t, first.Sealed) != currentTOTP(t, second.Sealed) {
+		wantTwoFactorError(t, confirm(first.Sealed), http.StatusBadRequest, twoFactorInvalidCode)
 	}
 
 	// A setup left unconfirmed for too long has to be started again.
 	dbfx.Exec(t, `UPDATE user_totp SET created_at = now() - interval '16 minutes' WHERE user_id = $1`, userID)
-	wantTwoFactorError(t, confirm(second.Secret), http.StatusBadRequest, twoFactorSetupExpiredCode)
+	wantTwoFactorError(t, confirm(second.Sealed), http.StatusBadRequest, twoFactorSetupExpiredCode)
 	if status := twoFactorStatusOf(t, userID); status.Enabled {
 		t.Fatal("an expired setup must not turn two-step verification on")
 	}
 
 	third := startSetup()
-	confirm(third.Secret).Want(http.StatusOK)
+	confirm(third.Sealed).Want(http.StatusOK)
 	if status := twoFactorStatusOf(t, userID); !status.Enabled {
 		t.Fatal("a confirmed setup turns two-step verification on")
 	}
@@ -680,7 +680,7 @@ func TestRegenerateRecoveryCodes(t *testing.T) {
 	enableTwoFactor(t)
 	outbox := captureAccountEmails(t)
 	userID, email := newTwoFactorUser(t)
-	secret, oldCodes := enrollTwoFactor(t, outbox, userID)
+	sealed, oldCodes := enrollTwoFactor(t, outbox, userID)
 
 	regenerate := func(method, code string) *testutil.Response {
 		t.Helper()
@@ -692,7 +692,7 @@ func TestRegenerateRecoveryCodes(t *testing.T) {
 	wantTwoFactorError(t, regenerate(twoFactorMethodRecoveryCode, "0000-0000-0000-0000"), http.StatusBadRequest, twoFactorInvalidCode)
 
 	var renewed RecoveryCodesResponse
-	regenerate(twoFactorMethodTOTP, freshTOTP(t, userID, secret)).Want(http.StatusOK).JSON(&renewed)
+	regenerate(twoFactorMethodTOTP, freshTOTP(t, userID, sealed)).Want(http.StatusOK).JSON(&renewed)
 	if len(renewed.RecoveryCodes) != auth.RecoveryCodeCount {
 		t.Fatalf("got %d recovery codes, want %d", len(renewed.RecoveryCodes), auth.RecoveryCodeCount)
 	}
@@ -723,7 +723,7 @@ func TestDisableTwoFactor(t *testing.T) {
 	enableTwoFactor(t)
 	outbox := captureAccountEmails(t)
 	userID, email := newTwoFactorUser(t)
-	secret, recoveryCodes := enrollTwoFactor(t, outbox, userID)
+	sealed, recoveryCodes := enrollTwoFactor(t, outbox, userID)
 	pending := startSignIn(t, email)
 
 	disable := func(method, code string) *testutil.Response {
@@ -752,14 +752,14 @@ func TestDisableTwoFactor(t *testing.T) {
 
 	// Signing in is one step again, and the sign-in that was waiting is gone.
 	passEmailFirstFactor(t, email).Want(http.StatusOK)
-	wantTwoFactorError(t, completeSignIn(t, pending, twoFactorMethodTOTP, currentTOTP(t, secret)),
+	wantTwoFactorError(t, completeSignIn(t, pending, twoFactorMethodTOTP, currentTOTP(t, sealed)),
 		http.StatusBadRequest, twoFactorChallengeExpiredCode)
-	wantTwoFactorError(t, disable(twoFactorMethodTOTP, currentTOTP(t, secret)), http.StatusConflict, twoFactorNotEnabledCode)
+	wantTwoFactorError(t, disable(twoFactorMethodTOTP, currentTOTP(t, sealed)), http.StatusConflict, twoFactorNotEnabledCode)
 
 	// It can be set up again, with a new secret.
 	dbfx.Exec(t, `UPDATE verification_code_send SET next_send_at = next_send_at - interval '2 minutes' WHERE email = $1`, email)
-	newSecret, _ := enrollTwoFactor(t, outbox, userID)
-	if newSecret == secret {
+	newSealed, _ := enrollTwoFactor(t, outbox, userID)
+	if newSealed == sealed {
 		t.Fatal("setting up again must issue a new secret")
 	}
 	wantSecondFactorChallenge(t, passEmailFirstFactor(t, email))
@@ -798,7 +798,7 @@ func TestGoogleLoginRequiresSecondFactor(t *testing.T) {
 	t.Setenv("GOOGLE_CLIENT_ID", "test-client")
 	t.Setenv("GOOGLE_CLIENT_SECRET", "test-secret")
 	userID, email := newTwoFactorUser(t)
-	secret, _ := enrollTwoFactor(t, outbox, userID)
+	sealed, _ := enrollTwoFactor(t, outbox, userID)
 
 	h := newTestHandler(Config{AllowSignup: true})
 	h.Queries = testHandler.Queries
@@ -816,9 +816,9 @@ func TestGoogleLoginRequiresSecondFactor(t *testing.T) {
 
 	challenge := wantSecondFactorChallenge(t, googleSignIn())
 	var login LoginResponse
-	completeSignIn(t, challenge, twoFactorMethodTOTP, freshTOTP(t, userID, secret)).Want(http.StatusOK).JSON(&login)
-	if login.Token == "" || login.User.ID != userID {
-		t.Fatalf("second step after Google = token present %t, user %+v", login.Token != "", login.User)
+	completeSignIn(t, challenge, twoFactorMethodTOTP, freshTOTP(t, userID, sealed)).Want(http.StatusOK).JSON(&login)
+	if login.Ticket == "" || login.User.ID != userID {
+		t.Fatalf("second step after Google = token present %t, user %+v", login.Ticket != "", login.User)
 	}
 	var firstFactor string
 	dbfx.QueryRow(t, `SELECT first_factor FROM auth_login_challenge WHERE token_hash = $1`, auth.HashToken(challenge)).Scan(&firstFactor)

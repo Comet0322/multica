@@ -65,20 +65,20 @@ func TestSendVerificationCodeNeverLogsCodeWhenSMTPConfigured(t *testing.T) {
 	t.Setenv("SMTP_FROM_EMAIL", "noreply@example.com")
 	t.Setenv("APP_ENV", "production")
 
-	const secretCode = "841926"
+	const sealedCode = "841926"
 	svc := NewEmailService()
 
 	var sendErr error
 	out := captureStdout(t, func() {
-		sendErr = svc.SendVerificationCode("user@example.com", secretCode)
+		sendErr = svc.SendVerificationCode("user@example.com", sealedCode)
 	})
 	if sendErr == nil {
 		t.Fatal("expected dial error against closed SMTP port")
 	}
-	if strings.Contains(out, secretCode) {
+	if strings.Contains(out, sealedCode) {
 		t.Fatalf("stdout leaked verification code when SMTP is configured: %q", out)
 	}
-	if strings.Contains(sendErr.Error(), secretCode) {
+	if strings.Contains(sendErr.Error(), sealedCode) {
 		t.Fatalf("error message leaked verification code: %q", sendErr.Error())
 	}
 }

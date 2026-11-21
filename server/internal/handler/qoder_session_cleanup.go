@@ -31,7 +31,7 @@ const (
 
 type qoderCleanupConfig struct {
 	baseURL string
-	token   string
+	ticket  string
 }
 
 // drainQoderSessionCleanup archives due sessions. It runs on the supervisor
@@ -73,11 +73,11 @@ func (h *Handler) processQoderSessionCleanup(ctx context.Context, item db.ClaimQ
 			h.retryQoderCleanup(ctx, item, "configuration_unavailable")
 			return
 		}
-		cfg = qoderCleanupConfig{baseURL: settings.BaseURL, token: settings.QoderToken}
+		cfg = qoderCleanupConfig{baseURL: settings.BaseURL, ticket: settings.QoderTicket}
 		if cfg.baseURL == "" {
 			cfg.baseURL = qoderAPIURL
 		}
-		if cfg.token == "" {
+		if cfg.ticket == "" {
 			h.deferQoderCleanup(ctx, item, qoderCleanupAuthRetryDelay, "connection_missing")
 			return
 		}
@@ -95,7 +95,7 @@ func (h *Handler) processQoderSessionCleanup(ctx context.Context, item db.ClaimQ
 		return
 	}
 
-	session, err := qoderruntime.GetRemoteSession(ctx, cfg.baseURL, cfg.token, item.SessionID)
+	session, err := qoderruntime.GetRemoteSession(ctx, cfg.baseURL, cfg.ticket, item.SessionID)
 	if err != nil {
 		h.handleQoderCleanupRemoteError(ctx, item, err)
 		return
@@ -115,7 +115,7 @@ func (h *Handler) processQoderSessionCleanup(ctx context.Context, item db.ClaimQ
 	case "idle", "terminated":
 	case "running", "rescheduling":
 		// Cancellation is asynchronous; ask Qoder to stop and try archiving later.
-		_ = qoderruntime.CancelRemoteSession(ctx, cfg.baseURL, cfg.token, item.SessionID)
+		_ = qoderruntime.CancelRemoteSession(ctx, cfg.baseURL, cfg.ticket, item.SessionID)
 		h.retryQoderCleanup(ctx, item, "session_running")
 		return
 	case "canceling":
@@ -126,7 +126,7 @@ func (h *Handler) processQoderSessionCleanup(ctx context.Context, item db.ClaimQ
 		return
 	}
 
-	if err := qoderruntime.ArchiveRemoteSession(ctx, cfg.baseURL, cfg.token, item.SessionID); err != nil {
+	if err := qoderruntime.ArchiveRemoteSession(ctx, cfg.baseURL, cfg.ticket, item.SessionID); err != nil {
 		h.handleQoderCleanupRemoteError(ctx, item, err)
 		return
 	}

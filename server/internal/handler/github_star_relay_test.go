@@ -162,8 +162,8 @@ func TestGithubStarRelayPersonalLocalDaemonEndToEnd(t *testing.T) {
 	// 1. Check round-trip: web caller waits, daemon claims and reports "not_starred",
 	//    and server returns a probe_token bound to ownRT.
 	var checkResp struct {
-		Status     string `json:"status"`
-		ProbeToken string `json:"probe_token"`
+		Status      string `json:"status"`
+		ProbeTicket string `json:"probe_token"`
 	}
 	doneCheck := make(chan struct{})
 	go func() {
@@ -197,7 +197,7 @@ func TestGithubStarRelayPersonalLocalDaemonEndToEnd(t *testing.T) {
 	testutil.Call(t, testHandler.CompleteDaemonGithubStarRequest, completeReq).Want(http.StatusOK)
 
 	<-doneCheck
-	if checkResp.Status != protocol.GithubStarStatusNotStarred || checkResp.ProbeToken == "" {
+	if checkResp.Status != protocol.GithubStarStatusNotStarred || checkResp.ProbeTicket == "" {
 		t.Fatalf("checkResp = %+v, want status=not_starred with non-empty probe_token", checkResp)
 	}
 
@@ -210,7 +210,7 @@ func TestGithubStarRelayPersonalLocalDaemonEndToEnd(t *testing.T) {
 	go func() {
 		defer close(doneStar)
 		req := newRequestAs(callerID, http.MethodPost, "/api/me/star-prompt/github-star/star", map[string]string{
-			"probe_token": checkResp.ProbeToken,
+			"probe_token": checkResp.ProbeTicket,
 		})
 		testutil.Call(t, testHandler.StarStarPromptGithubStar, req).Want(http.StatusOK).JSON(&starResp)
 	}()
@@ -262,8 +262,8 @@ func TestGithubStarRelayBindsProbeToMachineAndRefusesSwitch(t *testing.T) {
 
 	// Step 1: Probe on machine A returns not_starred + probe_token bound to A.
 	var checkResp struct {
-		Status     string `json:"status"`
-		ProbeToken string `json:"probe_token"`
+		Status      string `json:"status"`
+		ProbeTicket string `json:"probe_token"`
 	}
 	doneCheck := make(chan struct{})
 	go func() {
@@ -282,7 +282,7 @@ func TestGithubStarRelayBindsProbeToMachineAndRefusesSwitch(t *testing.T) {
 		"runtimeId", machineA, "requestId", claimed.Request.RequestID,
 	)).Want(http.StatusOK)
 	<-doneCheck
-	if checkResp.ProbeToken == "" {
+	if checkResp.ProbeTicket == "" {
 		t.Fatal("expected probe_token from not_starred check")
 	}
 
@@ -298,7 +298,7 @@ func TestGithubStarRelayBindsProbeToMachineAndRefusesSwitch(t *testing.T) {
 	go func() {
 		defer close(doneStar)
 		req := newRequestAs(callerID, http.MethodPost, "/api/me/star-prompt/github-star/star", map[string]string{
-			"probe_token": checkResp.ProbeToken,
+			"probe_token": checkResp.ProbeTicket,
 		})
 		testutil.Call(t, testHandler.StarStarPromptGithubStar, req).Want(http.StatusOK).JSON(&starResp)
 	}()
@@ -326,7 +326,7 @@ func TestGithubStarRelayBindsProbeToMachineAndRefusesSwitch(t *testing.T) {
 	f.Exec(t, `UPDATE agent_runtime SET status = 'offline' WHERE id = $1`, machineA)
 	beforeCount := rec.count()
 	testutil.Call(t, testHandler.StarStarPromptGithubStar, newRequestAs(callerID, http.MethodPost, "/api/me/star-prompt/github-star/star", map[string]string{
-		"probe_token": checkResp.ProbeToken,
+		"probe_token": checkResp.ProbeTicket,
 	})).Want(http.StatusOK).JSON(&starResp)
 	if starResp.OK {
 		t.Fatalf("star ok = true after probed machineA went offline, want false")
@@ -341,7 +341,7 @@ func TestGithubStarRelayBindsProbeToMachineAndRefusesSwitch(t *testing.T) {
 		t.Fatalf("star without probe_token succeeded, want false")
 	}
 	testutil.Call(t, testHandler.StarStarPromptGithubStar, newRequestAs(otherUserID, http.MethodPost, "/api/me/star-prompt/github-star/star", map[string]string{
-		"probe_token": checkResp.ProbeToken,
+		"probe_token": checkResp.ProbeTicket,
 	})).Want(http.StatusOK).JSON(&starResp)
 	if starResp.OK {
 		t.Fatalf("other user using caller's probe_token succeeded, want false")
@@ -367,7 +367,7 @@ func TestGithubStarRelayPersistsStarredEvenWhenBrowserDisconnects(t *testing.T) 
 	go func() {
 		defer close(doneStar)
 		req := newRequestAs(callerID, http.MethodPost, "/api/me/star-prompt/github-star/star", map[string]string{
-			"probe_token": grant.Token,
+			"probe_token": grant.Ticket,
 		}).WithContext(browserCtx)
 		testutil.Call(t, testHandler.StarStarPromptGithubStar, req).Want(http.StatusOK)
 	}()
@@ -460,7 +460,7 @@ func TestRedisGithubStarRelayStore_CrossNodeWaitAndAtomicClaim(t *testing.T) {
 	if err != nil {
 		t.Fatalf("SaveProbeGrant: %v", err)
 	}
-	loaded, err := nodeB.GetProbeGrant(ctx, grant.Token)
+	loaded, err := nodeB.GetProbeGrant(ctx, grant.Ticket)
 	if err != nil || loaded == nil || loaded.UserID != "user-1" || loaded.RuntimeID != "rt-1" {
 		t.Fatalf("cross-node GetProbeGrant = (%+v, %v), want user-1/rt-1", loaded, err)
 	}

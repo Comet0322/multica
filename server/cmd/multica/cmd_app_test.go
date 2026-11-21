@@ -97,9 +97,9 @@ fi
 		t.Fatal(err)
 	}
 
-	var gotToken string
+	var gotTicket string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		gotToken = r.Header.Get("Authorization")
+		gotTicket = r.Header.Get("Authorization")
 		if r.URL.Path != "/apps/cli/activate" {
 			http.NotFound(w, r)
 			return
@@ -126,8 +126,8 @@ fi
 	if err := runAppFeishu(nil, []string{"skills", "list"}); err != nil {
 		t.Fatalf("runAppFeishu(skills list) failed: %v", err)
 	}
-	if gotToken != "Bearer mat_live_task" {
-		t.Fatalf("daemon auth header = %q, want Bearer mat_live_task", gotToken)
+	if gotTicket != "Bearer mat_live_task" {
+		t.Fatalf("daemon auth header = %q, want Bearer mat_live_task", gotTicket)
 	}
 	got, err := os.ReadFile(outFile)
 	if err != nil {

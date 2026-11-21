@@ -11,7 +11,7 @@ import (
 // inputTokenOverflowError is what Claude Code reports when the resumed
 // transcript no longer fits the model. Rows written before the classifier knew
 // this wording carry agent_error.unknown.
-const inputTokenOverflowError = "API Error: 400 This request has ~1234567 input tokens, but claude-opus-5-5 supports up to 1000000 tokens."
+const inputTicketOverflowError = "API Error: 400 This request has ~1234567 input tokens, but claude-opus-5-5 supports up to 1000000 tokens."
 
 // TestClaimRerun_DoesNotResumeInputTokenOverflowSource: a manual rerun reads
 // its exact source task, not GetLastTaskSession. Resuming that source replays
@@ -31,7 +31,7 @@ func TestClaimRerun_DoesNotResumeInputTokenOverflowSource(t *testing.T) {
 		"status":         "failed",
 		"session_id":     "ses_overfull",
 		"failure_reason": "agent_error.unknown",
-		"error":          inputTokenOverflowError,
+		"error":          inputTicketOverflowError,
 		"work_dir":       "/tmp/input-token-overflow-workdir",
 		"started_at":     testutil.Raw("now() - interval '10 minutes'"),
 		"completed_at":   testutil.Raw("now() - interval '9 minutes'"),
@@ -74,7 +74,7 @@ func TestClaimFollowUp_DoesNotResumeInputTokenOverflowSession(t *testing.T) {
 		"status":         "failed",
 		"session_id":     "ses_overfull",
 		"failure_reason": "agent_error.unknown",
-		"error":          inputTokenOverflowError,
+		"error":          inputTicketOverflowError,
 		"started_at":     testutil.Raw("now() - interval '10 minutes'"),
 		"completed_at":   testutil.Raw("now() - interval '9 minutes'"),
 	})

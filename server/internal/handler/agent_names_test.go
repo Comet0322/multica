@@ -82,7 +82,7 @@ func TestListAgentNamesOnlyMetAgents(t *testing.T) {
 	f := newPrivateProjectFixture(t)
 	runtimeID := dbfx.Runtime(t, "agent-names-met")
 	openIssue := dbfx.Issue(t, "open")
-	secretIssue := dbfx.Issue(t, "secret", testutil.Cols{"project_id": f.projectID})
+	sealedIssue := dbfx.Issue(t, "secret", testutil.Cols{"project_id": f.projectID})
 	doc := func(visibility string, owner any) string {
 		return dbfx.Insert(t, "doc", testutil.Cols{
 			"workspace_id": testWorkspaceID, "visibility": visibility, "owner_id": owner,
@@ -90,7 +90,7 @@ func TestListAgentNamesOnlyMetAgents(t *testing.T) {
 			"updated_by_type": "member", "updated_by_id": f.insider,
 		})
 	}
-	openDoc, secretDoc := doc("workspace", nil), doc("private", f.insider)
+	openDoc, sealedDoc := doc("workspace", nil), doc("private", f.insider)
 
 	// Every agent also has a run with no issue or doc, such as a chat, which is
 	// no way of meeting it.
@@ -126,7 +126,7 @@ func TestListAgentNamesOnlyMetAgents(t *testing.T) {
 				outsider             bool
 			}{
 				{"readable", openIssue, openDoc, true},
-				{"hidden", secretIssue, secretDoc, false},
+				{"hidden", sealedIssue, sealedDoc, false},
 			} {
 				agentID := dbfx.Agent(t, tc.name+" "+side.name, runtimeID, testutil.Cols{"owner_id": testUserID})
 				dbfx.Task(t, agentID, testutil.Cols{"runtime_id": runtimeID, "status": "completed"})

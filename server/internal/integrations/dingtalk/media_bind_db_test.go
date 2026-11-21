@@ -55,7 +55,7 @@ func TestMediaBindDB_AttachmentReachesChatMessage(t *testing.T) {
 			agentID := fx.Agent(t, "Agent", fx.Runtime(t, "Runtime"))
 			appID := "bind-" + suffix
 			config, err := json.Marshal(installConfig{AppID: appID, RobotCode: "robot",
-				AppSecretEncrypted: base64.StdEncoding.EncodeToString([]byte("secret"))})
+				AppSealedEncrypted: base64.StdEncoding.EncodeToString([]byte("secret"))})
 			if err != nil {
 				t.Fatal(err)
 			}

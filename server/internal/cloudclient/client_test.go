@@ -96,7 +96,7 @@ func TestClientDoSendsServiceToken(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	client := NewClient(Config{BaseURL: srv.URL, ServiceToken: " cloud-secret "})
+	client := NewClient(Config{BaseURL: srv.URL, ServiceTicket: " cloud-secret "})
 	_, err := client.Do(context.Background(), Request{
 		Method:  http.MethodGet,
 		Path:    "/api/v1/billing/balance",
@@ -132,7 +132,7 @@ func TestClientDoDoesNotFollowRedirects(t *testing.T) {
 	}))
 	defer source.Close()
 
-	client := NewClient(Config{BaseURL: source.URL, ServiceToken: "cloud-secret"})
+	client := NewClient(Config{BaseURL: source.URL, ServiceTicket: "cloud-secret"})
 	resp, err := client.Do(context.Background(), Request{Method: http.MethodGet, Path: "/api/v1/billing/balance"})
 	if err != nil {
 		t.Fatalf("Do: %v", err)

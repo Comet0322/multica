@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/multica-ai/multica/server/internal/util"
 	"log/slog"
 	"net/http"
 	"sort"
@@ -994,7 +995,7 @@ func (h *Handler) ListAppActivity(w http.ResponseWriter, r *http.Request) {
 	slug := connectedapps.NormalizeSlug(r.URL.Query().Get("toolkit_slug"))
 	limit := int32(50)
 	if v, err := strconv.Atoi(r.URL.Query().Get("limit")); err == nil && v > 0 && v <= 200 {
-		limit = int32(v)
+		limit = util.SatInt32(v)
 	}
 	var rows []db.AppToolCall
 	var err error

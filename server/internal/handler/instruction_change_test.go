@@ -56,10 +56,10 @@ func decide(t *testing.T, h http.HandlerFunc, req *http.Request, changeID string
 	return testutil.Call(t, h, withURLParam(req, "id", changeID))
 }
 
-func (e instructionEditor) confirm(t *testing.T, changeID, secret string) *testutil.Response {
+func (e instructionEditor) confirm(t *testing.T, changeID, sealed string) *testutil.Response {
 	t.Helper()
 	req := inSession(newRequestAs(e.owner, http.MethodPost, "/", nil), e.owner)
-	return decide(t, testHandler.ConfirmInstructionChange, withProof(t, req, e.owner, secret), changeID)
+	return decide(t, testHandler.ConfirmInstructionChange, withProof(t, req, e.owner, sealed), changeID)
 }
 
 func (e instructionEditor) wantInstructions(t *testing.T, want string) {
@@ -88,7 +88,7 @@ func TestARunsNewInstructionsWaitForItsPerson(t *testing.T) {
 	// it on screen.
 	second := e.submit(t, "second")
 	e.wantNotices(t, 1)
-	e.confirm(t, first, e.secret).Want(http.StatusNotFound)
+	e.confirm(t, first, e.sealed).Want(http.StatusNotFound)
 	e.wantInstructions(t, "before")
 
 	var shown InstructionChangeResponse
@@ -99,7 +99,7 @@ func TestARunsNewInstructionsWaitForItsPerson(t *testing.T) {
 	}
 
 	wantCode(t, e.confirm(t, second, ""), http.StatusForbidden, secondFactorRequiredCode)
-	e.confirm(t, second, e.secret).Want(http.StatusNoContent)
+	e.confirm(t, second, e.sealed).Want(http.StatusNoContent)
 	e.wantInstructions(t, "second")
 	e.wantNotices(t, 0)
 	e.confirm(t, second, "").Want(http.StatusNotFound)
@@ -122,7 +122,7 @@ func TestARunsNewInstructionsWaitForItsPerson(t *testing.T) {
 // inside their window and after the machine stopped asking for verification.
 func TestOnlyThePersonDecidesOnNewInstructions(t *testing.T) {
 	e := newInstructionEditor(t)
-	e.verify(t, e.owner, e.secret)
+	e.verify(t, e.owner, e.sealed)
 	other, _ := newVerifiableMember(t, e.outbox)
 	dbfx.Exec(t, `UPDATE member SET role = 'admin' WHERE user_id = $1`, other)
 	id := e.submit(t, "new")
@@ -142,9 +142,9 @@ func TestOnlyThePersonDecidesOnNewInstructions(t *testing.T) {
 		}{
 			"the run":               {run, http.StatusForbidden},
 			"MCP":                   {func() *http.Request { return testutil.WithHeaders(as(middleware.Principal{}), "X-Actor-Source", "mcp") }, http.StatusForbidden},
-			"personal access token": {func() *http.Request { return as(middleware.Principal{CredentialType: middleware.CredentialPAT}) }, http.StatusForbidden},
+			"personal access token": {func() *http.Request { return as(middleware.Principal{BadgeType: middleware.BadgePAT}) }, http.StatusForbidden},
 			"CLI remote login": {func() *http.Request {
-				return as(middleware.Principal{CredentialType: middleware.CredentialSessionBearer, Client: auth.SessionClientCLICode})
+				return as(middleware.Principal{BadgeType: middleware.BadgeSessionCarrier, Client: auth.SessionClientCLICode})
 			}, http.StatusForbidden},
 			"another admin": {func() *http.Request { return inSession(newRequestAs(other, http.MethodPost, "/", nil), other) }, http.StatusNotFound},
 		} {
@@ -169,7 +169,7 @@ func TestOnlyThePersonDecidesOnNewInstructions(t *testing.T) {
 func TestConfirmingNewInstructionsChecksAgain(t *testing.T) {
 	t.Run("the instructions changed since", func(t *testing.T) {
 		e := newInstructionEditor(t)
-		e.verify(t, e.owner, e.secret)
+		e.verify(t, e.owner, e.sealed)
 		id := e.submit(t, "new")
 		dbfx.Exec(t, `UPDATE agent SET instructions = 'edited by hand' WHERE id = $1`, e.agentID)
 		var shown InstructionChangeResponse
@@ -185,7 +185,7 @@ func TestConfirmingNewInstructionsChecksAgain(t *testing.T) {
 	})
 	t.Run("the person can no longer manage the agent", func(t *testing.T) {
 		e := newInstructionEditor(t)
-		e.verify(t, e.owner, e.secret)
+		e.verify(t, e.owner, e.sealed)
 		id := e.submit(t, "new")
 		other, _ := newVerifiableMember(t, e.outbox)
 		dbfx.Exec(t, `UPDATE agent SET owner_id = $2 WHERE id = $1`, e.agentID, other)
@@ -194,7 +194,7 @@ func TestConfirmingNewInstructionsChecksAgain(t *testing.T) {
 	})
 	t.Run("the agent moved to another protected machine", func(t *testing.T) {
 		e := newInstructionEditor(t)
-		e.verify(t, e.owner, e.secret)
+		e.verify(t, e.owner, e.sealed)
 		id := e.submit(t, "new")
 		elsewhere := e.protectedMachine
 		elsewhere.daemonID = "daemon-" + uuid.NewString()
@@ -208,7 +208,7 @@ func TestConfirmingNewInstructionsChecksAgain(t *testing.T) {
 	})
 	t.Run("a day later", func(t *testing.T) {
 		e := newInstructionEditor(t)
-		e.verify(t, e.owner, e.secret)
+		e.verify(t, e.owner, e.sealed)
 		id := e.submit(t, "new")
 		dbfx.Exec(t, `UPDATE agent_instruction_change SET created_at = now() - interval '25 hours' WHERE id = $1`, id)
 		e.confirm(t, id, "").Want(http.StatusNotFound)
@@ -233,7 +233,7 @@ func TestConfirmingNewInstructionsChecksAgain(t *testing.T) {
 func TestARunsUpdateThatCannotWait(t *testing.T) {
 	e := newInstructionEditor(t)
 	// The person's window does not make a run's change take effect.
-	e.verify(t, e.owner, e.secret)
+	e.verify(t, e.owner, e.sealed)
 	refused := func(t *testing.T, resp *testutil.Response) {
 		t.Helper()
 		wantCode(t, resp, http.StatusForbidden, sessionRequiredCode)
@@ -253,7 +253,7 @@ func TestARunsUpdateThatCannotWait(t *testing.T) {
 	})
 	t.Run("a personal access token", func(t *testing.T) {
 		req := newRequestAs(e.owner, http.MethodPut, "/", instructions)
-		req = req.WithContext(middleware.WithPrincipal(req.Context(), middleware.Principal{CredentialType: middleware.CredentialPAT, UserID: e.owner}))
+		req = req.WithContext(middleware.WithPrincipal(req.Context(), middleware.Principal{BadgeType: middleware.BadgePAT, UserID: e.owner}))
 		req = testutil.WithHeaders(req, "X-Client-Capabilities", protocol.ClientCapabilityInstructionChangesV1)
 		refused(t, testutil.Call(t, testHandler.UpdateAgent, withURLParam(req, "id", e.agentID)))
 	})

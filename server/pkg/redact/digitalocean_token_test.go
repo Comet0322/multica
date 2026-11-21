@@ -82,8 +82,8 @@ func TestFindDigitalOceanToken(t *testing.T) {
 		} {
 			t.Run(tok[:7]+"/"+tc.name, func(t *testing.T) {
 				ms := FindBoundedMarkdownEscaped(tc.input, 1<<20)
-				if len(ms) != 1 || ms[0].Rule != RuleDigitalOceanToken || ms[0].Value != tok {
-					t.Fatalf("FindBoundedMarkdownEscaped = %+v, want one %s match for %q", ms, RuleDigitalOceanToken, tok)
+				if len(ms) != 1 || ms[0].Rule != RuleDigitalOceanTicket || ms[0].Value != tok {
+					t.Fatalf("FindBoundedMarkdownEscaped = %+v, want one %s match for %q", ms, RuleDigitalOceanTicket, tok)
 				}
 				if got := Replace(tc.input, ms); got != tc.want {
 					t.Errorf("Replace = %q, want %q", got, tc.want)

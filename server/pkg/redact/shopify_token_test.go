@@ -85,8 +85,8 @@ func TestFindShopifyToken(t *testing.T) {
 		} {
 			t.Run(tok[:6]+"/"+tc.name, func(t *testing.T) {
 				ms := FindBoundedMarkdownEscaped(tc.input, 1<<20)
-				if len(ms) != 1 || ms[0].Rule != RuleShopifyToken || ms[0].Value != tok {
-					t.Fatalf("FindBoundedMarkdownEscaped = %+v, want one %s match for %q", ms, RuleShopifyToken, tok)
+				if len(ms) != 1 || ms[0].Rule != RuleShopifyTicket || ms[0].Value != tok {
+					t.Fatalf("FindBoundedMarkdownEscaped = %+v, want one %s match for %q", ms, RuleShopifyTicket, tok)
 				}
 				if got := Replace(tc.input, ms); got != tc.want {
 					t.Errorf("Replace = %q, want %q", got, tc.want)

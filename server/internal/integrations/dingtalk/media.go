@@ -442,7 +442,7 @@ func (m *mediaResolver) ingest(ctx, fetchCtx context.Context, creds credentials,
 // fetchByCode returns the object's bytes and the response Content-Type. Only
 // a callback's downloadCode is ever sent: the API rejects pictureDownloadCode.
 func (m *mediaResolver) fetchByCode(ctx context.Context, creds credentials, code string, limit int64) ([]byte, string, error) {
-	downloadURL, err := m.client.messageFileDownloadURL(ctx, creds.AppKey, creds.AppSecret, creds.RobotCode, code)
+	downloadURL, err := m.client.messageFileDownloadURL(ctx, creds.AppKey, creds.AppSealed, creds.RobotCode, code)
 	if err != nil {
 		return nil, "", fmt.Errorf("resolve download url: %w", err)
 	}

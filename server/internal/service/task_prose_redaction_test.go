@@ -29,7 +29,7 @@ func TestWriteChatCompletionOutcomeProseRedaction(t *testing.T) {
 	openAI := splitJoin("sk-", "ant-", "abcdefghijklmnopqrstuvwxyz")
 	dbPass := splitJoin("Hunter2-", "Prod-9")
 	whsec := splitJoin("whsec_", "live_", "q8Zr0aPp")
-	opaqueBearer := splitJoin("7f3c9a1e5b2d4f6a", "8c0e1b3d5f7a9c2e")
+	opaqueCarrier := splitJoin("7f3c9a1e5b2d4f6a", "8c0e1b3d5f7a9c2e")
 	redissURL := splitJoin("rediss://:", "Pa55word", "@cache:6380")
 
 	cases := []struct {
@@ -56,7 +56,7 @@ func TestWriteChatCompletionOutcomeProseRedaction(t *testing.T) {
 				`DB_PASSWORD="` + splitJoin("s3c<", "ret") + `"` + "\n" +
 				"DB_PASSWORD=<your-password>\n" +
 				"STRIPE_WEBHOOK_SECRET=" + whsec + "\n" +
-				"Authorization: Bearer " + opaqueBearer + "\n" +
+				"Authorization: Bearer " + opaqueCarrier + "\n" +
 				"REDIS_URL=" + redissURL + "\n" +
 				redissURL,
 			want: "[Join](https://example.com/add?link_token=abc123)\n" +

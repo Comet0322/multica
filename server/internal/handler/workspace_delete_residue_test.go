@@ -205,11 +205,11 @@ func seedEveryWorkspaceFencedTable(t *testing.T, fx *testutil.Fixture) {
 	for _, row := range rows {
 		fx.Insert(t, row.table, row.cols)
 	}
-	tokenHash := "residue-" + suffix
+	ticketHash := "residue-" + suffix
 	fx.InsertNoID(t, "lark_binding_token", testutil.Cols{
-		"workspace_id": ws, "token_hash": tokenHash, "installation_id": larkInstallationID,
+		"workspace_id": ws, "token_hash": ticketHash, "installation_id": larkInstallationID,
 		"lark_open_id": "ou_residue_user", "expires_at": testutil.Raw("now() + interval '10 minutes'"),
-	}, "token_hash = $1", tokenHash)
+	}, "token_hash = $1", ticketHash)
 
 	for _, table := range workspaceFencedTables {
 		if fx.Count(t, fmt.Sprintf(`SELECT count(*) FROM %s WHERE workspace_id = $1`, table), ws) == 0 {

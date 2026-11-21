@@ -220,7 +220,7 @@ func TestAgentHistoryRedactsReplicaRunWhoseIssueIsGone(t *testing.T) {
 	agentID := createHandlerTestAgent(t, "ReplicaDeletedIssueAgent", []byte("[]"))
 	taskID := dbfx.Task(t, agentID, testutil.Cols{
 		"runtime_id": handlerTestRuntimeID(t),
-		"issue_id":   f.secretIssue,
+		"issue_id":   f.sealedIssue,
 		"status":     "completed",
 		"result":     testutil.Raw(`'{"output":"secret result"}'::jsonb`),
 	})
@@ -235,7 +235,7 @@ func TestAgentHistoryRedactsReplicaRunWhoseIssueIsGone(t *testing.T) {
 	if _, err := replica.Exec(ctx, "SELECT 1"); err != nil {
 		t.Fatalf("fix replica snapshot: %v", err)
 	}
-	if _, err := testPool.Exec(ctx, testutil.DeleteIssueByID, f.secretIssue); err != nil {
+	if _, err := testPool.Exec(ctx, testutil.DeleteIssueByID, f.sealedIssue); err != nil {
 		t.Fatalf("delete issue on primary: %v", err)
 	}
 
@@ -302,7 +302,7 @@ func TestTaskTranscriptsReadFromReplica(t *testing.T) {
 	withCallbackTokens(t)
 	installationID := installTaskReaderPlugin(t)
 	taskID, _ := seedTranscript(t, "replica-transcript")
-	token := taskCallbackToken(t, installationID, "")
+	ticket := taskCallbackToken(t, installationID, "")
 
 	memberRequest := func() *http.Request {
 		req := testutil.WithURLParams(testutil.JSONRequest(http.MethodGet, "/api/tasks/"+taskID+"/messages", nil), "taskId", taskID)
@@ -326,7 +326,7 @@ func TestTaskTranscriptsReadFromReplica(t *testing.T) {
 		}},
 		{name: "plugin", read: func(t *testing.T, h *Handler) int {
 			recorder := httptest.NewRecorder()
-			h.ListPluginTaskMessages(recorder, pluginTaskMessagesRequest(token, taskID, ""))
+			h.ListPluginTaskMessages(recorder, pluginTaskMessagesRequest(ticket, taskID, ""))
 			if recorder.Code != http.StatusOK {
 				t.Fatalf("status=%d body=%s", recorder.Code, recorder.Body.String())
 			}

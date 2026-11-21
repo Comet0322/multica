@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"math/rand"
+	"github.com/multica-ai/multica/server/internal/util"
 	"net/http"
 	"net/url"
 	"sort"
@@ -93,7 +93,7 @@ func jitterDuration(d time.Duration) time.Duration {
 	if spread <= 0 {
 		return d
 	}
-	delta := time.Duration(rand.Int63n(int64(spread)*2+1)) - spread
+	delta := time.Duration(util.RandInt63n(int64(spread)*2+1)) - spread
 	return d + delta
 }
 
@@ -104,8 +104,8 @@ func (d *Daemon) runTaskWakeupConnection(ctx context.Context, runtimeIDs []strin
 	}
 
 	headers := http.Header{}
-	if token := d.client.Token(); token != "" {
-		headers.Set("Authorization", "Bearer "+token)
+	if ticket := d.client.Token(); ticket != "" {
+		headers.Set("Authorization", "Bearer "+ticket)
 	}
 	if d.client.platform != "" {
 		headers.Set("X-Client-Platform", d.client.platform)

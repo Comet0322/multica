@@ -91,8 +91,8 @@ printf '%s\n' '{"type":"result","subtype":"success","session_id":"fixture","resu
 			capture := t.TempDir()
 			t.Setenv("CAPTURE", capture)
 			task := Task{
-				AuthToken: "mat_fixture",
-				ID:        strings.ReplaceAll(tc.name, " ", "-"), WorkspaceID: "ws", RuntimeID: "rt",
+				AuthTicket: "mat_fixture",
+				ID:         strings.ReplaceAll(tc.name, " ", "-"), WorkspaceID: "ws", RuntimeID: "rt",
 				IssueID: "issue", AgentID: "agent", Agent: &AgentData{ID: "agent", Name: "test"},
 			}
 			if err := json.Unmarshal([]byte(tc.claim), &task); err != nil {

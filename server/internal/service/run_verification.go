@@ -67,7 +67,7 @@ func SessionUserIs(ctx context.Context, userID pgtype.UUID) bool {
 	if !ok || !userID.Valid || p.UserID != util.UUIDToString(userID) || p.Client == auth.SessionClientCLICode {
 		return false
 	}
-	return p.CredentialType == middleware.CredentialSessionCookie || p.CredentialType == middleware.CredentialSessionBearer
+	return p.BadgeType == middleware.BadgeSessionCookie || p.BadgeType == middleware.BadgeSessionCarrier
 }
 
 // runClearance says whether something userID does now may reach a runtime.

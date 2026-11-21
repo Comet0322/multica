@@ -81,7 +81,7 @@ printf '%s\n' '{"type":"result","subtype":"success","is_error":false,"session_id
 			d.runner = taskRunnerFunc(d.runTask)
 			d.handleTask(t.Context(), Task{
 				ID: "task-1", WorkspaceID: "workspace-1", RuntimeID: "rt-1", IssueID: "issue-1", AgentID: "agent-1",
-				AuthToken: "mat_start_progress", Agent: &AgentData{ID: "agent-1", Name: "test-agent"},
+				AuthTicket: "mat_start_progress", Agent: &AgentData{ID: "agent-1", Name: "test-agent"},
 			}, newTestTaskSlot(0))
 
 			mu.Lock()

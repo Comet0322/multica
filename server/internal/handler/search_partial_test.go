@@ -108,17 +108,17 @@ func TestSearchIssuesReturnsPartialResultsWhenCommentsTimeOut(t *testing.T) {
 	if testHandler == nil || testPool == nil {
 		t.Skip("requires DB")
 	}
-	token := "partial" + strings.ReplaceAll(uuid.NewString(), "-", "")
+	ticket := "partial" + strings.ReplaceAll(uuid.NewString(), "-", "")
 	projectID := dbfx.Project(t, "Partial search project")
 
-	title := dbfx.Issue(t, token+" alpha in the title", testutil.Cols{"project_id": projectID})
-	description := dbfx.Issue(t, "description hit", testutil.Cols{"description": "about " + token + " alpha"})
-	acrossFields := dbfx.Issue(t, token+" across fields", testutil.Cols{"description": "then alpha"})
-	closed := dbfx.Issue(t, token+" alpha closed", testutil.Cols{"status": "done", "project_id": projectID})
+	title := dbfx.Issue(t, ticket+" alpha in the title", testutil.Cols{"project_id": projectID})
+	description := dbfx.Issue(t, "description hit", testutil.Cols{"description": "about " + ticket + " alpha"})
+	acrossFields := dbfx.Issue(t, ticket+" across fields", testutil.Cols{"description": "then alpha"})
+	closed := dbfx.Issue(t, ticket+" alpha closed", testutil.Cols{"status": "done", "project_id": projectID})
 	commentOnly := dbfx.Issue(t, "comment hit", testutil.Cols{"project_id": projectID})
-	dbfx.Comment(t, commentOnly, token+" alpha in a comment")
+	dbfx.Comment(t, commentOnly, ticket+" alpha in a comment")
 	// One term in the title and the other only in a comment.
-	halfInComment := dbfx.Issue(t, token+" half in a comment")
+	halfInComment := dbfx.Issue(t, ticket+" half in a comment")
 	dbfx.Comment(t, halfInComment, "the missing alpha")
 	// The field each issue is found by when comments are not searched.
 	partialSources := map[string]string{
@@ -137,25 +137,25 @@ func TestSearchIssuesReturnsPartialResultsWhenCommentsTimeOut(t *testing.T) {
 	}{
 		{
 			name:     "one term",
-			params:   url.Values{"q": {token}, "include_closed": {"true"}},
+			params:   url.Values{"q": {ticket}, "include_closed": {"true"}},
 			partial:  []string{title, description, acrossFields, closed, halfInComment},
 			complete: []string{title, description, acrossFields, closed, halfInComment, commentOnly},
 		},
 		{
 			name:     "several terms",
-			params:   url.Values{"q": {"alpha " + token}, "include_closed": {"true"}},
+			params:   url.Values{"q": {"alpha " + ticket}, "include_closed": {"true"}},
 			partial:  []string{title, description, acrossFields, closed},
 			complete: []string{title, description, acrossFields, closed, halfInComment, commentOnly},
 		},
 		{
 			name:     "project filter",
-			params:   url.Values{"q": {"alpha " + token}, "include_closed": {"true"}, "project_id": {projectID}},
+			params:   url.Values{"q": {"alpha " + ticket}, "include_closed": {"true"}, "project_id": {projectID}},
 			partial:  []string{title, closed},
 			complete: []string{title, closed, commentOnly},
 		},
 		{
 			name:     "open issues only",
-			params:   url.Values{"q": {"alpha " + token}},
+			params:   url.Values{"q": {"alpha " + ticket}},
 			partial:  []string{title, description, acrossFields},
 			complete: []string{title, description, acrossFields, halfInComment, commentOnly},
 		},
@@ -280,8 +280,8 @@ func TestSearchIssuesPartialRequestHasOneDeadline(t *testing.T) {
 	if testHandler == nil || testPool == nil {
 		t.Skip("requires DB")
 	}
-	token := "deadline" + strings.ReplaceAll(uuid.NewString(), "-", "")
-	dbfx.Issue(t, token)
+	ticket := "deadline" + strings.ReplaceAll(uuid.NewString(), "-", "")
+	dbfx.Issue(t, ticket)
 
 	t.Run("partial results accepted", func(t *testing.T) {
 		seen := map[string]bool{}
@@ -301,7 +301,7 @@ func TestSearchIssuesPartialRequestHasOneDeadline(t *testing.T) {
 			}
 			return nil
 		})
-		params := url.Values{"q": {token}, "allow_partial": {"true"}}
+		params := url.Values{"q": {ticket}, "allow_partial": {"true"}}
 		start := time.Now()
 		var partial partialSearchResponse
 		testutil.Call(t, h.SearchIssues, newRequest(http.MethodGet, searchIssuesPath(params), nil)).Want(http.StatusOK).JSON(&partial)
@@ -330,7 +330,7 @@ func TestSearchIssuesPartialRequestHasOneDeadline(t *testing.T) {
 		})
 		h.TxStarter = testPool
 		var complete partialSearchResponse
-		testutil.Call(t, h.SearchIssues, newRequest(http.MethodGet, searchIssuesPath(url.Values{"q": {token}}), nil)).Want(http.StatusOK).JSON(&complete)
+		testutil.Call(t, h.SearchIssues, newRequest(http.MethodGet, searchIssuesPath(url.Values{"q": {ticket}}), nil)).Want(http.StatusOK).JSON(&complete)
 		if len(complete.Issues) != 1 {
 			t.Fatalf("got %d issues, want 1", len(complete.Issues))
 		}
@@ -366,9 +366,9 @@ func TestSearchIssuesPartialStuckAccess(t *testing.T) {
 	if testHandler == nil || testPool == nil {
 		t.Skip("requires DB")
 	}
-	token := "stuck" + strings.ReplaceAll(uuid.NewString(), "-", "")
-	dbfx.Issue(t, token)
-	params := url.Values{"q": {token}, "allow_partial": {"true"}}
+	ticket := "stuck" + strings.ReplaceAll(uuid.NewString(), "-", "")
+	dbfx.Issue(t, ticket)
+	params := url.Values{"q": {ticket}, "allow_partial": {"true"}}
 
 	for _, stuck := range partialSearchAccesses {
 		for _, tc := range []struct {
@@ -403,7 +403,7 @@ func TestSearchIssuesPartialStuckAccess(t *testing.T) {
 				if got, want := strings.Contains(logs.String(), "search issues timed out"), tc.want == http.StatusServiceUnavailable; got != want {
 					t.Errorf("timeout logged = %t, want %t:\n%s", got, want, logs)
 				}
-				if strings.Contains(logs.String(), token) {
+				if strings.Contains(logs.String(), ticket) {
 					t.Errorf("log carries the query:\n%s", logs)
 				}
 			})

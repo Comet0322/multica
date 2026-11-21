@@ -6,7 +6,7 @@ import "testing"
 // transcript outgrows the model. A later comment and a manual rerun both
 // reproduce it when they resume the same over-full session, which they do
 // while the text is classified agent_error.unknown.
-const claudeInputTokenOverflow = "API Error: 400 This request has ~1234567 input tokens, but claude-opus-5-5 supports up to 1000000 tokens."
+const claudeInputTicketOverflow = "API Error: 400 This request has ~1234567 input tokens, but claude-opus-5-5 supports up to 1000000 tokens."
 
 func TestInputTokensOverModelLimit(t *testing.T) {
 	t.Parallel()
@@ -16,7 +16,7 @@ func TestInputTokensOverModelLimit(t *testing.T) {
 		in   string
 		want bool
 	}{
-		{"claude code wording", claudeInputTokenOverflow, true},
+		{"claude code wording", claudeInputTicketOverflow, true},
 		{"another request size", "API Error: 400 This request has ~1100000 input tokens, but claude-opus-5-5 supports up to 1000000 tokens.", true},
 		{"provider json body", `API Error: 400 {"type":"error","error":{"type":"invalid_request_error","message":"This request has 1234567 input tokens, but claude-opus-5-5 supports up to 1000000 tokens."}}`, true},
 		{"grouped digits", "This request has 1,623,976 input tokens, but the model supports up to 1,000,000 tokens", true},
@@ -53,7 +53,7 @@ func TestClassifyInputTokensOverModelLimit(t *testing.T) {
 		in   string
 		want Reason
 	}{
-		{"claude code wording", claudeInputTokenOverflow, ReasonAgentContextOverflow},
+		{"claude code wording", claudeInputTicketOverflow, ReasonAgentContextOverflow},
 		{"per-minute quota stays a rate limit", "Rate limit exceeded: this request has 1500000 input tokens, but your plan supports up to 1000000 tokens per minute", ReasonAgentProviderCapacityOrRateLimit},
 		{"per-minute quota without a limit word is not an overflow", "This request has 1500000 input tokens, but your plan supports up to 1000000 tokens per minute", ReasonAgentUnknown},
 		{"model maximum alone stays unknown", "claude-opus-5-5 supports up to 1000000 tokens", ReasonAgentUnknown},
@@ -79,10 +79,10 @@ func TestNormalizeDaemonReasonUpgradesInputTokensOverModelLimit(t *testing.T) {
 		raw    string
 		want   Reason
 	}{
-		{"old daemon catchall", string(ReasonAgentUnknown), claudeInputTokenOverflow, ReasonAgentContextOverflow},
-		{"pre-MUL-1949 coarse reason", "agent_error", claudeInputTokenOverflow, ReasonAgentContextOverflow},
-		{"current daemon passes through", string(ReasonAgentContextOverflow), claudeInputTokenOverflow, ReasonAgentContextOverflow},
-		{"refined reason is left alone", string(ReasonAgentProcessFailure), "claude exited with error: exit status 1: " + claudeInputTokenOverflow, ReasonAgentProcessFailure},
+		{"old daemon catchall", string(ReasonAgentUnknown), claudeInputTicketOverflow, ReasonAgentContextOverflow},
+		{"pre-MUL-1949 coarse reason", "agent_error", claudeInputTicketOverflow, ReasonAgentContextOverflow},
+		{"current daemon passes through", string(ReasonAgentContextOverflow), claudeInputTicketOverflow, ReasonAgentContextOverflow},
+		{"refined reason is left alone", string(ReasonAgentProcessFailure), "claude exited with error: exit status 1: " + claudeInputTicketOverflow, ReasonAgentProcessFailure},
 		{"per-minute quota is not upgraded", string(ReasonAgentUnknown), "This request has 1500000 input tokens, but your plan supports up to 1000000 tokens per minute", ReasonAgentUnknown},
 	}
 	for _, tc := range cases {

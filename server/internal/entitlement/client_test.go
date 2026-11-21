@@ -94,7 +94,7 @@ func TestGateSendsServiceToken(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := newTestClient(t, server.URL, func(c *Config) { c.ServiceToken = "cloud-secret" })
+	client := newTestClient(t, server.URL, func(c *Config) { c.ServiceTicket = "cloud-secret" })
 	if decision := client.Gate(context.Background(), uuid.New(), GateAutopilotRuns); decision.Reason != ReasonRefreshed {
 		t.Fatalf("decision = %+v", decision)
 	}

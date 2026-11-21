@@ -190,9 +190,9 @@ exit 127`)
 	if !strings.Contains(msg, "exit status 127; stderr: GitHub Copilot CLI was not found. Run copilot to install it.") {
 		t.Errorf("version probe error = %q, want the stderr on one line", msg)
 	}
-	for _, secret := range []string{"hunter2", "example-pass", "example-token"} {
-		if strings.Contains(msg, secret) {
-			t.Errorf("version probe error leaked %q: %q", secret, msg)
+	for _, sealed := range []string{"hunter2", "example-pass", "example-token"} {
+		if strings.Contains(msg, sealed) {
+			t.Errorf("version probe error leaked %q: %q", sealed, msg)
 		}
 	}
 	if !strings.Contains(msg, "@proxy.invalid:8080") {

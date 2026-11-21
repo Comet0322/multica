@@ -62,7 +62,7 @@ func makeLocalWorktreeTask(daemonID, localPath, taskID, issueID, issueIdent, age
 		IssueIdentifier: issueIdent,
 		RuntimeID:       "rt-wt-reuse",
 		AgentID:         agentID,
-		AuthToken:       "mat_wt_reuse_test",
+		AuthTicket:      "mat_wt_reuse_test",
 		Agent: &AgentData{
 			ID:        agentID,
 			Name:      "wt-agent",

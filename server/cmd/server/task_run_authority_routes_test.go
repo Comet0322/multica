@@ -81,7 +81,7 @@ func newRunAuthorityFixture(t *testing.T) *runAuthorityFixture {
 	return f
 }
 
-func (f *runAuthorityFixture) call(t *testing.T, token, method, path string, body any) *httptest.ResponseRecorder {
+func (f *runAuthorityFixture) call(t *testing.T, ticket, method, path string, body any) *httptest.ResponseRecorder {
 	t.Helper()
 	var reader *bytes.Reader
 	if body == nil {
@@ -94,7 +94,7 @@ func (f *runAuthorityFixture) call(t *testing.T, token, method, path string, bod
 		reader = bytes.NewReader(raw)
 	}
 	req := httptest.NewRequest(method, path, reader)
-	req.Header.Set("Authorization", "Bearer "+token)
+	req.Header.Set("Authorization", "Bearer "+ticket)
 	req.Header.Set("X-Workspace-ID", f.db.WorkspaceID)
 	req.Header.Set("Content-Type", "application/json")
 	rec := httptest.NewRecorder()
@@ -154,8 +154,8 @@ func TestTaskRunRoleIsCappedAtThePeopleBehindIt(t *testing.T) {
 	db := f.db
 
 	for i, tc := range []struct {
-		name, token string
-		status      int
+		name, ticket string
+		status       int
 	}{
 		{"member-triggered run on the owner's runtime", f.byMember, http.StatusForbidden},
 		{"unattended run of a member's agent on the owner's runtime", f.unattendedMemberAgent, http.StatusForbidden},
@@ -166,7 +166,7 @@ func TestTaskRunRoleIsCappedAtThePeopleBehindIt(t *testing.T) {
 		{"owner-triggered run", f.byOwner, http.StatusCreated},
 	} {
 		name := fmt.Sprintf("Run authority status %d", i)
-		rec := f.call(t, tc.token, http.MethodPost, "/api/issue-statuses", map[string]any{
+		rec := f.call(t, tc.ticket, http.MethodPost, "/api/issue-statuses", map[string]any{
 			"name": name, "category": "started", "color": "#123456",
 		})
 		db.Cleanup(t, `DELETE FROM issue_status WHERE workspace_id = $1 AND name = $2`, db.WorkspaceID, name)
@@ -314,12 +314,12 @@ func TestEveryAccountRouteRefusesRunsTheOwnerDidNotStart(t *testing.T) {
 	params := map[string]string{"id": db.WorkspaceID, "itemType": "issue", "itemId": f.issue, "agentId": f.agentA}
 	for _, route := range routes {
 		walked[route.key()] = true
-		for name, token := range map[string]string{
+		for name, ticket := range map[string]string{
 			"member-triggered run":       f.byMember,
 			"admin-triggered run":        f.byAdmin,
 			"unattended owner-agent run": f.unattendedOwnerAgent,
 		} {
-			rec := f.call(t, token, route.method, f.path(t, route.pattern, params), map[string]any{
+			rec := f.call(t, ticket, route.method, f.path(t, route.pattern, params), map[string]any{
 				"name": "Hijacked", "item_type": "issue", "item_id": f.issue, "agent_id": f.agentA, "pinned": true,
 				"slug": "hijacked-" + uuid.NewString(), "scope_type": "workspace", "query": map[string]any{},
 			})
@@ -371,8 +371,8 @@ func TestTaskRunCannotReadItsRuntimeOwnersChats(t *testing.T) {
 
 	// Run history returns no result to anyone, so the error is the chat content
 	// that tells the owner's row from a redacted one.
-	errorFor := func(token string) *string {
-		rec := f.call(t, token, http.MethodGet, "/api/agents/"+f.agentA+"/tasks", nil)
+	errorFor := func(ticket string) *string {
+		rec := f.call(t, ticket, http.MethodGet, "/api/agents/"+f.agentA+"/tasks", nil)
 		if rec.Code != http.StatusOK {
 			t.Fatalf("list agent tasks: status %d: %s", rec.Code, rec.Body)
 		}
@@ -431,9 +431,9 @@ func TestTaskRunJudgesOwnershipByEveryoneBehindIt(t *testing.T) {
 		f.call(t, f.byOwner, http.MethodPut, agent, map[string]any{"description": "edited by its owner"}), http.StatusOK)
 
 	runtime := "/api/runtimes/" + f.runtimeID
-	for name, token := range map[string]string{"member-triggered run": f.byMember, "admin-triggered run": f.byAdmin} {
+	for name, ticket := range map[string]string{"member-triggered run": f.byMember, "admin-triggered run": f.byAdmin} {
 		f.want(t, name+" sharing the owner's runtime",
-			f.call(t, token, http.MethodPatch, runtime, map[string]any{"visibility": "public"}), http.StatusForbidden)
+			f.call(t, ticket, http.MethodPatch, runtime, map[string]any{"visibility": "public"}), http.StatusForbidden)
 	}
 	var visibility string
 	db.QueryRow(t, `SELECT visibility FROM agent_runtime WHERE id = $1`, f.runtimeID).Scan(&visibility)
@@ -587,7 +587,7 @@ func TestEveryAgentConfigurationRouteRefusesMachineCredentials(t *testing.T) {
 	}
 
 	f.want(t, "the owner in person renaming the workspace",
-		f.call(t, testToken, http.MethodPatch, "/api/workspaces/"+db.WorkspaceID+"/", map[string]any{"name": before + " (renamed)"}), http.StatusOK)
+		f.call(t, testTicket, http.MethodPatch, "/api/workspaces/"+db.WorkspaceID+"/", map[string]any{"name": before + " (renamed)"}), http.StatusOK)
 }
 
 // What an agent may be invoked by and what it executes is set by a person:
@@ -632,5 +632,5 @@ func TestMachineCredentialsCannotChangeWhatAnAgentRuns(t *testing.T) {
 	f.want(t, "owner-triggered run editing its own agent's description",
 		f.call(t, f.byOwner, http.MethodPut, agent, map[string]any{"description": "edited by its run"}), http.StatusOK)
 	f.want(t, "the owner in person changing the agent's access",
-		f.call(t, testToken, http.MethodPut, agent, map[string]any{"permission_mode": "private"}), http.StatusOK)
+		f.call(t, testTicket, http.MethodPut, agent, map[string]any{"permission_mode": "private"}), http.StatusOK)
 }

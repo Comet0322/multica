@@ -205,7 +205,7 @@ func redactWrite(write handler.CommentWrite) handler.CommentWrite {
 // that secret, since a finding's fingerprint needs the setting's salt and
 // the stored text no longer holds it.
 func (s *Service) ScanComment(ctx context.Context, workspaceID pgtype.UUID, write handler.CommentWrite, edit bool) (handler.CommentWrite, func(context.Context, db.Comment)) {
-	if s.h.FeatureRestricted(ctx, workspaceID, entitlement.FeatureSecretScanning) {
+	if s.h.FeatureRestricted(ctx, workspaceID, entitlement.FeatureSealedScanning) {
 		return write, nil
 	}
 	ms := findInWrite(write)

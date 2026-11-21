@@ -262,7 +262,7 @@ func (h *Handler) ReportTaskEnvironments(w http.ResponseWriter, r *http.Request)
 			StartedAt:    pgtype.Timestamptz{Time: env.StartedAt, Valid: true},
 		}
 		if env.Port > 0 {
-			params.Port = pgtype.Int4{Int32: int32(env.Port), Valid: true}
+			params.Port = pgtype.Int4{Int32: util.SatInt32(env.Port), Valid: true}
 		}
 		if env.ExpiresAt != nil {
 			params.ExpiresAt = pgtype.Timestamptz{Time: *env.ExpiresAt, Valid: true}

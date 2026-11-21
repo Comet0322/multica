@@ -52,7 +52,7 @@ type GithubStarRelayRequest struct {
 // user and personal local runtime that answered it, preventing a follow-up
 // star click from silently writing through a different machine/GitHub account.
 type GithubStarProbeGrant struct {
-	Token     string    `json:"token"`
+	Ticket    string    `json:"token"`
 	UserID    string    `json:"user_id"`
 	RuntimeID string    `json:"runtime_id"`
 	ExpiresAt time.Time `json:"expires_at"`
@@ -68,7 +68,7 @@ type GithubStarRelayStore interface {
 	Complete(ctx context.Context, id, runtimeID, starStatus string, ok bool) error
 	Wait(ctx context.Context, id string) (*GithubStarRelayRequest, error)
 	SaveProbeGrant(ctx context.Context, userID, runtimeID string) (*GithubStarProbeGrant, error)
-	GetProbeGrant(ctx context.Context, token string) (*GithubStarProbeGrant, error)
+	GetProbeGrant(ctx context.Context, ticket string) (*GithubStarProbeGrant, error)
 }
 
 // InMemoryGithubStarRelayStore is the single-node implementation with instant
@@ -251,28 +251,28 @@ func (s *InMemoryGithubStarRelayStore) SaveProbeGrant(_ context.Context, userID,
 		}
 	}
 	grant := &GithubStarProbeGrant{
-		Token:     randomID(),
+		Ticket:    randomID(),
 		UserID:    userID,
 		RuntimeID: runtimeID,
 		ExpiresAt: now.Add(githubStarProbeGrantTTL),
 	}
-	s.grants[grant.Token] = grant
+	s.grants[grant.Ticket] = grant
 	cp := *grant
 	return &cp, nil
 }
 
-func (s *InMemoryGithubStarRelayStore) GetProbeGrant(_ context.Context, token string) (*GithubStarProbeGrant, error) {
-	if token == "" {
+func (s *InMemoryGithubStarRelayStore) GetProbeGrant(_ context.Context, ticket string) (*GithubStarProbeGrant, error) {
+	if ticket == "" {
 		return nil, nil
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	grant, ok := s.grants[token]
+	grant, ok := s.grants[ticket]
 	if !ok {
 		return nil, nil
 	}
 	if !grant.ExpiresAt.After(s.currentTime()) {
-		delete(s.grants, token)
+		delete(s.grants, ticket)
 		return nil, nil
 	}
 	cp := *grant
@@ -406,14 +406,14 @@ func (h *Handler) CheckStarPromptGithubStar(w http.ResponseWriter, r *http.Reque
 	}
 	if done.StarStatus == protocol.GithubStarStatusNotStarred {
 		grant, grantErr := h.GithubStarRelayStore.SaveProbeGrant(r.Context(), userID, runtimeID)
-		if grantErr != nil || grant == nil || grant.Token == "" {
+		if grantErr != nil || grant == nil || grant.Ticket == "" {
 			slog.Warn("github-star probe grant save failed", append(logger.RequestAttrs(r), "error", grantErr)...)
 			writeJSON(w, http.StatusOK, map[string]string{"status": protocol.GithubStarStatusUnavailable})
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]string{
 			"status":      done.StarStatus,
-			"probe_token": grant.Token,
+			"probe_token": grant.Ticket,
 		})
 		return
 	}
@@ -436,18 +436,18 @@ func (h *Handler) StarStarPromptGithubStar(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	var body struct {
-		ProbeToken string `json:"probe_token"`
+		ProbeTicket string `json:"probe_token"`
 	}
 	if r.Body != nil {
 		_ = json.NewDecoder(r.Body).Decode(&body)
 	}
-	probeToken := strings.TrimSpace(body.ProbeToken)
-	if probeToken == "" {
+	probeTicket := strings.TrimSpace(body.ProbeTicket)
+	if probeTicket == "" {
 		writeJSON(w, http.StatusOK, map[string]bool{"ok": false})
 		return
 	}
 
-	grant, err := h.GithubStarRelayStore.GetProbeGrant(r.Context(), probeToken)
+	grant, err := h.GithubStarRelayStore.GetProbeGrant(r.Context(), probeTicket)
 	if err != nil {
 		slog.Warn("github-star probe grant lookup failed", append(logger.RequestAttrs(r), "error", err)...)
 		writeJSON(w, http.StatusOK, map[string]bool{"ok": false})

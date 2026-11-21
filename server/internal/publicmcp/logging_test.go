@@ -21,7 +21,7 @@ func TestResolveMCPClientLabel(t *testing.T) {
 		{
 			name: "oauth client name wins over token and header",
 			cc: &callContext{
-				pat:        middleware.PATAuth{ClientName: "Claude Code", TokenName: "Other · Dev"},
+				pat:        middleware.PATAuth{ClientName: "Claude Code", TicketName: "Other · Dev"},
 				clientName: "codex/1.0",
 			},
 			want: "Claude Code",
@@ -29,14 +29,14 @@ func TestResolveMCPClientLabel(t *testing.T) {
 		{
 			name: "pat token name strips workspace suffix",
 			cc: &callContext{
-				pat: middleware.PATAuth{TokenName: "Cursor · Multica"},
+				pat: middleware.PATAuth{TicketName: "Cursor · Multica"},
 			},
 			want: "Cursor",
 		},
 		{
 			name: "pat token name without separator stays intact",
 			cc: &callContext{
-				pat: middleware.PATAuth{TokenName: "My CI Bot"},
+				pat: middleware.PATAuth{TicketName: "My CI Bot"},
 			},
 			want: "My CI Bot",
 		},
@@ -107,13 +107,13 @@ func TestExecuteTool_RecordsCallLogsAndStampsClientLabel(t *testing.T) {
 	reqBody := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"add_comment","arguments":{"issue":"ACM-42","content":"Shipped via MCP","idempotency_key":"idem-123"}}}`
 	req := httptest.NewRequest(http.MethodPost, "/mcp", bytes.NewBufferString(reqBody))
 	req = req.WithContext(middleware.WithPersonalAccessToken(req.Context(), middleware.PATAuth{
-		UserID:      "44444444-4444-4444-4444-444444444444",
-		TokenID:     "55555555-5555-5555-5555-555555555555",
-		TokenName:   "Claude Code · Acme",
-		TokenPrefix: "mul_abc12345",
-		Scopes:      []string{auth.PATScopeMCPRead, auth.PATScopeMCPWrite},
-		WorkspaceID: "11111111-1111-1111-1111-111111111111",
-		AuthType:    "pat",
+		UserID:       "44444444-4444-4444-4444-444444444444",
+		TicketID:     "55555555-5555-5555-5555-555555555555",
+		TicketName:   "Claude Code · Acme",
+		TicketPrefix: "mul_abc12345",
+		Scopes:       []string{auth.PATScopeMCPRead, auth.PATScopeMCPWrite},
+		WorkspaceID:  "11111111-1111-1111-1111-111111111111",
+		AuthType:     "pat",
 	}))
 	rec := httptest.NewRecorder()
 	svc.ServeHTTP(rec, req)
@@ -131,8 +131,8 @@ func TestExecuteTool_RecordsCallLogsAndStampsClientLabel(t *testing.T) {
 	if got.ToolName != toolAddComment || got.ActionKind != "write" || got.Status != "ok" {
 		t.Fatalf("unexpected log basics: tool=%q kind=%q status=%q", got.ToolName, got.ActionKind, got.Status)
 	}
-	if got.ClientName != "Claude Code" || got.TokenName != "Claude Code · Acme" || got.TokenPrefix != "mul_abc12345" {
-		t.Fatalf("unexpected log client/token: client=%q token=%q prefix=%q", got.ClientName, got.TokenName, got.TokenPrefix)
+	if got.ClientName != "Claude Code" || got.TicketName != "Claude Code · Acme" || got.TicketPrefix != "mul_abc12345" {
+		t.Fatalf("unexpected log client/token: client=%q token=%q prefix=%q", got.ClientName, got.TicketName, got.TicketPrefix)
 	}
 	if got.TargetType != "comment" || got.TargetID != "22222222-2222-2222-2222-222222222222" {
 		t.Fatalf("unexpected target: type=%q id=%q", got.TargetType, got.TargetID)
@@ -145,12 +145,12 @@ func TestExecuteTool_RecordsCallLogsAndStampsClientLabel(t *testing.T) {
 	prevBackendCalls := len(seenLabels)
 	deniedReq := httptest.NewRequest(http.MethodPost, "/mcp", bytes.NewBufferString(reqBody))
 	deniedReq = deniedReq.WithContext(middleware.WithPersonalAccessToken(deniedReq.Context(), middleware.PATAuth{
-		UserID:      "44444444-4444-4444-4444-444444444444",
-		TokenName:   "Cursor · Acme",
-		TokenPrefix: "mul_ro123456",
-		Scopes:      []string{auth.PATScopeMCPRead},
-		WorkspaceID: "11111111-1111-1111-1111-111111111111",
-		AuthType:    "pat",
+		UserID:       "44444444-4444-4444-4444-444444444444",
+		TicketName:   "Cursor · Acme",
+		TicketPrefix: "mul_ro123456",
+		Scopes:       []string{auth.PATScopeMCPRead},
+		WorkspaceID:  "11111111-1111-1111-1111-111111111111",
+		AuthType:     "pat",
 	}))
 	deniedRec := httptest.NewRecorder()
 	svc.ServeHTTP(deniedRec, deniedReq)

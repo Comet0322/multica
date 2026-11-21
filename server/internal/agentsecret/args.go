@@ -10,7 +10,7 @@ import (
 const ArgMask = "****"
 
 // secretWords are flag-name words that mark the flag's value as a credential.
-var secretWords = map[string]bool{
+var sealedWords = map[string]bool{
 	"key": true, "apikey": true, "token": true, "secret": true, "password": true,
 	"passwd": true, "pwd": true, "credential": true, "credentials": true,
 	"auth": true, "authorization": true, "bearer": true, "cookie": true, "pat": true,
@@ -43,7 +43,7 @@ func isSecretName(name string) bool {
 		return false
 	}
 	for _, word := range strings.FieldsFunc(name, func(r rune) bool { return r == '-' || r == '_' || r == '.' }) {
-		if secretWords[word] {
+		if sealedWords[word] {
 			return true
 		}
 		for _, suffix := range [...]string{"apikey", "token", "secret", "password"} {

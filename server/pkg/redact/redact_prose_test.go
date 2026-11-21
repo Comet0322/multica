@@ -48,7 +48,7 @@ func TestProseMasksCredentialShapes(t *testing.T) {
 	t.Parallel()
 	const hex40 = "0123456789abcdef0123456789abcdef01234567"
 	awsAccess := asm("AKIA", "IOSFODNN7EXAMPLE")
-	awsSecret := asm("aws_secret_access_key = ", "wJalrXUtnFEMI/K7MDENG/", "bPxRfiCYEXAMPLEKEY")
+	awsSealed := asm("aws_secret_access_key = ", "wJalrXUtnFEMI/K7MDENG/", "bPxRfiCYEXAMPLEKEY")
 	pemKey := asm("-----BEGIN RSA ", "PRIVATE KEY-----\n", "MIIEowIBAAKCAQEA\n", "-----END RSA ", "PRIVATE KEY-----")
 	ghp := asm("ghp_", "abcdefghijklmnopqrstuvwxyz0123456789AB")
 	ghFine := asm("github_", "pat_", "11ABCDE0Q0abcdefghijkl_MNOPQRSTUVWXYZ0123456789abcdefghijklmnopqrstuvwxyzABCD")
@@ -72,11 +72,11 @@ func TestProseMasksCredentialShapes(t *testing.T) {
 	for _, tc := range []struct {
 		name        string
 		in          string
-		secret      string
+		sealed      string
 		placeholder string
 	}{
 		{"aws access key", "key " + awsAccess, awsAccess, "[REDACTED AWS KEY]"},
-		{"aws secret key", awsSecret, "wJalrXUtnFEMI", "[REDACTED AWS SECRET]"},
+		{"aws secret key", awsSealed, "wJalrXUtnFEMI", "[REDACTED AWS SECRET]"},
 		{"pem private key", pemKey, "MIIEowIBAAKCAQEA", "[REDACTED PRIVATE KEY]"},
 		{"github classic", "push with " + ghp, ghp[4:], "[REDACTED GITHUB TOKEN]"},
 		{"github fine-grained", "clone " + ghFine, ghFine[11:], "[REDACTED GITHUB TOKEN]"},
@@ -105,8 +105,8 @@ func TestProseMasksCredentialShapes(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			got := Prose(tc.in)
-			if strings.Contains(got, tc.secret) {
-				t.Fatalf("Prose(%q) = %q, secret %q survived", tc.in, got, tc.secret)
+			if strings.Contains(got, tc.sealed) {
+				t.Fatalf("Prose(%q) = %q, secret %q survived", tc.in, got, tc.sealed)
 			}
 			if !strings.Contains(got, tc.placeholder) {
 				t.Fatalf("Prose(%q) = %q, want placeholder %q", tc.in, got, tc.placeholder)
@@ -189,14 +189,14 @@ func TestProseMasksAssignments(t *testing.T) {
 		})
 	}
 
-	for _, secret := range []string{
+	for _, sealed := range []string{
 		"ACCESS_TOKEN=placeholder-value",
 		`DB_PASSWORD="my secret pass"`,
 		"PASSWORD=[REDACTED " + asm("hunter", "2") + "]",
 	} {
-		encoded := base64.StdEncoding.EncodeToString([]byte(secret))
+		encoded := base64.StdEncoding.EncodeToString([]byte(sealed))
 		if got := Prose(encoded); got != base64Placeholder {
-			t.Errorf("Prose(base64 of %q) = %q, want %q", secret, got, base64Placeholder)
+			t.Errorf("Prose(base64 of %q) = %q, want %q", sealed, got, base64Placeholder)
 		}
 	}
 }

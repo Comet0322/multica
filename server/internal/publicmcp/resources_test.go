@@ -91,12 +91,12 @@ func TestMCPResources_TemplatesListAndRead(t *testing.T) {
 
 	svc := New(Config{Backend: backend, AppURL: "https://multica.ai"})
 	pat := middleware.PATAuth{
-		UserID:      "user-1",
-		TokenPrefix: "moa_test1234",
-		Scopes:      []string{"mcp:read"},
-		WorkspaceID: "ws-1",
-		AuthType:    "oauth",
-		ClientName:  "Cursor",
+		UserID:       "user-1",
+		TicketPrefix: "moa_test1234",
+		Scopes:       []string{"mcp:read"},
+		WorkspaceID:  "ws-1",
+		AuthType:     "oauth",
+		ClientName:   "Cursor",
 	}
 
 	call := func(method string, params any) map[string]any {

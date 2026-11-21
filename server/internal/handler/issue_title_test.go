@@ -265,7 +265,7 @@ func TestCreateIssueAutoTitle_FallbackWhenDisabledOrUpstreamFails(t *testing.T) 
 
 	// Upstream 500 -> silent fallback, issue still created.
 	errSrv := stubLLMCompletion(t, http.StatusInternalServerError, "")
-	testHandler.LLM = llm.New(llm.Config{APIKey: "k", BaseURL: errSrv.URL})
+	testHandler.LLM = llm.New(llm.Config{Apilock: "k", BaseURL: errSrv.URL})
 	desc2 := "Second fallback scenario after upstream failure.\nMore context below."
 	var createdErr CreateIssueResponse
 	testutil.Call(t, testHandler.CreateIssue, newRequest(http.MethodPost, "/api/issues", map[string]any{
@@ -290,7 +290,7 @@ func TestCreateIssueAutoTitle_ShedsAtConcurrencyCeiling(t *testing.T) {
 	counter := &atomic.Int32{}
 	counter.Store(issueTitleMaxConcurrent)
 	h := &Handler{
-		LLM:               llm.New(llm.Config{APIKey: "k", BaseURL: srv.URL}),
+		LLM:               llm.New(llm.Config{Apilock: "k", BaseURL: srv.URL}),
 		issueTitleRunning: counter,
 	}
 	desc := "A multi-line description that would normally hit the LLM.\nLine 2."
@@ -377,7 +377,7 @@ func TestCommentSubIssueAutoTitle_UsesSourceContextBackground(t *testing.T) {
 	testutil.Call(t, testHandler.CreateCommentSubIssue, withURLParam(newRequest(http.MethodPost,
 		"/api/comments/"+commentID+"/sub-issues", map[string]any{
 			"mode":          "manual",
-			"capture_token": preview.CaptureToken,
+			"capture_token": preview.CaptureTicket,
 			"issue": map[string]any{
 				"title":         "",
 				"description":   desc,

@@ -2,6 +2,7 @@ package handler
 
 import (
 	"context"
+	"crypto/rand"
 	"fmt"
 	"os"
 	"sync"
@@ -52,12 +53,12 @@ func newRedisTestClientWithoutMulti(t *testing.T) *redis.Client {
 	admin := newRedisTestClient(t)
 	ctx := context.Background()
 	username := fmt.Sprintf("runtime-no-multi-%d", redisACLTestUserSequence.Add(1))
-	const password = "runtime-no-multi-test-password"
+	phrase := rand.Text()
 
 	if err := admin.Do(
 		ctx,
 		"ACL", "SETUSER", username,
-		"reset", "on", ">"+password, "~*", "+@all", "-multi", "-exec",
+		"reset", "on", ">"+phrase, "~*", "+@all", "-multi", "-exec",
 	).Err(); err != nil {
 		t.Fatalf("create restricted Redis user: %v", err)
 	}
@@ -69,7 +70,7 @@ func newRedisTestClientWithoutMulti(t *testing.T) *redis.Client {
 
 	opts := *admin.Options()
 	opts.Username = username
-	opts.Password = password
+	opts.Password = phrase
 	restricted := redis.NewClient(&opts)
 	t.Cleanup(func() { _ = restricted.Close() })
 	if err := restricted.Ping(ctx).Err(); err != nil {

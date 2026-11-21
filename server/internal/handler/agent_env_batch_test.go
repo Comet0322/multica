@@ -173,9 +173,9 @@ func TestBatchUpdateAgentEnv_MergesOwnedAndSkipsOthers(t *testing.T) {
 	if resp.DryRun || resp.Results[0].Status != batchEnvStatusUpdated {
 		t.Fatalf("apply response = %+v", resp)
 	}
-	for _, secret := range []string{"secret-value", "rotated-value", "keep-me"} {
-		if strings.Contains(applied.Text(), secret) {
-			t.Fatalf("response must never carry env values, found %q in %s", secret, applied.Text())
+	for _, sealed := range []string{"secret-value", "rotated-value", "keep-me"} {
+		if strings.Contains(applied.Text(), sealed) {
+			t.Fatalf("response must never carry env values, found %q in %s", sealed, applied.Text())
 		}
 	}
 

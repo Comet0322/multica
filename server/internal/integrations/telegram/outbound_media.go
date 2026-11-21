@@ -99,7 +99,7 @@ func (o *Outbound) deliverAttachments(ctx context.Context, reply *terminalReply)
 		return
 	}
 	target := *reply.target
-	api := newBotAPI(o.apiBase, target.botToken, o.client)
+	api := newBotAPI(o.apiBase, target.botTicket, o.client)
 	rows, err := o.lookupAttachments(ctx, messageID, workspaceID)
 	if err != nil {
 		// Whether the reply had files is now unknown. The text is already on

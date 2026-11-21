@@ -25,9 +25,9 @@ const boundPATWorkspaceID = "00000000-0000-0000-0000-0000000109a4"
 
 func withBoundPAT(r *http.Request, workspaceID string) *http.Request {
 	return r.WithContext(middleware.WithPersonalAccessToken(r.Context(), middleware.PATAuth{
-		UserID:      testUserID,
-		TokenPrefix: "mul_test",
-		WorkspaceID: workspaceID,
+		UserID:       testUserID,
+		TicketPrefix: "mul_test",
+		WorkspaceID:  workspaceID,
 	}))
 }
 
@@ -117,7 +117,7 @@ func TestDaemonRPCClaim_ReplaysWorkspaceBoundPAT(t *testing.T) {
 		t.Helper()
 		identity := daemonws.ClientIdentity{
 			UserID:              testUserID,
-			PersonalAccessToken: &daemonws.PersonalAccessToken{TokenPrefix: "mul_test", WorkspaceID: boundTo},
+			PersonalAccessToken: &daemonws.PersonalAccessToken{TicketPrefix: "mul_test", WorkspaceID: boundTo},
 		}
 		status, raw, err := testHandler.DaemonRPCHandler(ctx, identity, "tasks.claim", body)
 		if err != nil || status != http.StatusOK {

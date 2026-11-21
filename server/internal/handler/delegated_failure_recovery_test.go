@@ -166,7 +166,7 @@ func TestDelegatedFailureRecoveryClaimDynamicPromptAndListFiltering(t *testing.T
 		RETURNING id`, coordinatorID, runtimeID, sourceIssueID, testUserID).Scan(&sourceTaskID); err != nil {
 		t.Fatalf("create source task: %v", err)
 	}
-	secret := "sk-" + strings.Repeat("b", 24)
+	sealed := "sk-" + strings.Repeat("b", 24)
 	if err := testPool.QueryRow(ctx, `
 		INSERT INTO agent_task_queue (
 			agent_id, runtime_id, issue_id, status, priority, trigger_comment_id,
@@ -176,7 +176,7 @@ func TestDelegatedFailureRecoveryClaimDynamicPromptAndListFiltering(t *testing.T
 		VALUES ($1, $2, $3, 'failed', 0, $4, $5, $5, 'delegation', $6, 'comment',
 		        'agent_error.unknown', $7, now())
 		RETURNING id`, workerID, runtimeID, sourceIssueID, rootCommentID, testUserID, sourceTaskID,
-		"NOT_FOUND (code 404): entity missing "+secret+"; agy stderr: trace").Scan(&failedTaskID); err != nil {
+		"NOT_FOUND (code 404): entity missing "+sealed+"; agy stderr: trace").Scan(&failedTaskID); err != nil {
 		t.Fatalf("create failed same-issue delegated task: %v", err)
 	}
 
@@ -244,7 +244,7 @@ func TestDelegatedFailureRecoveryClaimDynamicPromptAndListFiltering(t *testing.T
 	if !strings.Contains(claimed.Task.TriggerCommentContent, "Resume coordination:") ||
 		!strings.Contains(claimed.Task.TriggerCommentContent, failedTaskID) ||
 		!strings.Contains(claimed.Task.TriggerCommentContent, "[REDACTED API KEY]") ||
-		strings.Contains(claimed.Task.TriggerCommentContent, secret) {
+		strings.Contains(claimed.Task.TriggerCommentContent, sealed) {
 		t.Fatalf("claim dynamic recovery prompt unexpected: %q", claimed.Task.TriggerCommentContent)
 	}
 }

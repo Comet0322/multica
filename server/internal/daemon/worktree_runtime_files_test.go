@@ -52,7 +52,7 @@ printf '%s\n' '{"type":"result","subtype":"success","is_error":false,"session_id
 	}
 	res, err := d.runTask(t.Context(), Task{
 		ID: "task-wt-files", WorkspaceID: "ws-wt-files", IssueID: "issue-wt-files", RuntimeID: "rt-wt-files",
-		AgentID: "agent-wt-files", AuthToken: "mat_wt_files",
+		AgentID: "agent-wt-files", AuthTicket: "mat_wt_files",
 		Agent: &AgentData{ID: "agent-wt-files", Name: "wt-agent",
 			Skills: []SkillData{{ID: "skill-1", Name: "demo", Content: "demo"}}},
 		ProjectResources: []ProjectResourceData{{ID: "res-1", ResourceType: localDirectoryResourceType, ResourceRef: ref}},

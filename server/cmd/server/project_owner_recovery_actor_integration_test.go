@@ -51,10 +51,10 @@ func TestPrivateProjectOwnerRecoveryRejectsMachineCredentials(t *testing.T) {
 
 	router, _ := NewRouterWithOptions(testPool, realtime.NewHub(), events.New(), analytics.NoopClient{}, nil, RouterOptions{})
 
-	call := func(t *testing.T, method, path, token string) *dbfx.Response {
+	call := func(t *testing.T, method, path, ticket string) *dbfx.Response {
 		t.Helper()
 		req := dbfx.JSONRequest(method, path, nil)
-		req.Header.Set("Authorization", "Bearer "+token)
+		req.Header.Set("Authorization", "Bearer "+ticket)
 		req.Header.Set("X-Workspace-ID", f.WorkspaceID)
 		// Auth must discard this client assertion and stamp its own.
 		req.Header.Set("X-Actor-Source", "member")
@@ -79,7 +79,7 @@ func TestPrivateProjectOwnerRecoveryRejectsMachineCredentials(t *testing.T) {
 				ID string `json:"id"`
 			} `json:"projects"`
 		}
-		call(t, http.MethodGet, listPath, testToken).Want(http.StatusOK).JSON(&resp)
+		call(t, http.MethodGet, listPath, testTicket).Want(http.StatusOK).JSON(&resp)
 		if len(resp.Projects) != 1 || resp.Projects[0].ID != projectID {
 			t.Fatalf("projects = %+v, want the one private project", resp.Projects)
 		}

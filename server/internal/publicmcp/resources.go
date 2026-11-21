@@ -233,7 +233,7 @@ func (s *Service) handleReadResource(ctx context.Context, cc *callContext, rawUR
 	if err != nil {
 		slog.InfoContext(ctx, "publicmcp: resource read denied",
 			"user_id", cc.pat.UserID,
-			"token_prefix", cc.pat.TokenPrefix,
+			"token_prefix", cc.pat.TicketPrefix,
 			"uri", rawURI,
 			"client", cc.clientName,
 			"error", err.Error(),
@@ -266,7 +266,7 @@ func (s *Service) handleReadResource(ctx context.Context, cc *callContext, rawUR
 	if err != nil {
 		slog.InfoContext(ctx, "publicmcp: resource read failed",
 			"user_id", cc.pat.UserID,
-			"token_prefix", cc.pat.TokenPrefix,
+			"token_prefix", cc.pat.TicketPrefix,
 			"workspace", ws.Slug,
 			"uri", rawURI,
 			"client", cc.clientName,
@@ -283,7 +283,7 @@ func (s *Service) handleReadResource(ctx context.Context, cc *callContext, rawUR
 
 	slog.InfoContext(ctx, "publicmcp: resource read ok",
 		"user_id", cc.pat.UserID,
-		"token_prefix", cc.pat.TokenPrefix,
+		"token_prefix", cc.pat.TicketPrefix,
 		"workspace", ws.Slug,
 		"uri", rawURI,
 		"client", cc.clientName,

@@ -366,7 +366,7 @@ func TestFailTaskTraeDisconnectNeedsToolHistory(t *testing.T) {
 	fx.QueryRow(t, `SELECT runtime_id FROM agent WHERE id = $1`, agentID).Scan(&runtimeID)
 	// Filtering this one eats the rest of the JSON after "SECRET=", so it only
 	// reads as a Trae disconnect before that.
-	withSecret := strings.Replace(disconnect, `data={`, `data={"hint":"SECRET=abc",`, 1)
+	withSealed := strings.Replace(disconnect, `data={`, `data={"hint":"SECRET=abc",`, 1)
 	for _, tc := range []struct {
 		name, reason       string
 		diagnostic         string
@@ -375,7 +375,7 @@ func TestFailTaskTraeDisconnectNeedsToolHistory(t *testing.T) {
 	}{
 		{"missing history from an older daemon", "agent_error.provider_server_error", disconnect, false, 0},
 		{"network classification alone", "agent_error.provider_network", disconnect, false, 0},
-		{"diagnostic holding a credential", "agent_error.provider_network", withSecret, false, 0},
+		{"diagnostic holding a credential", "agent_error.provider_network", withSealed, false, 0},
 		{"verified tool-free turn", "agent_error.provider_network", disconnect, true, 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

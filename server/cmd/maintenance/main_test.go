@@ -20,7 +20,7 @@ import (
 
 const testID = "00000000-0000-4000-8000-000000000001"
 
-const testToken = "test-token"
+const testTicket = "test-token"
 
 // loopbackPort publishes srv as the listener the CLI should find.
 func loopbackPort(t *testing.T, srv *httptest.Server) string {
@@ -30,7 +30,7 @@ func loopbackPort(t *testing.T, srv *httptest.Server) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(maintenance.TokenPath(u.Port()), []byte(testToken), 0o600); err != nil {
+	if err := os.WriteFile(maintenance.TokenPath(u.Port()), []byte(testTicket), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	return u.Port()
@@ -242,7 +242,7 @@ func TestAccountCommands(t *testing.T) {
 	var got []maintenance.AccountRequest
 	var paths []string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Header.Get("Authorization") != "Bearer "+testToken {
+		if r.Header.Get("Authorization") != "Bearer "+testTicket {
 			t.Errorf("authorization = %q, want the listener's token", r.Header.Get("Authorization"))
 		}
 		var body maintenance.AccountRequest

@@ -19,10 +19,10 @@ func TestCollabCallbacksStayOffThePublicListener(t *testing.T) {
 		t.Fatal("collab must be configured")
 	}
 
-	call := func(handler http.Handler, method, path string, secret string) int {
+	call := func(handler http.Handler, method, path string, sealed string) int {
 		req := httptest.NewRequest(method, path, nil)
-		if secret != "" {
-			req.Header.Set(collab.SecretHeader, secret)
+		if sealed != "" {
+			req.Header.Set(collab.SealedHeader, sealed)
 		}
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, req)

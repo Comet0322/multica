@@ -294,7 +294,7 @@ func TestSquadExport_ZeroSecretsAndPermissions(t *testing.T) {
 		allText.WriteString(k + "\n" + v + "\n")
 	}
 	joined := allText.String()
-	for _, secret := range []string{
+	for _, sealed := range []string{
 		"sk-live-do-not-leak",
 		"Bearer topsecret",
 		"PRIVATE_DB_PROMPT_NEVER_LEAK",
@@ -307,8 +307,8 @@ func TestSquadExport_ZeroSecretsAndPermissions(t *testing.T) {
 		workerID,
 		"mention://",
 	} {
-		if strings.Contains(joined, secret) {
-			t.Errorf("exported archive leaked %q", secret)
+		if strings.Contains(joined, sealed) {
+			t.Errorf("exported archive leaked %q", sealed)
 		}
 	}
 

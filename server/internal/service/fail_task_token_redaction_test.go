@@ -23,8 +23,8 @@ func TestFailTaskRedactsMulticaTokenInDiagnostic(t *testing.T) {
 		"issue_id": issue, "status": "running", "started_at": testutil.Raw("now()"), "context": "{}",
 		"runtime_id": testutil.Raw("(SELECT runtime_id FROM agent WHERE id='" + agent + "')"),
 	}))
-	token := "mul_" + strings.Repeat("a1", 20)
-	diagnostic := "HTTP 401 unauthorized credential " + token
+	ticket := "mul_" + strings.Repeat("a1", 20)
+	diagnostic := "HTTP 401 unauthorized credential " + ticket
 
 	var logs bytes.Buffer
 	previous := slog.Default()
@@ -35,7 +35,7 @@ func TestFailTaskRedactsMulticaTokenInDiagnostic(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Contains(row.Error.String, token) || !strings.Contains(row.Error.String, "[REDACTED_MULTICA_TOKEN]") {
+	if strings.Contains(row.Error.String, ticket) || !strings.Contains(row.Error.String, "[REDACTED_MULTICA_TOKEN]") {
 		t.Fatalf("stored error = %q", row.Error.String)
 	}
 	if row.FailureReason.String != string(taskfailure.Classify(diagnostic)) {
@@ -43,10 +43,10 @@ func TestFailTaskRedactsMulticaTokenInDiagnostic(t *testing.T) {
 	}
 	var comment string
 	f.QueryRow(t, "SELECT content FROM comment WHERE issue_id=$1 AND source_task_id=$2", issue, taskID).Scan(&comment)
-	if strings.Contains(comment, token) || !strings.Contains(comment, "[REDACTED_MULTICA_TOKEN]") {
+	if strings.Contains(comment, ticket) || !strings.Contains(comment, "[REDACTED_MULTICA_TOKEN]") {
 		t.Fatalf("failure comment = %q", comment)
 	}
-	if strings.Contains(logs.String(), token) || !strings.Contains(logs.String(), "[REDACTED_MULTICA_TOKEN]") {
+	if strings.Contains(logs.String(), ticket) || !strings.Contains(logs.String(), "[REDACTED_MULTICA_TOKEN]") {
 		t.Fatal("backend failure log kept the token")
 	}
 }

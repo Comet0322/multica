@@ -26,10 +26,10 @@ type MCPCallLogResponse struct {
 	UserID          string  `json:"user_id"`
 	UserName        string  `json:"user_name,omitempty"`
 	AuthType        string  `json:"auth_type"`
-	TokenID         *string `json:"token_id,omitempty"`
+	TicketID        *string `json:"token_id,omitempty"`
 	GrantID         *string `json:"grant_id,omitempty"`
-	TokenName       string  `json:"token_name"`
-	TokenPrefix     string  `json:"token_prefix"`
+	TicketName      string  `json:"token_name"`
+	TicketPrefix    string  `json:"token_prefix"`
 	ClientName      string  `json:"client_name"`
 	ToolName        string  `json:"tool_name"`
 	ActionKind      string  `json:"action_kind"`
@@ -60,10 +60,10 @@ func mcpCallLogToResponse(row db.ListMCPCallLogsForUserInWorkspaceRow) MCPCallLo
 		UserID:          uuidToString(row.UserID),
 		UserName:        row.UserName,
 		AuthType:        row.AuthType,
-		TokenID:         uuidToPtr(row.TokenID),
+		TicketID:        uuidToPtr(row.TokenID),
 		GrantID:         uuidToPtr(row.GrantID),
-		TokenName:       row.TokenName,
-		TokenPrefix:     row.TokenPrefix,
+		TicketName:      row.TicketName,
+		TicketPrefix:    row.TicketPrefix,
 		ClientName:      row.ClientName,
 		ToolName:        row.ToolName,
 		ActionKind:      row.ActionKind,

@@ -456,11 +456,11 @@ func (h lockHolder) setUpAgain(t *testing.T, userID string) startedPeriod {
 	q := db.New(h.tx)
 	period := h.turnOnTwoFactor(t, userID)
 
-	secret, err := auth.GenerateTOTPSecret()
+	sealed, err := auth.GenerateTOTPSecret()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if period.totpSealed, err = testHandler.TwoFactorSecretBox.Seal([]byte(secret)); err != nil {
+	if period.totpSealed, err = testHandler.TwoFactorSecretBox.Seal([]byte(sealed)); err != nil {
 		t.Fatal(err)
 	}
 	if n, err := q.UpsertPendingUserTOTP(ctx, db.UpsertPendingUserTOTPParams{
@@ -662,7 +662,7 @@ func TestChangeIsRefusedOnceTheAccountWasResetAndSetUpAgain(t *testing.T) {
 				testutil.Call(t, testHandler.StartTOTPSetup, sessionRequest(userID, http.MethodPost, "/api/me/two-factor/totp/setup",
 					passkeyProof(t, userID, passkey))).Want(http.StatusOK).JSON(&setup)
 				testutil.Call(t, testHandler.ConfirmTOTPSetup, sessionRequest(userID, http.MethodPost, "/api/me/two-factor/totp/confirm",
-					map[string]string{"code": currentTOTP(t, setup.Secret)})).Want(http.StatusOK)
+					map[string]string{"code": currentTOTP(t, setup.Sealed)})).Want(http.StatusOK)
 				return func() *testutil.Response {
 					return testutil.Call(t, testHandler.RemoveTOTP,
 						sessionRequest(userID, http.MethodPost, "/api/me/two-factor/totp/remove", recoveryCodeProof(codes[0])))
@@ -681,7 +681,7 @@ func TestChangeIsRefusedOnceTheAccountWasResetAndSetUpAgain(t *testing.T) {
 					passkeyProof(t, userID, passkey))).Want(http.StatusOK).JSON(&setup)
 				return func() *testutil.Response {
 					return testutil.Call(t, testHandler.ConfirmTOTPSetup, sessionRequest(userID, http.MethodPost,
-						"/api/me/two-factor/totp/confirm", map[string]string{"code": currentTOTP(t, setup.Secret)}))
+						"/api/me/two-factor/totp/confirm", map[string]string{"code": currentTOTP(t, setup.Sealed)}))
 				}
 			},
 			status: http.StatusBadRequest, code: twoFactorSetupExpiredCode,

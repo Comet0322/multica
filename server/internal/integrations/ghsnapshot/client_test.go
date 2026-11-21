@@ -191,7 +191,7 @@ func TestRESTUnauthorized(t *testing.T) {
 			}))
 			defer srv.Close()
 			c := newTestClient(t, srv.URL)
-			old := cachedToken{token: "old", expiry: c.now().Add(time.Hour), permissions: map[string]string{"issues": "read"}}
+			old := cachedToken{ticket: "old", expiry: c.now().Add(time.Hour), permissions: map[string]string{"issues": "read"}}
 			c.tokens[2] = old
 			if tc.warm {
 				c.tokens[1] = old
@@ -212,7 +212,7 @@ func TestRESTUnauthorized(t *testing.T) {
 					t.Fatal("rejected token still cached")
 				}
 			}
-			if tok, ok := c.cachedToken(2); !ok || tok != old.token || !c.tokenCanRead(2, "issues") {
+			if tok, ok := c.cachedToken(2); !ok || tok != old.ticket || !c.tokenCanRead(2, "issues") {
 				t.Fatal("unrelated installation changed")
 			}
 			if mints.Load() != 1 || gets.Load() != tc.wantGets {
@@ -241,7 +241,7 @@ func TestRESTDelayedUnauthorized(t *testing.T) {
 	}))
 	defer srv.Close()
 	c := newTestClient(t, srv.URL)
-	c.tokens[1] = cachedToken{token: "old", expiry: c.now().Add(time.Hour)}
+	c.tokens[1] = cachedToken{ticket: "old", expiry: c.now().Add(time.Hour)}
 	done := make(chan error, 1)
 	go func() {
 		_, err := c.restGet(t.Context(), 1, "/pulls")
@@ -284,7 +284,7 @@ func TestRESTUnauthorizedCanceled(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	c := newTestClient(t, srv.URL)
-	c.tokens[1] = cachedToken{token: "old", expiry: c.now().Add(time.Hour)}
+	c.tokens[1] = cachedToken{ticket: "old", expiry: c.now().Add(time.Hour)}
 	c.httpClient.Transport = cancelAfterResponse{srv.Client().Transport, cancel}
 	_, err := c.restGet(ctx, 1, "/pulls")
 	if _, ok := c.cachedToken(1); ok || !errors.Is(err, context.Canceled) || requests.Load() != 1 {
@@ -321,7 +321,7 @@ func TestRESTErrorsKeepPermissionsSeparateFromRateLimits(t *testing.T) {
 			}))
 			defer srv.Close()
 			c := newTestClient(t, srv.URL)
-			c.tokens[1] = cachedToken{token: "cached", expiry: c.now().Add(time.Hour)}
+			c.tokens[1] = cachedToken{ticket: "cached", expiry: c.now().Add(time.Hour)}
 			_, err := c.restGet(t.Context(), 1, "/repos/o/r/pulls/5")
 			if tok, ok := c.cachedToken(1); !ok || tok != "cached" || requests.Load() != 1 {
 				t.Fatal("expected one request and unchanged cache")

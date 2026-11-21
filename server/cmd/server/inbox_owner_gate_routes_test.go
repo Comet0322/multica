@@ -88,13 +88,13 @@ func (f inboxOwnerGateFixture) requireItemUntouched(t *testing.T) {
 
 func mintInboxTaskToken(t *testing.T, f *dbfx.Fixture, taskID, agentID string) string {
 	t.Helper()
-	token := "mat_" + uuid.NewString()
+	ticket := "mat_" + uuid.NewString()
 	f.InsertNoID(t, "task_token", dbfx.Cols{
-		"token_hash": auth.HashToken(token), "task_id": taskID, "agent_id": agentID,
+		"token_hash": auth.HashToken(ticket), "task_id": taskID, "agent_id": agentID,
 		"workspace_id": f.WorkspaceID, "user_id": f.UserID,
 		"expires_at": dbfx.Raw("now() + interval '1 hour'"),
-	}, "token_hash = $1", auth.HashToken(token))
-	return token
+	}, "token_hash = $1", auth.HashToken(ticket))
+	return ticket
 }
 
 // Each handler under /api/inbox calls the owner gate itself, so a new route

@@ -103,7 +103,7 @@ func TestVCSWebhook_GitlabMergeRequestDiffStats(t *testing.T) {
 			started := time.Now()
 			w := httptest.NewRecorder()
 			testHandler.HandleVCSWebhook(w, vcsWebhookReq(connID, map[string]string{
-				"X-Gitlab-Event": "Merge Request Hook", "X-Gitlab-Token": vcsTestSecret,
+				"X-Gitlab-Event": "Merge Request Hook", "X-Gitlab-Token": vcsTestSealed,
 			}, raw))
 			if w.Code != http.StatusAccepted {
 				t.Fatalf("expected 202, got %d (%s)", w.Code, w.Body.String())
@@ -160,7 +160,7 @@ func TestVCSWebhook_GitlabFailedStatsLookupKeepsStoredCounts(t *testing.T) {
 		})
 		w := httptest.NewRecorder()
 		testHandler.HandleVCSWebhook(w, vcsWebhookReq(connID, map[string]string{
-			"X-Gitlab-Event": "Merge Request Hook", "X-Gitlab-Token": vcsTestSecret,
+			"X-Gitlab-Event": "Merge Request Hook", "X-Gitlab-Token": vcsTestSealed,
 		}, raw))
 		if w.Code != http.StatusAccepted {
 			t.Fatalf("expected 202, got %d (%s)", w.Code, w.Body.String())

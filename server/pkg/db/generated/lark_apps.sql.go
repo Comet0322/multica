@@ -430,7 +430,7 @@ func (q *Queries) TouchLarkAppConnection(ctx context.Context, id pgtype.UUID) er
 	return err
 }
 
-const updateLarkAppConnectionTokens = `-- name: UpdateLarkAppConnectionTokens :exec
+const updateLarkAppConnectionTickets = `-- name: UpdateLarkAppConnectionTokens :exec
 UPDATE lark_app_connection
 SET access_token       = $2,
     refresh_token      = $3,
@@ -449,7 +449,7 @@ type UpdateLarkAppConnectionTokensParams struct {
 }
 
 func (q *Queries) UpdateLarkAppConnectionTokens(ctx context.Context, arg UpdateLarkAppConnectionTokensParams) error {
-	_, err := q.db.Exec(ctx, updateLarkAppConnectionTokens,
+	_, err := q.db.Exec(ctx, updateLarkAppConnectionTickets,
 		arg.ID,
 		arg.AccessToken,
 		arg.RefreshToken,
@@ -459,7 +459,7 @@ func (q *Queries) UpdateLarkAppConnectionTokens(ctx context.Context, arg UpdateL
 	return err
 }
 
-const upsertLarkAppCredentials = `-- name: UpsertLarkAppCredentials :one
+const upsertLarkAppBadges = `-- name: UpsertLarkAppCredentials :one
 
 INSERT INTO lark_app_connection (
     app_slug, scope, owner_id, workspace_id, connected_by,
@@ -506,7 +506,7 @@ type UpsertLarkAppCredentialsParams struct {
 // auth_version so authorizations started against the old app cannot land, and
 // marks status pending_auth until the user authorizes via Device Flow.
 func (q *Queries) UpsertLarkAppCredentials(ctx context.Context, arg UpsertLarkAppCredentialsParams) (LarkAppConnection, error) {
-	row := q.db.QueryRow(ctx, upsertLarkAppCredentials,
+	row := q.db.QueryRow(ctx, upsertLarkAppBadges,
 		arg.AppSlug,
 		arg.Scope,
 		arg.OwnerID,

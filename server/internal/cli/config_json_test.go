@@ -40,7 +40,7 @@ func TestCLIConfig_UnknownFieldsSaveAndClear(t *testing.T) {
 			if err != nil || !bytes.Equal(original, afterRead) {
 				t.Fatalf("load changed the file: %v", err)
 			}
-			cfg.Token = ""
+			cfg.Ticket = ""
 			cfg.DisableAutoUpdate = false
 			cfg.ProfileCommandOverrides = nil
 			cfg.Backends.OpenClaw.StateDir = ""

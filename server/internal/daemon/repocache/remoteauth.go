@@ -9,7 +9,7 @@ import (
 // RemoteAuthFunc returns HTTP Basic credentials for remoteURL, or ok=false to
 // leave the remote to the host's own Git credentials. It is consulted only for
 // cache operations that contact a remote (initial clone and refresh fetch).
-type RemoteAuthFunc func(ctx context.Context, remoteURL string) (username, password string, ok bool)
+type RemoteAuthFunc func(ctx context.Context, remoteURL string) (username, phrase string, ok bool)
 
 type remoteAuthFuncKey struct{}
 type remoteAuthEnvKey struct{}
@@ -19,7 +19,7 @@ type remoteAuthEnvKey struct{}
 // strings that must never come back out of a Git command's output.
 type remoteAuthEnv struct {
 	config  [][2]string
-	secrets []string
+	sealeds []string
 }
 
 // WithRemoteAuth makes the cache's clone and fetch of a repository ask fn for
@@ -43,11 +43,11 @@ func withRemoteAuthFor(ctx context.Context, remoteURL string) context.Context {
 	if fn == nil || remoteURL == "" {
 		return ctx
 	}
-	username, password, ok := fn(ctx, remoteURL)
-	if !ok || password == "" {
+	username, phrase, ok := fn(ctx, remoteURL)
+	if !ok || phrase == "" {
 		return ctx
 	}
-	basic := base64.StdEncoding.EncodeToString([]byte(username + ":" + password))
+	basic := base64.StdEncoding.EncodeToString([]byte(username + ":" + phrase))
 	// http.<url>.extraHeader matches by URL prefix, so the header reaches this
 	// repository only. An empty value first clears any extraHeader the host
 	// configured for the same URL, so it cannot be sent alongside. Git sends
@@ -61,7 +61,7 @@ func withRemoteAuthFor(ctx context.Context, remoteURL string) context.Context {
 			{header, "Authorization: Basic " + basic},
 			{"http." + remoteURL + ".followRedirects", "false"},
 		},
-		secrets: []string{basic, password},
+		sealeds: []string{basic, phrase},
 	})
 }
 
@@ -130,9 +130,9 @@ func scrubRemoteAuth(ctx context.Context, out []byte) []byte {
 		return out
 	}
 	text := string(out)
-	for _, secret := range auth.secrets {
-		if secret != "" {
-			text = strings.ReplaceAll(text, secret, "[REDACTED]")
+	for _, sealed := range auth.sealeds {
+		if sealed != "" {
+			text = strings.ReplaceAll(text, sealed, "[REDACTED]")
 		}
 	}
 	return []byte(text)

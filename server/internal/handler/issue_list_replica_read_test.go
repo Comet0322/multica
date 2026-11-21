@@ -89,17 +89,17 @@ func TestIssueListFacetsAndSearchReadFromReplica(t *testing.T) {
 	if testHandler == nil || testPool == nil {
 		t.Skip("database not available")
 	}
-	token := fmt.Sprintf("replicaissueread%d", time.Now().UnixNano())
-	projectID := dbfx.Project(t, "Replica issue reads "+token)
+	ticket := fmt.Sprintf("replicaissueread%d", time.Now().UnixNano())
+	projectID := dbfx.Project(t, "Replica issue reads "+ticket)
 	labelID := dbfx.Insert(t, "issue_label", testutil.Cols{
 		"workspace_id":  testWorkspaceID,
-		"name":          "replica-" + token,
+		"name":          "replica-" + ticket,
 		"color":         "#000000",
 		"resource_type": "issue",
 	})
 	issueIDs := make([]string, 0, 3)
 	for i, status := range []string{"todo", "todo", "in_progress"} {
-		issueID := dbfx.Issue(t, fmt.Sprintf("%s issue %d", token, i), testutil.Cols{
+		issueID := dbfx.Issue(t, fmt.Sprintf("%s issue %d", ticket, i), testutil.Cols{
 			"project_id": projectID,
 			"status":     status,
 		})
@@ -168,7 +168,7 @@ func TestIssueListFacetsAndSearchReadFromReplica(t *testing.T) {
 			statement: "WITH issue_matches AS",
 			blockers:  true,
 			call: func(t *testing.T, h *Handler) {
-				params := url.Values{"q": {token}, "project_id": {projectID}}
+				params := url.Values{"q": {ticket}, "project_id": {projectID}}
 				var response struct {
 					Issues []SearchIssueResponse `json:"issues"`
 				}

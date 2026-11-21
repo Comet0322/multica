@@ -18,7 +18,7 @@ import (
 // workspaces_root. A daemon that never got as far as running tasks must not
 // leave it behind in what may be the user's own directory (#13819).
 func TestFailedStartLeavesNoWorkspacesRootMarker(t *testing.T) {
-	for _, tc := range []struct{ name, token string }{
+	for _, tc := range []struct{ name, ticket string }{
 		{"not logged in", ""},
 		{"server refuses the token", "mul_test"},
 	} {
@@ -31,8 +31,8 @@ func TestFailedStartLeavesNoWorkspacesRootMarker(t *testing.T) {
 				w.WriteHeader(http.StatusUnauthorized)
 			}))
 			t.Cleanup(server.Close)
-			if tc.token != "" {
-				if err := cli.SaveCLIConfig(cli.CLIConfig{Token: tc.token, ServerURL: server.URL}); err != nil {
+			if tc.ticket != "" {
+				if err := cli.SaveCLIConfig(cli.CLIConfig{Ticket: tc.ticket, ServerURL: server.URL}); err != nil {
 					t.Fatal(err)
 				}
 			}

@@ -22,11 +22,11 @@ func sessionPath(sessionID string) string {
 }
 
 // GetRemoteSession reads one session. A 404 means the session is already gone.
-func GetRemoteSession(ctx context.Context, baseURL, token, sessionID string) (RemoteSession, error) {
+func GetRemoteSession(ctx context.Context, baseURL, ticket, sessionID string) (RemoteSession, error) {
 	if strings.TrimSpace(sessionID) == "" {
 		return RemoteSession{}, errors.New("session id is required")
 	}
-	api, err := newAPI(baseURL, token, "")
+	api, err := newAPI(baseURL, ticket, "")
 	if err != nil {
 		return RemoteSession{}, err
 	}
@@ -40,11 +40,11 @@ func GetRemoteSession(ctx context.Context, baseURL, token, sessionID string) (Re
 // ArchiveRemoteSession marks a session archived. Qoder's default session list
 // omits archived sessions, which is what stops a deleted chat or issue from
 // leaving an idle session behind. Repeating the call is safe.
-func ArchiveRemoteSession(ctx context.Context, baseURL, token, sessionID string) error {
+func ArchiveRemoteSession(ctx context.Context, baseURL, ticket, sessionID string) error {
 	if strings.TrimSpace(sessionID) == "" {
 		return errors.New("session id is required")
 	}
-	api, err := newAPI(baseURL, token, "")
+	api, err := newAPI(baseURL, ticket, "")
 	if err != nil {
 		return err
 	}

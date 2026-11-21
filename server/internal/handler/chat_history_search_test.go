@@ -21,14 +21,14 @@ import (
 )
 
 func TestParseChatSearchTokensAndEscapeLike(t *testing.T) {
-	tokens := parseChatSearchTokens("  MUL-8401   幂等  mul-8401  5%  webhook_retry_queue  a\\b  extra1 extra2 ", maxChatSearchTokens)
+	tickets := parseChatSearchTokens("  MUL-8401   幂等  mul-8401  5%  webhook_retry_queue  a\\b  extra1 extra2 ", maxChatSearchTokens)
 	want := []string{"MUL-8401", "幂等", "5%", "webhook_retry_queue", `a\b`, "extra1"}
-	if len(tokens) != len(want) {
-		t.Fatalf("tokens = %q, want %q", tokens, want)
+	if len(tickets) != len(want) {
+		t.Fatalf("tokens = %q, want %q", tickets, want)
 	}
 	for i := range want {
-		if tokens[i] != want[i] {
-			t.Errorf("tokens[%d] = %q, want %q", i, tokens[i], want[i])
+		if tickets[i] != want[i] {
+			t.Errorf("tokens[%d] = %q, want %q", i, tickets[i], want[i])
 		}
 	}
 	if got := escapeChatSearchLike(`50% of webhook_retry\queue`); got != `50\% of webhook\_retry\\queue` {

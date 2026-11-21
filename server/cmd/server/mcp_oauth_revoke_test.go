@@ -21,7 +21,7 @@ import (
 
 // revokeFixture is one OAuth client with a live grant and token pair.
 type revokeFixture struct {
-	clientID, secret, access, refresh string
+	clientID, sealed, access, refresh string
 }
 
 func newRevokeFixture(t *testing.T, authMethod string) revokeFixture {
@@ -31,11 +31,11 @@ func newRevokeFixture(t *testing.T, authMethod string) revokeFixture {
 	}
 	id := uuid.NewString()
 	fx := revokeFixture{clientID: "moc_" + id, access: "moa_" + id, refresh: "mor_" + id}
-	var secretHash *string
+	var sealedHash *string
 	if authMethod != "none" {
-		fx.secret = "mocs_" + id
-		h := auth.HashToken(fx.secret)
-		secretHash = &h
+		fx.sealed = "mocs_" + id
+		h := auth.HashToken(fx.sealed)
+		sealedHash = &h
 	}
 	t.Cleanup(func() {
 		ctx := context.Background()
@@ -45,7 +45,7 @@ func newRevokeFixture(t *testing.T, authMethod string) revokeFixture {
 	})
 	if _, err := testPool.Exec(t.Context(), `
 		INSERT INTO mcp_oauth_client (client_id, client_secret_hash, client_name, token_endpoint_auth_method)
-		VALUES ($1, $2, 'Revoke test', $3)`, fx.clientID, secretHash, authMethod); err != nil {
+		VALUES ($1, $2, 'Revoke test', $3)`, fx.clientID, sealedHash, authMethod); err != nil {
 		t.Fatal(err)
 	}
 	var grantID string
@@ -55,11 +55,11 @@ func newRevokeFixture(t *testing.T, authMethod string) revokeFixture {
 		testUserID, testWorkspaceID, fx.clientID).Scan(&grantID); err != nil {
 		t.Fatal(err)
 	}
-	for tokenType, raw := range map[string]string{"access": fx.access, "refresh": fx.refresh} {
+	for ticketType, raw := range map[string]string{"access": fx.access, "refresh": fx.refresh} {
 		if _, err := testPool.Exec(t.Context(), `
 			INSERT INTO mcp_oauth_token (grant_id, user_id, workspace_id, token_hash, token_type, expires_at)
 			VALUES ($1, $2, $3, $4, $5, $6)`,
-			grantID, testUserID, testWorkspaceID, auth.HashToken(raw), tokenType, time.Now().Add(time.Hour)); err != nil {
+			grantID, testUserID, testWorkspaceID, auth.HashToken(raw), ticketType, time.Now().Add(time.Hour)); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -145,7 +145,7 @@ func TestMCPOAuthRevokeClientAuthentication(t *testing.T) {
 	t.Run("confidential client revokes its own tokens", func(t *testing.T) {
 		fx := newRevokeFixture(t, "client_secret_basic")
 		for range 2 { // The second call finds the token already revoked.
-			if rec := postRevoke(url.Values{"token": {fx.access}}, fx.clientID, fx.secret, ""); rec.Code != http.StatusOK {
+			if rec := postRevoke(url.Values{"token": {fx.access}}, fx.clientID, fx.sealed, ""); rec.Code != http.StatusOK {
 				t.Fatalf("revoke access token = %d %s, want 200", rec.Code, rec.Body.String())
 			}
 		}
@@ -153,7 +153,7 @@ func TestMCPOAuthRevokeClientAuthentication(t *testing.T) {
 			t.Fatal("revoking an access token must revoke only that token")
 		}
 		// The secret alone identifies the token's owner, as on the refresh path.
-		if rec := postRevoke(url.Values{"token": {fx.refresh}, "client_secret": {fx.secret}}, "", "", ""); rec.Code != http.StatusOK {
+		if rec := postRevoke(url.Values{"token": {fx.refresh}, "client_secret": {fx.sealed}}, "", "", ""); rec.Code != http.StatusOK {
 			t.Fatalf("revoke refresh token = %d %s, want 200", rec.Code, rec.Body.String())
 		}
 		if fx.live(t, fx.refresh) {
@@ -174,13 +174,13 @@ func TestMCPOAuthRevokeClientAuthentication(t *testing.T) {
 	t.Run("another client's token looks like an unknown token", func(t *testing.T) {
 		owner := newRevokeFixture(t, "client_secret_post")
 		other := newRevokeFixture(t, "client_secret_post")
-		want := postRevoke(url.Values{"token": {unknown}}, other.clientID, other.secret, "")
-		for _, token := range []string{owner.access, owner.refresh} {
-			got := postRevoke(url.Values{"token": {token}}, other.clientID, other.secret, "")
+		want := postRevoke(url.Values{"token": {unknown}}, other.clientID, other.sealed, "")
+		for _, ticket := range []string{owner.access, owner.refresh} {
+			got := postRevoke(url.Values{"token": {ticket}}, other.clientID, other.sealed, "")
 			if got.Code != http.StatusOK || got.Code != want.Code || got.Body.String() != want.Body.String() {
 				t.Errorf("got %d %q, want the unknown-token answer %d %q", got.Code, got.Body.String(), want.Code, want.Body.String())
 			}
-			if !owner.live(t, token) {
+			if !owner.live(t, ticket) {
 				t.Error("a client revoked another client's token")
 			}
 		}
@@ -189,13 +189,13 @@ func TestMCPOAuthRevokeClientAuthentication(t *testing.T) {
 
 func TestMCPOAuthRevokeReportsDatabaseFailure(t *testing.T) {
 	fx := newRevokeFixture(t, "none")
-	for _, tc := range []struct{ failOn, token string }{
+	for _, tc := range []struct{ failOn, ticket string }{
 		{"GetMCPOAuthTokenByHash", fx.access},
 		{"RevokeMCPOAuthTokenByHash", fx.access},
 		{"RevokeMCPOAuthGrantByID", fx.refresh},
 		{"RevokeMCPOAuthTokensByGrant", fx.refresh},
 	} {
-		rec := postRevoke(url.Values{"token": {tc.token}}, "", "", tc.failOn)
+		rec := postRevoke(url.Values{"token": {tc.ticket}}, "", "", tc.failOn)
 		if rec.Code != http.StatusInternalServerError || !strings.Contains(rec.Body.String(), "server_error") {
 			t.Errorf("%s failed: got %d %s, want 500 server_error", tc.failOn, rec.Code, rec.Body.String())
 		}

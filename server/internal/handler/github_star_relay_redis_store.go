@@ -22,7 +22,7 @@ func githubStarRelayKey(id string) string { return githubStarRelayKeyPrefix + id
 func githubStarRelayPendingKey(runtimeID string) string {
 	return githubStarRelayPendingPrefix + runtimeID
 }
-func githubStarProbeGrantKey(token string) string { return githubStarProbeGrantKeyPrefix + token }
+func githubStarProbeGrantKey(ticket string) string { return githubStarProbeGrantKeyPrefix + ticket }
 
 // RedisGithubStarRelayStore stores personal-local-daemon GitHub star relay
 // requests in Redis so any API replica can enqueue, claim, complete, and wait
@@ -167,7 +167,7 @@ func (s *RedisGithubStarRelayStore) Wait(ctx context.Context, id string) (*Githu
 
 func (s *RedisGithubStarRelayStore) SaveProbeGrant(ctx context.Context, userID, runtimeID string) (*GithubStarProbeGrant, error) {
 	grant := &GithubStarProbeGrant{
-		Token:     randomID(),
+		Ticket:    randomID(),
 		UserID:    userID,
 		RuntimeID: runtimeID,
 		ExpiresAt: time.Now().Add(githubStarProbeGrantTTL),
@@ -176,17 +176,17 @@ func (s *RedisGithubStarRelayStore) SaveProbeGrant(ctx context.Context, userID, 
 	if err != nil {
 		return nil, fmt.Errorf("marshal github star probe grant: %w", err)
 	}
-	if err := s.rdb.Set(ctx, githubStarProbeGrantKey(grant.Token), data, githubStarProbeGrantTTL).Err(); err != nil {
+	if err := s.rdb.Set(ctx, githubStarProbeGrantKey(grant.Ticket), data, githubStarProbeGrantTTL).Err(); err != nil {
 		return nil, fmt.Errorf("persist github star probe grant: %w", err)
 	}
 	return grant, nil
 }
 
-func (s *RedisGithubStarRelayStore) GetProbeGrant(ctx context.Context, token string) (*GithubStarProbeGrant, error) {
-	if token == "" {
+func (s *RedisGithubStarRelayStore) GetProbeGrant(ctx context.Context, ticket string) (*GithubStarProbeGrant, error) {
+	if ticket == "" {
 		return nil, nil
 	}
-	raw, err := s.rdb.Get(ctx, githubStarProbeGrantKey(token)).Bytes()
+	raw, err := s.rdb.Get(ctx, githubStarProbeGrantKey(ticket)).Bytes()
 	if errors.Is(err, redis.Nil) {
 		return nil, nil
 	}

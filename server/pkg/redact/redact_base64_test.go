@@ -132,8 +132,8 @@ func TestRedactBase64LeavesHarmlessRunsAlone(t *testing.T) {
 
 func TestRedactBase64HugeRunIsNotDecoded(t *testing.T) {
 	t.Parallel()
-	secret := strings.Repeat(envFile(), maxBase64Run/len(envFile())+1)
-	input := base64.StdEncoding.EncodeToString([]byte(secret))
+	sealed := strings.Repeat(envFile(), maxBase64Run/len(envFile())+1)
+	input := base64.StdEncoding.EncodeToString([]byte(sealed))
 	if got := Text(input); got != input {
 		t.Fatal("a run past maxBase64Run was decoded")
 	}

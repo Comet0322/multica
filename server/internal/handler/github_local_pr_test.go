@@ -458,7 +458,7 @@ func TestWriteLocalGitHubPRSnapshot_AppTakeoverSameHeadPreservesAppCI(t *testing
 	}
 }
 
-func fireTestGitHubPRWebhook(t *testing.T, secret string, installationID int64, prNumber int32, title, branch, lifecycle string, updatedAt string) {
+func fireTestGitHubPRWebhook(t *testing.T, sealed string, installationID int64, prNumber int32, title, branch, lifecycle string, updatedAt string) {
 	t.Helper()
 	var action, state string
 	var merged bool
@@ -493,7 +493,7 @@ func fireTestGitHubPRWebhook(t *testing.T, secret string, installationID int64, 
 		"installation": map[string]any{"id": installationID},
 	}
 	raw, _ := json.Marshal(payload)
-	mac := hmac.New(sha256.New, []byte(secret))
+	mac := hmac.New(sha256.New, []byte(sealed))
 	mac.Write(raw)
 	sig := "sha256=" + hex.EncodeToString(mac.Sum(nil))
 
@@ -508,9 +508,9 @@ func TestSyncDaemonGitHubPRs_ConcurrentAppTakeoverAndReassignOnlyCompletesB(t *t
 		t.Skip("handler test fixture not initialized (no DB?)")
 	}
 	ctx := context.Background()
-	const secret = "concurrent-race-webhook-secret"
+	const sealed = "concurrent-race-webhook-secret"
 	const appInstallationID int64 = 30990019
-	t.Setenv("GITHUB_WEBHOOK_SECRET", secret)
+	t.Setenv("GITHUB_WEBHOOK_SECRET", sealed)
 
 	issueA := prAutoCompleteTestIssue(t, "race issue A", appInstallationID)
 	issueB := prAutoCompleteTestIssue(t, "race issue B", appInstallationID)
@@ -535,8 +535,8 @@ func TestSyncDaemonGitHubPRs_ConcurrentAppTakeoverAndReassignOnlyCompletesB(t *t
 	go func() {
 		defer close(webhookDone)
 		<-webhookStarted
-		fireTestGitHubPRWebhook(t, secret, appInstallationID, 101, issueB.Identifier+" only B", "topic", "edited", "2026-12-20T15:02:00Z")
-		fireTestGitHubPRWebhook(t, secret, appInstallationID, 101, issueB.Identifier+" only B", "topic", "merged", "2026-12-20T15:03:00Z")
+		fireTestGitHubPRWebhook(t, sealed, appInstallationID, 101, issueB.Identifier+" only B", "topic", "edited", "2026-12-20T15:02:00Z")
+		fireTestGitHubPRWebhook(t, sealed, appInstallationID, 101, issueB.Identifier+" only B", "topic", "merged", "2026-12-20T15:03:00Z")
 	}()
 
 	localReq := withURLParam(newLocalPRDaemonRequest("POST", "/api/daemon/workspaces/"+testWorkspaceID+"/github/sync-prs", map[string]any{

@@ -298,13 +298,13 @@ func TestAutopilotRunOnly_ManualMountsPersonalAndTeamAppsIncludingLarkCLI(t *tes
 	if !ok || feishu.Provider != connectedapps.CLIProvider || feishu.ServerName != "lark-cli" || feishu.AccountStatus != "connected" || feishu.CLIAppID != "cli_autopilot_owner" {
 		t.Fatalf("feishu app = %+v (found=%v), want connected lark-cli", feishu, ok)
 	}
-	if claimed.AppsGatewayToken == "" {
+	if claimed.AppsGatewayTicket == "" {
 		t.Fatal("AppsGatewayToken is empty for run_only task with connected Feishu lark-cli")
 	}
 
 	// Verify the minted MCP gateway token runs personal gmail tools end-to-end.
-	mcpToken := extractGatewayBearerToken(t, claimed.Agent.McpConfig)
-	code, text, isErr := f.gateway(t, mcpToken, "apps_run_tool", map[string]any{
+	mcpTicket := extractGatewayBearerToken(t, claimed.Agent.McpConfig)
+	code, text, isErr := f.gateway(t, mcpTicket, "apps_run_tool", map[string]any{
 		"tool": "GMAIL_FETCH_EMAILS", "arguments": map[string]any{},
 	})
 	if code != http.StatusOK || isErr {
@@ -312,7 +312,7 @@ func TestAutopilotRunOnly_ManualMountsPersonalAndTeamAppsIncludingLarkCLI(t *tes
 	}
 
 	// Verify the minted AppsGatewayToken authenticates lark-cli proxy calls end-to-end.
-	w := f.proxyCall(t, claimed.AppsGatewayToken, "https://open.feishu.cn", http.MethodGet, "/open-apis/calendar/v4/calendars", nil)
+	w := f.proxyCall(t, claimed.AppsGatewayTicket, "https://open.feishu.cn", http.MethodGet, "/open-apis/calendar/v4/calendars", nil)
 	if w.Code != http.StatusOK {
 		t.Fatalf("AppsLarkProxy = %d %s", w.Code, w.Body.String())
 	}
@@ -384,8 +384,8 @@ func TestAutopilotRunOnly_ScheduleAndWebhookUseTriggerOwnerPersonalConnection(t 
 	if gmail, ok := findClaimedApp(webhookClaimed.ConnectedApps, "gmail"); !ok || gmail.AccountStatus != "connected" {
 		t.Fatalf("webhook trigger_owner gmail = %+v (found=%v), want connected", gmail, ok)
 	}
-	mcpToken := extractGatewayBearerToken(t, webhookClaimed.Agent.McpConfig)
-	code, text, isErr := f.gateway(t, mcpToken, "apps_run_tool", map[string]any{
+	mcpTicket := extractGatewayBearerToken(t, webhookClaimed.Agent.McpConfig)
+	code, text, isErr := f.gateway(t, mcpTicket, "apps_run_tool", map[string]any{
 		"tool": "GMAIL_FETCH_EMAILS", "arguments": map[string]any{},
 	})
 	if code != http.StatusOK || isErr {
@@ -461,13 +461,13 @@ func TestAutopilotRunOnly_WithoutOriginatorMountsTeamOnlyAndNeverBorrowsPersonal
 	if feishu, ok := findClaimedApp(claimed.ConnectedApps, "feishu"); !ok || feishu.AccountStatus != "not_connected" {
 		t.Fatalf("personal feishu = %+v (found=%v), want not_connected when originator is NULL", feishu, ok)
 	}
-	if claimed.AppsGatewayToken != "" {
-		t.Fatalf("AppsGatewayToken = %q, want empty when CLI app is not_connected", claimed.AppsGatewayToken)
+	if claimed.AppsGatewayTicket != "" {
+		t.Fatalf("AppsGatewayToken = %q, want empty when CLI app is not_connected", claimed.AppsGatewayTicket)
 	}
 
-	mcpToken := extractGatewayBearerToken(t, claimed.Agent.McpConfig)
+	mcpTicket := extractGatewayBearerToken(t, claimed.Agent.McpConfig)
 	// Team app executes through the workspace team account, never testUserID's personal account.
-	code, text, isErr := f.gateway(t, mcpToken, "apps_run_tool", map[string]any{
+	code, text, isErr := f.gateway(t, mcpTicket, "apps_run_tool", map[string]any{
 		"tool": "GMAIL_FETCH_EMAILS", "arguments": map[string]any{},
 	})
 	if code != http.StatusOK || isErr {
@@ -479,7 +479,7 @@ func TestAutopilotRunOnly_WithoutOriginatorMountsTeamOnlyAndNeverBorrowsPersonal
 	}
 
 	// Requesting a personal connection without an originator fails cleanly and never crashes.
-	code, text, isErr = f.gateway(t, mcpToken, "apps_request_connection", map[string]any{
+	code, text, isErr = f.gateway(t, mcpTicket, "apps_request_connection", map[string]any{
 		"app": "feishu", "summary": "Read Feishu mail",
 	})
 	if code != http.StatusOK || !isErr || !strings.Contains(text, "no person triggered this run") {
@@ -507,10 +507,10 @@ func TestAutopilotRunOnly_RequestConnectionWithoutIssueOrChatIsObservableAndClea
 		t.Fatalf("DispatchAutopilotManual: %v", err)
 	}
 	claimed := f.claimNextTask(t)
-	mcpToken := extractGatewayBearerToken(t, claimed.Agent.McpConfig)
+	mcpTicket := extractGatewayBearerToken(t, claimed.Agent.McpConfig)
 
 	// 1) Missing connection (notion) on a run_only task (no issue_id / chat_session_id).
-	code, text, isErr := f.gateway(t, mcpToken, "apps_request_connection", map[string]any{
+	code, text, isErr := f.gateway(t, mcpTicket, "apps_request_connection", map[string]any{
 		"app": "notion", "summary": "Save daily digest to Notion",
 	})
 	if code != http.StatusOK || isErr {
@@ -521,7 +521,7 @@ func TestAutopilotRunOnly_RequestConnectionWithoutIssueOrChatIsObservableAndClea
 	}
 
 	// 2) Incremental scope request on Feishu (lark-cli).
-	code, text, isErr = f.gateway(t, mcpToken, "apps_request_connection", map[string]any{
+	code, text, isErr = f.gateway(t, mcpTicket, "apps_request_connection", map[string]any{
 		"app": "feishu", "summary": "Read mailbox messages", "scopes": "mail:user_mailbox.message:readonly",
 	})
 	if code != http.StatusOK || isErr {
@@ -532,7 +532,7 @@ func TestAutopilotRunOnly_RequestConnectionWithoutIssueOrChatIsObservableAndClea
 	}
 
 	// 2b) Requesting a new app not yet on the agent (googlecalendar) on a run_only task.
-	code, text, isErr = f.gateway(t, mcpToken, "apps_request_connection", map[string]any{
+	code, text, isErr = f.gateway(t, mcpTicket, "apps_request_connection", map[string]any{
 		"app": "googlecalendar", "summary": "Check calendar availability",
 	})
 	if code != http.StatusOK || isErr {
@@ -632,14 +632,14 @@ func TestAutopilotRunOnly_RequestConnectionWithoutIssueOrChatIsObservableAndClea
 	}
 }
 
-func (f *autopilotAppsFixture) gatewayInitialize(t *testing.T, token string) string {
+func (f *autopilotAppsFixture) gatewayInitialize(t *testing.T, ticket string) string {
 	t.Helper()
 	body, _ := json.Marshal(map[string]any{
 		"jsonrpc": "2.0", "id": 1, "method": "initialize",
 		"params": map[string]any{"protocolVersion": "2025-03-26"},
 	})
 	req := httptest.NewRequest(http.MethodPost, connectedapps.GatewayPath, bytes.NewReader(body))
-	req.Header.Set("Authorization", "Bearer "+token)
+	req.Header.Set("Authorization", "Bearer "+ticket)
 	w := httptest.NewRecorder()
 	f.h.AppsGateway(w, req)
 	if w.Code != http.StatusOK {
@@ -682,11 +682,11 @@ func TestAutopilotRunOnly_GatewayInitializeMatchesNonResumableBehavior(t *testin
 	if _, err := testPool.Exec(ctx, `UPDATE agent_task_queue SET originator_user_id = $1, accountable_user_id = $1, originator_source = 'direct_human', status = 'running' WHERE id = $2`, testUserID, issueTaskID); err != nil {
 		t.Fatalf("prepare issue task: %v", err)
 	}
-	issueToken, err := f.h.ConnectedApps.MintTaskToken(parseUUID(issueTaskID))
+	issueTicket, err := f.h.ConnectedApps.MintTaskToken(parseUUID(issueTaskID))
 	if err != nil {
 		t.Fatalf("MintTaskToken: %v", err)
 	}
-	issueInstructions := f.gatewayInitialize(t, issueToken)
+	issueInstructions := f.gatewayInitialize(t, issueTicket)
 	if !strings.Contains(issueInstructions, "you will be resumed after it is connected.") {
 		t.Fatalf("issue initialize instructions = %q", issueInstructions)
 	}
@@ -718,10 +718,10 @@ func TestConnectedAppsInboxTitle_IsolatesPrivateProjectAutopilotFromOutsideAdmin
 		t.Fatalf("putAgentApps: %d %s", w.Code, w.Body.String())
 	}
 
-	secretTitle := pp.marker + " Private Acquisition Autopilot"
+	sealedTitle := pp.marker + " Private Acquisition Autopilot"
 	apID := dbfx.Insert(t, "autopilot", testutil.Cols{
 		"workspace_id":    testWorkspaceID,
-		"title":           secretTitle,
+		"title":           sealedTitle,
 		"description":     "Confidential review",
 		"assignee_type":   "agent",
 		"assignee_id":     f.agentID,
@@ -753,9 +753,9 @@ func TestConnectedAppsInboxTitle_IsolatesPrivateProjectAutopilotFromOutsideAdmin
 		t.Fatalf("DispatchAutopilotManual: %v", err)
 	}
 	claimed := f.claimNextTask(t)
-	mcpToken := extractGatewayBearerToken(t, claimed.Agent.McpConfig)
+	mcpTicket := extractGatewayBearerToken(t, claimed.Agent.McpConfig)
 
-	code, text, isErr := f.gateway(t, mcpToken, "apps_request_connection", map[string]any{
+	code, text, isErr := f.gateway(t, mcpTicket, "apps_request_connection", map[string]any{
 		"app": "notion", "summary": "Connect workspace Notion",
 	})
 	if code != http.StatusOK || isErr {
@@ -799,8 +799,8 @@ func TestConnectedAppsInboxTitle_IsolatesPrivateProjectAutopilotFromOutsideAdmin
 	if !ok {
 		t.Fatalf("insider admin ListInbox missing item %s", insiderItemID)
 	}
-	if insiderItem.Title != secretTitle {
-		t.Fatalf("project-member admin ListInbox title = %q, want %q", insiderItem.Title, secretTitle)
+	if insiderItem.Title != sealedTitle {
+		t.Fatalf("project-member admin ListInbox title = %q, want %q", insiderItem.Title, sealedTitle)
 	}
 }
 
@@ -828,10 +828,10 @@ func TestConnectedAppsInboxTitle_RevokingPrivateProjectAccessHidesTitleAcrossInb
 		t.Fatalf("putAgentApps: %d %s", w.Code, w.Body.String())
 	}
 
-	secretTitle := pp.marker + " Revoked Project Autopilot"
+	sealedTitle := pp.marker + " Revoked Project Autopilot"
 	apID := dbfx.Insert(t, "autopilot", testutil.Cols{
 		"workspace_id":    testWorkspaceID,
-		"title":           secretTitle,
+		"title":           sealedTitle,
 		"description":     "Confidential review",
 		"assignee_type":   "agent",
 		"assignee_id":     f.agentID,
@@ -856,9 +856,9 @@ func TestConnectedAppsInboxTitle_RevokingPrivateProjectAccessHidesTitleAcrossInb
 		t.Fatalf("DispatchAutopilotManual: %v", err)
 	}
 	claimed := f.claimNextTask(t)
-	mcpToken := extractGatewayBearerToken(t, claimed.Agent.McpConfig)
+	mcpTicket := extractGatewayBearerToken(t, claimed.Agent.McpConfig)
 
-	code, text, isErr := f.gateway(t, mcpToken, "apps_request_connection", map[string]any{
+	code, text, isErr := f.gateway(t, mcpTicket, "apps_request_connection", map[string]any{
 		"app": "notion", "summary": "Connect workspace Notion",
 	})
 	if code != http.StatusOK || isErr {
@@ -876,8 +876,8 @@ func TestConnectedAppsInboxTitle_RevokingPrivateProjectAccessHidesTitleAcrossInb
 
 	// Before revocation: admin sees the autopilot title in ListInbox.
 	before, ok := findInboxItemByID(f.listInboxItems(t, revokedAdmin), itemID)
-	if !ok || before.Title != secretTitle {
-		t.Fatalf("before revocation ListInbox item = %+v (found=%v), want title %q", before, ok, secretTitle)
+	if !ok || before.Title != sealedTitle {
+		t.Fatalf("before revocation ListInbox item = %+v (found=%v), want title %q", before, ok, sealedTitle)
 	}
 
 	// Revoke the admin's membership in the private project.
@@ -953,7 +953,7 @@ func TestConnectedAppsInboxTitle_NeverLeaksPrivateDocTriggerSummary(t *testing.T
 
 	// Simulate a private doc comment task (doc_id set, issue_id & chat_session_id NULL)
 	// whose trigger_summary holds the private comment excerpt.
-	secretComment := pp.marker + " private doc comment body"
+	sealedComment := pp.marker + " private doc comment body"
 	docID := dbid.NewV7()
 	threadID := dbid.NewV7()
 	commentID := dbid.NewV7()
@@ -963,7 +963,7 @@ func TestConnectedAppsInboxTitle_NeverLeaksPrivateDocTriggerSummary(t *testing.T
 		"doc_id":              uuidToString(docID),
 		"doc_thread_id":       uuidToString(threadID),
 		"doc_comment_id":      uuidToString(commentID),
-		"trigger_summary":     secretComment,
+		"trigger_summary":     sealedComment,
 		"originator_user_id":  pp.insider,
 		"accountable_user_id": pp.insider,
 		"originator_source":   "direct_human",

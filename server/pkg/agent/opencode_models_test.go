@@ -129,7 +129,7 @@ func TestDiscoverOpenCodeV24WaitsForModelVariants(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			var pluginReads atomic.Int32
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				if user, password, ok := r.BasicAuth(); !ok || user != "opencode" || password == "" {
+				if user, phrase, ok := r.BasicAuth(); !ok || user != "opencode" || phrase == "" {
 					t.Error("private discovery request is missing OpenCode authentication")
 					w.WriteHeader(http.StatusUnauthorized)
 					return

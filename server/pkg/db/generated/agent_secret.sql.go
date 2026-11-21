@@ -11,7 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-const countAgentSecretStorage = `-- name: CountAgentSecretStorage :one
+const countAgentSealedStorage = `-- name: CountAgentSecretStorage :one
 SELECT
     (SELECT COUNT(*) FROM agent WHERE custom_env_sealed IS NULL AND custom_env <> '{}'::jsonb)::bigint AS custom_env_plaintext,
     (SELECT COUNT(*) FROM agent WHERE custom_env_sealed IS NOT NULL)::bigint AS custom_env_sealed,
@@ -45,7 +45,7 @@ type CountAgentSecretStorageRow struct {
 
 // Plaintext counts exclude the placeholders a sealed row leaves behind.
 func (q *Queries) CountAgentSecretStorage(ctx context.Context) (CountAgentSecretStorageRow, error) {
-	row := q.db.QueryRow(ctx, countAgentSecretStorage)
+	row := q.db.QueryRow(ctx, countAgentSealedStorage)
 	var i CountAgentSecretStorageRow
 	err := row.Scan(
 		&i.CustomEnvPlaintext,
@@ -63,7 +63,7 @@ func (q *Queries) CountAgentSecretStorage(ctx context.Context) (CountAgentSecret
 	return i, err
 }
 
-const countSealedAgentSecretsByKey = `-- name: CountSealedAgentSecretsByKey :many
+const countSealedAgentSealedsByKey = `-- name: CountSealedAgentSecretsByKey :many
 SELECT key_id, COUNT(*)::bigint AS values
 FROM (
     SELECT (get_byte(custom_env_sealed, 1)::bigint << 24 | get_byte(custom_env_sealed, 2) << 16
@@ -110,7 +110,7 @@ type CountSealedAgentSecretsByKeyRow struct {
 // Sealed values per data key, for `agent_secrets status`. The key id is the
 // big-endian uint32 after the format byte of every sealed value.
 func (q *Queries) CountSealedAgentSecretsByKey(ctx context.Context) ([]CountSealedAgentSecretsByKeyRow, error) {
-	rows, err := q.db.Query(ctx, countSealedAgentSecretsByKey)
+	rows, err := q.db.Query(ctx, countSealedAgentSealedsByKey)
 	if err != nil {
 		return nil, err
 	}
@@ -129,7 +129,7 @@ func (q *Queries) CountSealedAgentSecretsByKey(ctx context.Context) ([]CountSeal
 	return items, nil
 }
 
-const hasSealedAgentSecrets = `-- name: HasSealedAgentSecrets :one
+const hasSealedAgentSealeds = `-- name: HasSealedAgentSecrets :one
 SELECT EXISTS (
     SELECT 1 FROM agent
     WHERE custom_env_sealed IS NOT NULL OR custom_args_sealed IS NOT NULL OR mcp_config_sealed IS NOT NULL
@@ -143,13 +143,13 @@ SELECT EXISTS (
 // Startup guard: a process without the data key must not run against a
 // database that already holds sealed values.
 func (q *Queries) HasSealedAgentSecrets(ctx context.Context) (pgtype.Bool, error) {
-	row := q.db.QueryRow(ctx, hasSealedAgentSecrets)
+	row := q.db.QueryRow(ctx, hasSealedAgentSealeds)
 	var present pgtype.Bool
 	err := row.Scan(&present)
 	return present, err
 }
 
-const listAgentSecretBatch = `-- name: ListAgentSecretBatch :many
+const listAgentSealedBatch = `-- name: ListAgentSecretBatch :many
 
 SELECT id, workspace_id,
        custom_env, custom_args, mcp_config,
@@ -182,7 +182,7 @@ type ListAgentSecretBatchRow struct {
 // read, so a concurrent API write is never overwritten: the row is skipped
 // and picked up by the next run. None of them touch updated_at.
 func (q *Queries) ListAgentSecretBatch(ctx context.Context, arg ListAgentSecretBatchParams) ([]ListAgentSecretBatchRow, error) {
-	rows, err := q.db.Query(ctx, listAgentSecretBatch, arg.AfterID, arg.BatchSize)
+	rows, err := q.db.Query(ctx, listAgentSealedBatch, arg.AfterID, arg.BatchSize)
 	if err != nil {
 		return nil, err
 	}
@@ -292,7 +292,7 @@ func (q *Queries) ListTaskRuntimeMcpOverlays(ctx context.Context) ([]ListTaskRun
 	return items, nil
 }
 
-const listWorkspaceMcpServerSecretBatch = `-- name: ListWorkspaceMcpServerSecretBatch :many
+const listWorkspaceMcpServerSealedBatch = `-- name: ListWorkspaceMcpServerSecretBatch :many
 SELECT id, workspace_id, config, config_sealed
 FROM workspace_mcp_server
 WHERE id > $1
@@ -313,7 +313,7 @@ type ListWorkspaceMcpServerSecretBatchRow struct {
 }
 
 func (q *Queries) ListWorkspaceMcpServerSecretBatch(ctx context.Context, arg ListWorkspaceMcpServerSecretBatchParams) ([]ListWorkspaceMcpServerSecretBatchRow, error) {
-	rows, err := q.db.Query(ctx, listWorkspaceMcpServerSecretBatch, arg.AfterID, arg.BatchSize)
+	rows, err := q.db.Query(ctx, listWorkspaceMcpServerSealedBatch, arg.AfterID, arg.BatchSize)
 	if err != nil {
 		return nil, err
 	}

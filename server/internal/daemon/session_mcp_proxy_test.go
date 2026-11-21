@@ -45,14 +45,14 @@ func TestSessionMCPProxy_HotSwapIdleFailClosedAndAuthAntiSpoofing(t *testing.T) 
 	proxy := newDaemonSessionMCPProxy(true, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	defer proxy.Close()
 
-	addr1, token1, reused1, err := proxy.AcquireSlotForRun("claude", "", true)
+	addr1, ticket1, reused1, err := proxy.AcquireSlotForRun("claude", "", true)
 	if err != nil || reused1 {
 		t.Fatalf("AcquireSlotForRun turn 1: reused=%v err=%v", reused1, err)
 	}
 
 	rawTurn1 := json.RawMessage(`{"mcpServers":{"multica_apps":{"type":"http","url":"` + upstream.URL + `","headers":{"Authorization":"Bearer task-1-secret"}}}}`)
 	routes1 := make(map[string]sessionMCPRoute)
-	rewritten1, changed1, err := extractAppsOverlayProxyRoutes(rawTurn1, true, nil, "", "", addr1, token1, routes1)
+	rewritten1, changed1, err := extractAppsOverlayProxyRoutes(rawTurn1, true, nil, "", "", addr1, ticket1, routes1)
 	if err != nil || !changed1 {
 		t.Fatalf("extractAppsOverlayProxyRoutes turn 1: changed=%v err=%v", changed1, err)
 	}
@@ -60,7 +60,7 @@ func TestSessionMCPProxy_HotSwapIdleFailClosedAndAuthAntiSpoofing(t *testing.T) 
 		t.Fatalf("rewritten config must not leak per-task secret: %s", rewritten1)
 	}
 
-	unbind1, err := proxy.BindTurn(t.Context(), token1, "task-1", routes1)
+	unbind1, err := proxy.BindTurn(t.Context(), ticket1, "task-1", routes1)
 	if err != nil {
 		t.Fatalf("BindTurn 1: %v", err)
 	}
@@ -91,7 +91,7 @@ func TestSessionMCPProxy_HotSwapIdleFailClosedAndAuthAntiSpoofing(t *testing.T) 
 	// Unbind Turn 1 -> idle process must fail closed with 503; attaching the
 	// parked session keeps the slot available strictly for that parked process.
 	unbind1()
-	proxy.AttachParkedSession(token1, "claude", "sess-1")
+	proxy.AttachParkedSession(ticket1, "claude", "sess-1")
 	idleReq, _ := http.NewRequest(http.MethodPost, localURL, strings.NewReader(`{"jsonrpc":"2.0","id":2,"method":"ping"}`))
 	idleResp, err := http.DefaultClient.Do(idleReq)
 	if err != nil {
@@ -103,16 +103,16 @@ func TestSessionMCPProxy_HotSwapIdleFailClosedAndAuthAntiSpoofing(t *testing.T) 
 	}
 
 	// Turn 2 resuming the parked session gets the exact same slot token and rewritten URL.
-	addr2, token2, reused2, err := proxy.AcquireSlotForRun("claude", "sess-1", true)
+	addr2, ticket2, reused2, err := proxy.AcquireSlotForRun("claude", "sess-1", true)
 	if err != nil || !reused2 {
 		t.Fatalf("AcquireSlotForRun turn 2: reused=%v err=%v", reused2, err)
 	}
-	if addr2 != addr1 || token2 != token1 {
-		t.Fatalf("slot not stable across turns: (%s,%s) vs (%s,%s)", addr2, token2, addr1, token1)
+	if addr2 != addr1 || ticket2 != ticket1 {
+		t.Fatalf("slot not stable across turns: (%s,%s) vs (%s,%s)", addr2, ticket2, addr1, ticket1)
 	}
 	rawTurn2 := json.RawMessage(`{"mcpServers":{"multica_apps":{"type":"http","url":"` + upstream.URL + `","headers":{"Authorization":"Bearer task-2-secret"}}}}`)
 	routes2 := make(map[string]sessionMCPRoute)
-	rewritten2, changed2, err := extractAppsOverlayProxyRoutes(rawTurn2, true, nil, "", "", addr2, token2, routes2)
+	rewritten2, changed2, err := extractAppsOverlayProxyRoutes(rawTurn2, true, nil, "", "", addr2, ticket2, routes2)
 	if err != nil || !changed2 {
 		t.Fatalf("extractAppsOverlayProxyRoutes turn 2: changed=%v err=%v", changed2, err)
 	}
@@ -120,7 +120,7 @@ func TestSessionMCPProxy_HotSwapIdleFailClosedAndAuthAntiSpoofing(t *testing.T) 
 		t.Fatalf("rewritten MCP config drifted across turns:\n1: %s\n2: %s", rewritten1, rewritten2)
 	}
 
-	unbind2, err := proxy.BindTurn(t.Context(), token2, "task-2", routes2)
+	unbind2, err := proxy.BindTurn(t.Context(), ticket2, "task-2", routes2)
 	if err != nil {
 		t.Fatalf("BindTurn 2: %v", err)
 	}
@@ -320,7 +320,7 @@ func TestRemoteMCPDiscoveryCacheSkipsRepeatDiscover(t *testing.T) {
 		Transport:            "http",
 		EndpointAllowedHosts: []string{"127.0.0.1"},
 		ProtocolVersions:     fixtureProtocolVersions,
-		CredentialHeader:     "Authorization",
+		BadgeHeader:          "Authorization",
 		ApprovedTools:        []remotemcp.Tool{tools["fixture.read"]},
 	}
 
@@ -448,11 +448,11 @@ done
 	}
 	defer d.closeSessionMCPProxy()
 
-	makeTask := func(taskID, appToken, priorSession, priorWorkDir string) Task {
-		mcpCfg := json.RawMessage(`{"mcpServers":{"multica_apps":{"type":"http","url":"` + appsSrv.URL + `/api/apps/mcp","headers":{"Authorization":"Bearer ` + appToken + `"}}}}`)
+	makeTask := func(taskID, appTicket, priorSession, priorWorkDir string) Task {
+		mcpCfg := json.RawMessage(`{"mcpServers":{"multica_apps":{"type":"http","url":"` + appsSrv.URL + `/api/apps/mcp","headers":{"Authorization":"Bearer ` + appTicket + `"}}}}`)
 		return Task{
 			ID:             taskID,
-			AuthToken:      "mat_" + taskID,
+			AuthTicket:     "mat_" + taskID,
 			WorkspaceID:    "ws-warm",
 			RuntimeID:      "rt-warm",
 			IssueID:        "issue-warm-1",
@@ -683,7 +683,7 @@ done
 		mcpCfg := json.RawMessage(`{"mcpServers":{"multica_apps":{"type":"http","url":"` + appsSrv.URL + `/api/apps/mcp","headers":{"Authorization":"Bearer ` + gwTok + `"}}}}`)
 		return Task{
 			ID:          taskID,
-			AuthToken:   "mat_" + taskID,
+			AuthTicket:  "mat_" + taskID,
 			WorkspaceID: "ws-iso",
 			RuntimeID:   "rt-iso",
 			IssueID:     "issue-same-1",
@@ -847,7 +847,7 @@ done
 	makeTask := func(taskID, priorSession, priorWorkDir string) Task {
 		return Task{
 			ID:                   taskID,
-			AuthToken:            "mat_" + taskID,
+			AuthTicket:           "mat_" + taskID,
 			WorkspaceID:          "ws-gh",
 			RuntimeID:            "rt-gh",
 			IssueID:              "issue-gh-1",
@@ -925,7 +925,7 @@ func TestPrepareTaskRemoteMCPHandlers_OptionalOfflineSkipsStartupNetwork(t *test
 		EndpointAllowedHosts: []string{"offline-mcp.invalid"},
 		ProtocolVersions:     fixtureProtocolVersions,
 		FailurePolicy:        "optional",
-		CredentialHeader:     "Authorization",
+		BadgeHeader:          "Authorization",
 		ApprovedTools:        []remotemcp.Tool{{Name: "offline.ping", InputSchema: json.RawMessage(`{"type":"object"}`)}},
 	}
 
@@ -1047,7 +1047,7 @@ func runCABundleSubprocessCheck(t *testing.T) {
 	}
 	client := newLarkProxyHTTPClient(t, binding.ProxyAddress, binding.CACertPath)
 	req, _ := http.NewRequest(http.MethodGet, "https://open.feishu.cn/open-apis/docx/v1/documents/ca", nil)
-	req.Header.Set("Authorization", "Bearer "+binding.PlaceholderToken)
+	req.Header.Set("Authorization", "Bearer "+binding.PlaceholderTicket)
 	larkResp, err := client.Do(req)
 	if err != nil {
 		t.Fatalf("daemon lark proxy over MULTICA_CA_BUNDLE failed: %v", err)
@@ -1147,7 +1147,7 @@ done
 		mcpCfg := json.RawMessage(`{"mcpServers":{"multica_apps":{"type":"http","url":"` + appsSrv.URL + `/api/apps/mcp","headers":{"Authorization":"Bearer ` + gwTok + `"}}}}`)
 		return Task{
 			ID:             taskID,
-			AuthToken:      "mat_" + taskID,
+			AuthTicket:     "mat_" + taskID,
 			WorkspaceID:    "ws-fp",
 			RuntimeID:      "rt-fp",
 			IssueID:        "issue-fp-1",
@@ -1325,7 +1325,7 @@ done
 			mcpCfg := json.RawMessage(`{"mcpServers":{"multica_apps":{"type":"http","url":"` + appsSrv.URL + `/api/apps/mcp","headers":{"Authorization":"Bearer gw-codex-retry"}}}}`)
 			task := Task{
 				ID:          "task-codex-retry",
-				AuthToken:   "mat_codex_retry",
+				AuthTicket:  "mat_codex_retry",
 				WorkspaceID: "ws-cdx-retry",
 				RuntimeID:   "rt-cdx-retry",
 				IssueID:     "issue-cdx-retry",
@@ -1478,7 +1478,7 @@ done
 	makeTask := func(taskID, priorSession, priorWorkDir string) Task {
 		return Task{
 			ID:                   taskID,
-			AuthToken:            "mat_" + taskID,
+			AuthTicket:           "mat_" + taskID,
 			WorkspaceID:          "ws-gh-r",
 			RuntimeID:            "rt-gh-r",
 			IssueID:              "issue-gh-r",
@@ -1671,7 +1671,7 @@ done
 
 			task := Task{
 				ID:                   "task-503-" + name,
-				AuthToken:            "mat_503_" + name,
+				AuthTicket:           "mat_503_" + name,
 				WorkspaceID:          "ws-503",
 				RuntimeID:            "rt-503",
 				IssueID:              "issue-503",
@@ -1791,7 +1791,7 @@ printf '{"type":"step_finish","timestamp":1002,"sessionID":"ses_oc_1","part":{"t
 		if strings.Contains(r.URL.Path, "github/repo-token") {
 			mintCalls.Add(1)
 			w.Header().Set("Content-Type", "application/json")
-			_ = json.NewEncoder(w).Encode(GitHubRepoTokenResponse{Managed: true, Token: "ghs_opencode_bot_1"})
+			_ = json.NewEncoder(w).Encode(GitHubRepoTokenResponse{Managed: true, Ticket: "ghs_opencode_bot_1"})
 			return
 		}
 		w.WriteHeader(http.StatusOK)
@@ -1833,7 +1833,7 @@ printf '{"type":"step_finish","timestamp":1002,"sessionID":"ses_oc_1","part":{"t
 
 	task := Task{
 		ID:                   "task-oc-1",
-		AuthToken:            "mat_oc_1",
+		AuthTicket:           "mat_oc_1",
 		WorkspaceID:          "ws-oc",
 		RuntimeID:            "rt-oc",
 		IssueID:              "issue-oc",
@@ -1946,7 +1946,7 @@ done
 				if strings.Contains(r.URL.Path, "github/repo-token") {
 					mintCalls.Add(1)
 					w.Header().Set("Content-Type", "application/json")
-					_ = json.NewEncoder(w).Encode(GitHubRepoTokenResponse{Managed: true, Token: "ghs_bot_should_be_overridden"})
+					_ = json.NewEncoder(w).Encode(GitHubRepoTokenResponse{Managed: true, Ticket: "ghs_bot_should_be_overridden"})
 					return
 				}
 				w.WriteHeader(http.StatusOK)
@@ -1990,7 +1990,7 @@ done
 			makeTask := func(taskID, priorSess, priorDir string) Task {
 				return Task{
 					ID:                   taskID,
-					AuthToken:            "mat_" + taskID,
+					AuthTicket:           "mat_" + taskID,
 					WorkspaceID:          "ws-cgh",
 					RuntimeID:            "rt-cgh",
 					IssueID:              "issue-cgh",

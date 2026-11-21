@@ -58,7 +58,7 @@ func (q *Queries) DeleteTaskBatch(ctx context.Context, taskIds []pgtype.UUID) er
 	return err
 }
 
-const deleteTaskTokensByAgent = `-- name: DeleteTaskTokensByAgent :exec
+const deleteTaskTicketsByAgent = `-- name: DeleteTaskTokensByAgent :exec
 DELETE FROM task_token WHERE agent_id = $1
 `
 
@@ -69,7 +69,7 @@ DELETE FROM task_token WHERE agent_id = $1
 // (migration 275); one agent key per call for the same planner reason as
 // ListTaskIDsByAgentBatch.
 func (q *Queries) DeleteTaskTokensByAgent(ctx context.Context, agentID pgtype.UUID) error {
-	_, err := q.db.Exec(ctx, deleteTaskTokensByAgent, agentID)
+	_, err := q.db.Exec(ctx, deleteTaskTicketsByAgent, agentID)
 	return err
 }
 
@@ -798,7 +798,7 @@ func (q *Queries) DeleteWorkspaceMCPOAuthData(ctx context.Context, workspaceID p
 	return err
 }
 
-const deleteWorkspacePersonalAccessTokens = `-- name: DeleteWorkspacePersonalAccessTokens :many
+const deleteWorkspacePersonalAccessTickets = `-- name: DeleteWorkspacePersonalAccessTokens :many
 DELETE FROM personal_access_token
 WHERE workspace_id = $1
 RETURNING token_hash
@@ -807,18 +807,18 @@ RETURNING token_hash
 // Delete PATs pinned to the deleted workspace (leaving global PATs with
 // workspace_id IS NULL untouched) and return their hashes for cache eviction.
 func (q *Queries) DeleteWorkspacePersonalAccessTokens(ctx context.Context, workspaceID pgtype.UUID) ([]string, error) {
-	rows, err := q.db.Query(ctx, deleteWorkspacePersonalAccessTokens, workspaceID)
+	rows, err := q.db.Query(ctx, deleteWorkspacePersonalAccessTickets, workspaceID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	items := []string{}
 	for rows.Next() {
-		var token_hash string
-		if err := rows.Scan(&token_hash); err != nil {
+		var ticket_hash string
+		if err := rows.Scan(&ticket_hash); err != nil {
 			return nil, err
 		}
-		items = append(items, token_hash)
+		items = append(items, ticket_hash)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

@@ -129,13 +129,13 @@ func (h *Handler) HandleVCSWebhook(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	secret, err := h.openVCSSecret(conn.WebhookSecretEncrypted)
+	sealed, err := h.openVCSSecret(conn.WebhookSealedEncrypted)
 	if err != nil {
 		slog.Error("vcs: decrypt webhook secret failed", "err", err)
 		writeError(w, http.StatusInternalServerError, "secret error")
 		return
 	}
-	if !provider.VerifySignature(secret, r.Header, body) {
+	if !provider.VerifySignature(sealed, r.Header, body) {
 		writeError(w, http.StatusUnauthorized, "invalid signature")
 		return
 	}
@@ -162,13 +162,13 @@ func (h *Handler) HandleVCSWebhook(w http.ResponseWriter, r *http.Request) {
 					break
 				}
 				if checker, ok := provider.(vcs.RepositoryAccessChecker); ok {
-					token, err := h.openVCSSecret(conn.AccessTokenEncrypted)
-					if err != nil || token == "" {
+					ticket, err := h.openVCSSecret(conn.AccessTicketEncrypted)
+					if err != nil || ticket == "" {
 						slog.Warn("vcs: open access token for system hook failed", "err", err)
 						writeError(w, http.StatusInternalServerError, "access token error")
 						return
 					}
-					readable, err := checker.RepositoryReadable(lookupCtx, conn.InstanceUrl, pr.RepoOwner, pr.RepoName, token)
+					readable, err := checker.RepositoryReadable(lookupCtx, conn.InstanceUrl, pr.RepoOwner, pr.RepoName, ticket)
 					if err != nil {
 						slog.Warn("vcs: system-hook repository access lookup failed", "provider", conn.Provider, "err", err)
 						writeError(w, http.StatusServiceUnavailable, "repository access lookup failed")
@@ -212,11 +212,11 @@ func (h *Handler) fillVCSPullRequestStats(ctx context.Context, conn db.VcsConnec
 	if ev.RepoOwner == "" || ev.RepoName == "" || ev.Number == 0 {
 		return ev
 	}
-	token, err := h.openVCSSecret(conn.AccessTokenEncrypted)
-	if err != nil || token == "" {
+	ticket, err := h.openVCSSecret(conn.AccessTicketEncrypted)
+	if err != nil || ticket == "" {
 		return ev
 	}
-	stats, err := fetcher.PullRequestStats(ctx, conn.InstanceUrl, ev.RepoOwner, ev.RepoName, ev.Number, token)
+	stats, err := fetcher.PullRequestStats(ctx, conn.InstanceUrl, ev.RepoOwner, ev.RepoName, ev.Number, ticket)
 	if err != nil {
 		// err holds a fixed category and at most an HTTP status, never
 		// provider response content.

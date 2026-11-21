@@ -70,7 +70,7 @@ func TestPublicMCPOAuthLegacyRedirects(t *testing.T) {
 			httptest.NewRequest(http.MethodGet, "/api/oauth/mcp/client?"+params.Encode(), nil),
 			httptest.NewRequest(http.MethodPost, "/api/oauth/mcp/authorize", bytes.NewReader(body)),
 		} {
-			req.Header.Set("Authorization", "Bearer "+testToken)
+			req.Header.Set("Authorization", "Bearer "+testTicket)
 			req.Header.Set("Content-Type", "application/json")
 			rec := httptest.NewRecorder()
 			testServer.Config.Handler.ServeHTTP(rec, req)
@@ -256,7 +256,7 @@ func testPublicMCPOAuthFlow(t *testing.T, redirectURI string) {
 	sum := sha256.Sum256([]byte(verifier))
 	challenge := base64.RawURLEncoding.EncodeToString(sum[:])
 
-	authorizeWith := func(jwtToken, wsID, resURL, access string) *httptest.ResponseRecorder {
+	authorizeWith := func(jwtTicket, wsID, resURL, access string) *httptest.ResponseRecorder {
 		body, _ := json.Marshal(map[string]any{
 			"client_id":             registered.ClientID,
 			"redirect_uri":          redirectURI,
@@ -268,7 +268,7 @@ func testPublicMCPOAuthFlow(t *testing.T, redirectURI string) {
 			"resource":              resURL,
 		})
 		req := httptest.NewRequest(http.MethodPost, "/api/oauth/mcp/authorize", bytes.NewReader(body))
-		req.Header.Set("Authorization", "Bearer "+jwtToken)
+		req.Header.Set("Authorization", "Bearer "+jwtTicket)
 		req.Header.Set("Content-Type", "application/json")
 		rec := httptest.NewRecorder()
 		router.ServeHTTP(rec, req)
@@ -342,14 +342,14 @@ func testPublicMCPOAuthFlow(t *testing.T, redirectURI string) {
 		t.Fatalf("token exchange status = %d, body = %s", tokRec.Code, tokRec.Body.String())
 	}
 	var tokResp struct {
-		AccessToken  string `json:"access_token"`
-		RefreshToken string `json:"refresh_token"`
-		TokenType    string `json:"token_type"`
-		ExpiresIn    int    `json:"expires_in"`
-		Scope        string `json:"scope"`
+		AccessTicket  string `json:"access_token"`
+		RefreshTicket string `json:"refresh_token"`
+		TicketType    string `json:"token_type"`
+		ExpiresIn     int    `json:"expires_in"`
+		Scope         string `json:"scope"`
 	}
 	_ = json.Unmarshal(tokRec.Body.Bytes(), &tokResp)
-	if !strings.HasPrefix(tokResp.AccessToken, "moa_") || !strings.HasPrefix(tokResp.RefreshToken, "mor_") {
+	if !strings.HasPrefix(tokResp.AccessTicket, "moa_") || !strings.HasPrefix(tokResp.RefreshTicket, "mor_") {
 		t.Fatalf("unexpected token response: %s", tokRec.Body.String())
 	}
 
@@ -366,7 +366,7 @@ func testPublicMCPOAuthFlow(t *testing.T, redirectURI string) {
 
 	// 6. Access token isolation: rejected on regular REST routes, works on MCP + Resources!
 	restReq := httptest.NewRequest(http.MethodGet, "/api/issues", nil)
-	restReq.Header.Set("Authorization", "Bearer "+tokResp.AccessToken)
+	restReq.Header.Set("Authorization", "Bearer "+tokResp.AccessTicket)
 	restReq.Header.Set("X-Workspace-ID", wsA)
 	restRec := httptest.NewRecorder()
 	router.ServeHTTP(restRec, restReq)
@@ -374,10 +374,10 @@ func testPublicMCPOAuthFlow(t *testing.T, redirectURI string) {
 		t.Fatalf("moa_ on REST /api/issues status = %d, want 401", restRec.Code)
 	}
 
-	callRawMCP := func(token, path string, rpc map[string]any) (int, map[string]any) {
+	callRawMCP := func(ticket, path string, rpc map[string]any) (int, map[string]any) {
 		raw, _ := json.Marshal(rpc)
 		req := httptest.NewRequest(http.MethodPost, path, bytes.NewReader(raw))
-		req.Header.Set("Authorization", "Bearer "+token)
+		req.Header.Set("Authorization", "Bearer "+ticket)
 		req.Header.Set("Content-Type", "application/json")
 		rec := httptest.NewRecorder()
 		router.ServeHTTP(rec, req)
@@ -387,7 +387,7 @@ func testPublicMCPOAuthFlow(t *testing.T, redirectURI string) {
 	}
 
 	// List & read MCP Resources using OAuth access token.
-	status, listRes := callRawMCP(tokResp.AccessToken, "/w/"+wsASlug+"/mcp", map[string]any{
+	status, listRes := callRawMCP(tokResp.AccessTicket, "/w/"+wsASlug+"/mcp", map[string]any{
 		"jsonrpc": "2.0", "id": 1, "method": "resources/list",
 	})
 	if status != http.StatusOK || listRes["error"] != nil {
@@ -402,7 +402,7 @@ func testPublicMCPOAuthFlow(t *testing.T, redirectURI string) {
 		{"multica://w/" + wsASlug + "/docs/" + docA, "Zero-secret MCP OAuth 2.1."},
 		{"multica://w/" + wsASlug + "/projects/" + projA, "OAuth Roadmap"},
 	} {
-		code, res := callRawMCP(tokResp.AccessToken, "/w/"+wsASlug+"/mcp", map[string]any{
+		code, res := callRawMCP(tokResp.AccessTicket, "/w/"+wsASlug+"/mcp", map[string]any{
 			"jsonrpc": "2.0", "id": 2, "method": "resources/read",
 			"params": map[string]any{"uri": tc.uri},
 		})
@@ -416,7 +416,7 @@ func testPublicMCPOAuthFlow(t *testing.T, redirectURI string) {
 	}
 
 	// Cross-workspace resource read must be rejected.
-	_, crossRes := callRawMCP(tokResp.AccessToken, "/w/"+wsASlug+"/mcp", map[string]any{
+	_, crossRes := callRawMCP(tokResp.AccessTicket, "/w/"+wsASlug+"/mcp", map[string]any{
 		"jsonrpc": "2.0", "id": 3, "method": "resources/read",
 		"params": map[string]any{"uri": "multica://w/" + wsBSlug + "/issues/OTH-1"},
 	})
@@ -427,32 +427,32 @@ func testPublicMCPOAuthFlow(t *testing.T, redirectURI string) {
 	// 7. Refresh token rotation + reuse detection.
 	refRec := exchange(url.Values{
 		"grant_type":    {"refresh_token"},
-		"refresh_token": {tokResp.RefreshToken},
+		"refresh_token": {tokResp.RefreshTicket},
 		"client_id":     {registered.ClientID},
 	})
 	if refRec.Code != http.StatusOK {
 		t.Fatalf("refresh token status = %d, body = %s", refRec.Code, refRec.Body.String())
 	}
 	var refreshed struct {
-		AccessToken  string `json:"access_token"`
-		RefreshToken string `json:"refresh_token"`
+		AccessTicket  string `json:"access_token"`
+		RefreshTicket string `json:"refresh_token"`
 	}
 	_ = json.Unmarshal(refRec.Body.Bytes(), &refreshed)
-	if refreshed.AccessToken == tokResp.AccessToken || refreshed.RefreshToken == tokResp.RefreshToken {
+	if refreshed.AccessTicket == tokResp.AccessTicket || refreshed.RefreshTicket == tokResp.RefreshTicket {
 		t.Fatal("refresh did not rotate tokens")
 	}
 
 	// Replaying the old refresh token must revoke the entire grant family!
 	reuseRec := exchange(url.Values{
 		"grant_type":    {"refresh_token"},
-		"refresh_token": {tokResp.RefreshToken},
+		"refresh_token": {tokResp.RefreshTicket},
 		"client_id":     {registered.ClientID},
 	})
 	if reuseRec.Code != http.StatusBadRequest {
 		t.Fatalf("reused refresh token status = %d, want 400", reuseRec.Code)
 	}
 	// Newly issued access token must now immediately fail with 401!
-	revokedStatus, _ := callRawMCP(refreshed.AccessToken, "/w/"+wsASlug+"/mcp", map[string]any{
+	revokedStatus, _ := callRawMCP(refreshed.AccessTicket, "/w/"+wsASlug+"/mcp", map[string]any{
 		"jsonrpc": "2.0", "id": 4, "method": "ping",
 	})
 	if revokedStatus != http.StatusUnauthorized {
@@ -474,7 +474,7 @@ func testPublicMCPOAuthFlow(t *testing.T, redirectURI string) {
 		"code_verifier": {verifier},
 	})
 	var tokResp2 struct {
-		AccessToken string `json:"access_token"`
+		AccessTicket string `json:"access_token"`
 	}
 	_ = json.Unmarshal(tokRec2.Body.Bytes(), &tokResp2)
 
@@ -503,7 +503,7 @@ func testPublicMCPOAuthFlow(t *testing.T, redirectURI string) {
 		t.Fatalf("revoke grant status = %d, want 204 (%s)", delRec.Code, delRec.Body.String())
 	}
 
-	afterDelStatus, _ := callRawMCP(tokResp2.AccessToken, "/w/"+wsASlug+"/mcp", map[string]any{
+	afterDelStatus, _ := callRawMCP(tokResp2.AccessTicket, "/w/"+wsASlug+"/mcp", map[string]any{
 		"jsonrpc": "2.0", "id": 5, "method": "ping",
 	})
 	if afterDelStatus != http.StatusUnauthorized {
@@ -577,11 +577,11 @@ func TestPublicMCPAuditLogsEndToEnd(t *testing.T) {
 	ownerPAT := mintNamedScopedPATDirect(t, fx.UserID, "owner-client", []string{auth.PATScopeMCPRead}, wsID)
 	memberPAT := mintNamedScopedPATDirect(t, memberUser, "member-client", []string{auth.PATScopeMCPRead, auth.PATScopeMCPWrite}, wsID)
 
-	callMCP := func(token, clientHeader string, payload map[string]any) {
+	callMCP := func(ticket, clientHeader string, payload map[string]any) {
 		t.Helper()
 		raw, _ := json.Marshal(payload)
 		req := httptest.NewRequest(http.MethodPost, "/w/"+wsSlug+"/mcp", bytes.NewReader(raw))
-		req.Header.Set("Authorization", "Bearer "+token)
+		req.Header.Set("Authorization", "Bearer "+ticket)
 		req.Header.Set("Content-Type", "application/json")
 		if clientHeader != "" {
 			req.Header.Set("X-MCP-Client", clientHeader)
@@ -606,9 +606,9 @@ func TestPublicMCPAuditLogsEndToEnd(t *testing.T) {
 		"params": map[string]any{"uri": "multica://w/" + wsSlug + "/issues/" + issueIdentifier},
 	})
 
-	getLogs := func(jwtToken, query string) *httptest.ResponseRecorder {
+	getLogs := func(jwtTicket, query string) *httptest.ResponseRecorder {
 		req := httptest.NewRequest(http.MethodGet, "/api/mcp/logs"+query, nil)
-		req.Header.Set("Authorization", "Bearer "+jwtToken)
+		req.Header.Set("Authorization", "Bearer "+jwtTicket)
 		req.Header.Set("X-Workspace-ID", wsID)
 		rec := httptest.NewRecorder()
 		router.ServeHTTP(rec, req)
@@ -665,8 +665,8 @@ func TestPublicMCPAuditLogsEndToEnd(t *testing.T) {
 	// An opt-out only changes the clients array. A cursor grants no access.
 	leanPage := page2 + "&include_clients=false"
 	wsPage2.Clients = []string{}
-	for _, token := range []string{ownerJWT, adminJWT} {
-		rec := getLogs(token, leanPage)
+	for _, ticket := range []string{ownerJWT, adminJWT} {
+		rec := getLogs(ticket, leanPage)
 		var got handler.ListMCPCallLogsResponse
 		if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &got) != nil || !reflect.DeepEqual(got, wsPage2) {
 			t.Fatalf("unexpected workspace page without clients: %d %s", rec.Code, rec.Body)

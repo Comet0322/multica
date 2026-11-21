@@ -58,7 +58,7 @@ echo '{"type":"result","sessionId":"fresh-session","exitCode":0}'
 			}
 			task := Task{
 				ID: "task-copilot", WorkspaceID: "ws-copilot", RuntimeID: "rt-copilot", IssueID: "issue-copilot",
-				AgentID: "agent-copilot", AuthToken: "mat_copilot_fixture", PriorSessionID: "prior-session",
+				AgentID: "agent-copilot", AuthTicket: "mat_copilot_fixture", PriorSessionID: "prior-session",
 				Agent: &AgentData{ID: "agent-copilot", Name: "copilot-agent", CustomEnv: map[string]string{"COPILOT_ATTEMPTS": attemptFile}},
 			}
 			prior, err := execenv.Prepare(execenv.PrepareParams{

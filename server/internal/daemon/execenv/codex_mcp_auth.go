@@ -42,12 +42,12 @@ const (
 	// codexMcpAuthRoot holds one Codex home per agent for MCP logins. It lives
 	// under WorkspacesRoot, on the same volume as the task homes, so they can
 	// hard-link to it. The dot prefix keeps the GC's workspace walk out of it.
-	codexMcpAuthRoot        = ".codex-mcp-auth"
-	codexMcpCredentialsFile = ".credentials.json"
-	codexMcpOAuthLocksDir   = "mcp-oauth-locks"
+	codexMcpAuthRoot      = ".codex-mcp-auth"
+	codexMcpBadgesFile    = ".credentials.json"
+	codexMcpOAuthLocksDir = "mcp-oauth-locks"
 	// codexMcpCredentialsSeed has the fields Codex requires of an entry. Its
 	// empty URL matches no server.
-	codexMcpCredentialsSeed = `{"multica-placeholder":{"server_name":"multica-placeholder","server_url":"","client_id":"","access_token":""}}`
+	codexMcpBadgesSeed = `{"multica-placeholder":{"server_name":"multica-placeholder","server_url":"","client_id":"","access_token":""}}`
 )
 
 var (
@@ -116,11 +116,11 @@ func linkCodexMcpCredentials(codexHome, authHome, locks string) error {
 	if err := ensureCodexDirLink(filepath.Join(authHome, codexMcpOAuthLocksDir), locks); err != nil {
 		return err
 	}
-	store := filepath.Join(authHome, codexMcpCredentialsFile)
+	store := filepath.Join(authHome, codexMcpBadgesFile)
 	if err := ensureCodexMcpCredentials(store); err != nil {
 		return err
 	}
-	dst := filepath.Join(codexHome, codexMcpCredentialsFile)
+	dst := filepath.Join(codexHome, codexMcpBadgesFile)
 	if codexMcpCredentialsLinked(codexHome, authHome) {
 		return nil
 	}
@@ -144,7 +144,7 @@ func ensureCodexMcpCredentials(store string) error {
 		return fmt.Errorf("create codex mcp credentials: %w", err)
 	}
 	defer os.Remove(tmp.Name())
-	_, err = tmp.WriteString(codexMcpCredentialsSeed)
+	_, err = tmp.WriteString(codexMcpBadgesSeed)
 	if closeErr := tmp.Close(); err == nil {
 		err = closeErr
 	}
@@ -158,11 +158,11 @@ func ensureCodexMcpCredentials(store string) error {
 }
 
 func codexMcpCredentialsLinked(codexHome, authHome string) bool {
-	task, err := os.Lstat(filepath.Join(codexHome, codexMcpCredentialsFile))
+	task, err := os.Lstat(filepath.Join(codexHome, codexMcpBadgesFile))
 	if err != nil {
 		return false
 	}
-	store, err := os.Lstat(filepath.Join(authHome, codexMcpCredentialsFile))
+	store, err := os.Lstat(filepath.Join(authHome, codexMcpBadgesFile))
 	return err == nil && os.SameFile(task, store)
 }
 

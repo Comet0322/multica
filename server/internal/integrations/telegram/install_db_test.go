@@ -70,7 +70,7 @@ func TestRegisterADifferentBotForgetsProcessedMessages(t *testing.T) {
 			resolved := r.installation(t)
 			row, err := svc.Register(ctx, RegisterParams{
 				WorkspaceID: resolved.WorkspaceID, AgentID: resolved.AgentID,
-				InitiatorID: resolverUUID(t, r.member), BotToken: fmt.Sprintf("%s:secret", botID),
+				InitiatorID: resolverUUID(t, r.member), BotTicket: fmt.Sprintf("%s:secret", botID),
 			})
 			if err != nil {
 				t.Fatalf("register: %v", err)

@@ -372,7 +372,7 @@ func TestPasskeyTurnsOnTwoFactorAndSignsIn(t *testing.T) {
 		t.Fatalf("sign-in options = %+v", signIn.Options)
 	}
 	session := completePasskeySignIn(t, challenge, signIn.Ceremony, passkey.get(t, signIn.Options)).Want(http.StatusOK)
-	if token, _ := session.Map()["token"].(string); token == "" {
+	if ticket, _ := session.Map()["token"].(string); ticket == "" {
 		t.Fatal("a verified passkey must finish the sign-in with a session")
 	}
 	if status := twoFactorStatusOf(t, userID); status.Passkeys[0].LastUsedAt == nil {
@@ -541,14 +541,14 @@ func TestAddingAMethodToAnAccountThatHasItOn(t *testing.T) {
 
 	t.Run("a passkey next to an authenticator app", func(t *testing.T) {
 		userID, email := newTwoFactorUser(t)
-		secret, _ := enrollTwoFactor(t, outbox, userID)
+		sealed, _ := enrollTwoFactor(t, outbox, userID)
 
 		beginPasskeyRegistration(t, userID, map[string]string{"email_code": storeTwoFactorEmailCode(t, email)}).
 			Want(http.StatusBadRequest)
 		wantTwoFactorError(t, beginPasskeyRegistration(t, userID, map[string]string{"method": twoFactorMethodTOTP, "code": "000000"}),
 			http.StatusBadRequest, twoFactorInvalidCode)
 		passkey, registered := addPasskey(t, userID,
-			map[string]string{"method": twoFactorMethodTOTP, "code": freshTOTP(t, userID, secret)}, "Phone")
+			map[string]string{"method": twoFactorMethodTOTP, "code": freshTOTP(t, userID, sealed)}, "Phone")
 		if len(registered.RecoveryCodes) != 0 {
 			t.Fatalf("a later method must not replace the recovery codes, got %d new ones", len(registered.RecoveryCodes))
 		}
@@ -562,7 +562,7 @@ func TestAddingAMethodToAnAccountThatHasItOn(t *testing.T) {
 			t.Fatalf("methods = %v", methods)
 		}
 		signInWithPasskey(t, email, passkey).Want(http.StatusOK)
-		completeSignIn(t, startSignIn(t, email), twoFactorMethodTOTP, freshTOTP(t, userID, secret)).Want(http.StatusOK)
+		completeSignIn(t, startSignIn(t, email), twoFactorMethodTOTP, freshTOTP(t, userID, sealed)).Want(http.StatusOK)
 	})
 
 	t.Run("an authenticator app next to a passkey", func(t *testing.T) {
@@ -584,7 +584,7 @@ func TestAddingAMethodToAnAccountThatHasItOn(t *testing.T) {
 		}
 		var confirmed RecoveryCodesResponse
 		testutil.Call(t, testHandler.ConfirmTOTPSetup, sessionRequest(userID, http.MethodPost, "/api/me/two-factor/totp/confirm",
-			map[string]string{"code": currentTOTP(t, setup.Secret)})).Want(http.StatusOK).JSON(&confirmed)
+			map[string]string{"code": currentTOTP(t, setup.Sealed)})).Want(http.StatusOK).JSON(&confirmed)
 		if confirmed.RecoveryCodes == nil || len(confirmed.RecoveryCodes) != 0 {
 			t.Fatalf("a later method must return an empty list of recovery codes, got %v", confirmed.RecoveryCodes)
 		}
@@ -597,7 +597,7 @@ func TestAddingAMethodToAnAccountThatHasItOn(t *testing.T) {
 		// A second authenticator app cannot be set up over the first.
 		wantTwoFactorError(t, testutil.Call(t, testHandler.StartTOTPSetup, sessionRequest(userID, http.MethodPost, "/api/me/two-factor/totp/setup",
 			passkeyProof(t, userID, passkey))), http.StatusConflict, twoFactorAlreadyEnabledCode)
-		completeSignIn(t, startSignIn(t, email), twoFactorMethodTOTP, freshTOTP(t, userID, setup.Secret)).Want(http.StatusOK)
+		completeSignIn(t, startSignIn(t, email), twoFactorMethodTOTP, freshTOTP(t, userID, setup.Sealed)).Want(http.StatusOK)
 	})
 }
 
@@ -615,7 +615,7 @@ func TestTurningTwoFactorOnDropsOtherSetupsInProgress(t *testing.T) {
 		enrollPasskey(t, userID, email)
 
 		wantTwoFactorError(t, testutil.Call(t, testHandler.ConfirmTOTPSetup, sessionRequest(userID, http.MethodPost, "/api/me/two-factor/totp/confirm",
-			map[string]string{"code": currentTOTP(t, setup.Secret)})), http.StatusBadRequest, twoFactorSetupExpiredCode)
+			map[string]string{"code": currentTOTP(t, setup.Sealed)})), http.StatusBadRequest, twoFactorSetupExpiredCode)
 		if status := twoFactorStatusOf(t, userID); status.TOTPEnabled {
 			t.Fatal("the earlier setup must not have added an authenticator app")
 		}
@@ -696,8 +696,8 @@ func TestRemovingMethods(t *testing.T) {
 	testutil.Call(t, testHandler.StartTOTPSetup, sessionRequest(userID, http.MethodPost, "/api/me/two-factor/totp/setup",
 		passkeyProof(t, userID, second))).Want(http.StatusOK).JSON(&setup)
 	testutil.Call(t, testHandler.ConfirmTOTPSetup, sessionRequest(userID, http.MethodPost, "/api/me/two-factor/totp/confirm",
-		map[string]string{"code": currentTOTP(t, setup.Secret)})).Want(http.StatusOK)
-	removeTOTP(map[string]string{"method": twoFactorMethodTOTP, "code": freshTOTP(t, userID, setup.Secret)}).
+		map[string]string{"code": currentTOTP(t, setup.Sealed)})).Want(http.StatusOK)
+	removeTOTP(map[string]string{"method": twoFactorMethodTOTP, "code": freshTOTP(t, userID, setup.Sealed)}).
 		Want(http.StatusOK).JSON(&status)
 	if status.TOTPEnabled || len(status.Passkeys) != 1 || !status.Enabled {
 		t.Fatalf("status after removing the authenticator app = %+v", status)
@@ -715,14 +715,14 @@ func TestRemovingMethods(t *testing.T) {
 	testutil.Call(t, testHandler.StartTOTPSetup, sessionRequest(userID, http.MethodPost, "/api/me/two-factor/totp/setup",
 		passkeyProof(t, userID, second))).Want(http.StatusOK).JSON(&setup)
 	testutil.Call(t, testHandler.ConfirmTOTPSetup, sessionRequest(userID, http.MethodPost, "/api/me/two-factor/totp/confirm",
-		map[string]string{"code": currentTOTP(t, setup.Secret)})).Want(http.StatusOK)
+		map[string]string{"code": currentTOTP(t, setup.Sealed)})).Want(http.StatusOK)
 	removePasskey(added.Passkey.ID, passkeyProof(t, userID, second)).Want(http.StatusOK)
-	wantTwoFactorError(t, removeTOTP(map[string]string{"method": twoFactorMethodTOTP, "code": freshTOTP(t, userID, setup.Secret)}),
+	wantTwoFactorError(t, removeTOTP(map[string]string{"method": twoFactorMethodTOTP, "code": freshTOTP(t, userID, setup.Sealed)}),
 		http.StatusConflict, twoFactorLastMethodCode)
 
 	// Turning it off removes what is left.
 	testutil.Call(t, testHandler.DisableTwoFactor, sessionRequest(userID, http.MethodPost, "/api/me/two-factor/disable",
-		map[string]string{"method": twoFactorMethodTOTP, "code": freshTOTP(t, userID, setup.Secret)})).Want(http.StatusOK)
+		map[string]string{"method": twoFactorMethodTOTP, "code": freshTOTP(t, userID, setup.Sealed)})).Want(http.StatusOK)
 	passEmailFirstFactor(t, email).Want(http.StatusOK)
 }
 
@@ -848,7 +848,7 @@ func TestAuthenticatorAppThatCannotBeCheckedIsNotAMethod(t *testing.T) {
 			testutil.Call(t, testHandler.StartTOTPSetup, sessionRequest(userID, http.MethodPost, "/api/me/two-factor/totp/setup",
 				passkeyProof(t, userID, passkey))).Want(http.StatusOK).JSON(&setup)
 			testutil.Call(t, testHandler.ConfirmTOTPSetup, sessionRequest(userID, http.MethodPost, "/api/me/two-factor/totp/confirm",
-				map[string]string{"code": currentTOTP(t, setup.Secret)})).Want(http.StatusOK)
+				map[string]string{"code": currentTOTP(t, setup.Sealed)})).Want(http.StatusOK)
 
 			removePasskey := func(proof any) *testutil.Response {
 				t.Helper()
@@ -868,7 +868,7 @@ func TestAuthenticatorAppThatCannotBeCheckedIsNotAMethod(t *testing.T) {
 			}
 			// A code sent to a sign-in anyway is turned away as unavailable:
 			// it is not a wrong code and does not count as one.
-			wantTwoFactorError(t, completeSignIn(t, startSignIn(t, email), twoFactorMethodTOTP, currentTOTP(t, setup.Secret)),
+			wantTwoFactorError(t, completeSignIn(t, startSignIn(t, email), twoFactorMethodTOTP, currentTOTP(t, setup.Sealed)),
 				http.StatusForbidden, twoFactorNotAvailableCode)
 			if n := dbfx.Count(t, `SELECT consecutive_failures FROM user_two_factor WHERE user_id = $1`, userID); n != 0 {
 				t.Fatalf("failed attempts counted = %d, want none for a code nothing could check", n)
@@ -881,10 +881,10 @@ func TestAuthenticatorAppThatCannotBeCheckedIsNotAMethod(t *testing.T) {
 			signInWithPasskey(t, email, passkey).Want(http.StatusOK)
 
 			// A code is not a way to confirm a change either.
-			wantTwoFactorError(t, removePasskey(map[string]string{"method": twoFactorMethodTOTP, "code": currentTOTP(t, setup.Secret)}),
+			wantTwoFactorError(t, removePasskey(map[string]string{"method": twoFactorMethodTOTP, "code": currentTOTP(t, setup.Sealed)}),
 				http.StatusConflict, twoFactorLastMethodCode)
 			wantTwoFactorError(t, testutil.Call(t, testHandler.RegenerateRecoveryCodes, sessionRequest(userID, http.MethodPost, "/api/me/two-factor/recovery-codes",
-				map[string]string{"method": twoFactorMethodTOTP, "code": currentTOTP(t, setup.Secret)})), http.StatusForbidden, twoFactorNotAvailableCode)
+				map[string]string{"method": twoFactorMethodTOTP, "code": currentTOTP(t, setup.Sealed)})), http.StatusForbidden, twoFactorNotAvailableCode)
 
 			// The app that cannot be used can still be taken off the account.
 			testutil.Call(t, testHandler.RemoveTOTP, sessionRequest(userID, http.MethodPost, "/api/me/two-factor/totp/remove",
@@ -996,7 +996,7 @@ func TestPasskeySignsInOnItsOwn(t *testing.T) {
 	resp := completeDirectSignIn(t, ceremony.Ceremony, passkey.get(t, ceremony.Options)).Want(http.StatusOK)
 	var session LoginResponse
 	resp.JSON(&session)
-	if session.Token == "" || session.User.ID != userID || session.User.Email != email {
+	if session.Ticket == "" || session.User.ID != userID || session.User.Email != email {
 		t.Fatalf("session = %+v, want one for the passkey's account", session)
 	}
 	if got := resp.Header().Get("Cache-Control"); got != "no-store" {

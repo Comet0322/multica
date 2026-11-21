@@ -26,7 +26,7 @@ const (
 	// TwoFactorSecretKeyEnv names the key that seals authenticator secrets at
 	// rest. It is separate from JWT_SECRET on purpose: rotating the session
 	// signing key must not invalidate everyone's authenticator.
-	TwoFactorSecretKeyEnv = "MULTICA_TWO_FACTOR_SECRET_KEY"
+	TwoFactorSealedKeyEnv = "MULTICA_TWO_FACTOR_SECRET_KEY"
 
 	// TOTPDigits is the length of an authenticator code.
 	TOTPDigits = 6
@@ -76,8 +76,8 @@ func TOTPStep(t time.Time) int64 {
 }
 
 // TOTPCode computes the code of one step (RFC 6238 over RFC 4226).
-func TOTPCode(secret string, step int64) (string, error) {
-	key, err := totpSecretEncoding.DecodeString(strings.ToUpper(strings.TrimSpace(secret)))
+func TOTPCode(sealed string, step int64) (string, error) {
+	key, err := totpSecretEncoding.DecodeString(strings.ToUpper(strings.TrimSpace(sealed)))
 	if err != nil || len(key) == 0 {
 		return "", ErrInvalidTOTPSecret
 	}
@@ -98,12 +98,12 @@ func TOTPCode(secret string, step int64) (string, error) {
 // side. ok is false when it matches none. The caller must still refuse a step
 // that is not newer than the last one it accepted, or a code could be replayed
 // inside its window.
-func MatchTOTP(secret, code string, now time.Time) (step int64, ok bool, err error) {
+func MatchTOTP(sealed, code string, now time.Time) (step int64, ok bool, err error) {
 	code = strings.TrimSpace(code)
 	if !isDigits(code, TOTPDigits) {
 		// Still validate the secret so a broken row is reported, not hidden
 		// behind every malformed code.
-		if _, err := TOTPCode(secret, 0); err != nil {
+		if _, err := TOTPCode(sealed, 0); err != nil {
 			return 0, false, err
 		}
 		return 0, false, nil
@@ -113,7 +113,7 @@ func MatchTOTP(secret, code string, now time.Time) (step int64, ok bool, err err
 	// Every candidate is computed and compared in constant time; the loop does
 	// not stop at the first match.
 	for candidate := current - totpSkewSteps; candidate <= current+totpSkewSteps; candidate++ {
-		want, err := TOTPCode(secret, candidate)
+		want, err := TOTPCode(sealed, candidate)
 		if err != nil {
 			return 0, false, err
 		}
@@ -128,10 +128,10 @@ func MatchTOTP(secret, code string, now time.Time) (step int64, ok bool, err err
 }
 
 // TOTPURL is the otpauth:// URI an authenticator app reads from a QR code.
-func TOTPURL(account, secret string) string {
+func TOTPURL(account, sealed string) string {
 	label := url.PathEscape(totpIssuer + ":" + account)
 	query := url.Values{
-		"secret":    {secret},
+		"secret":    {sealed},
 		"issuer":    {totpIssuer},
 		"algorithm": {"SHA1"},
 		"digits":    {fmt.Sprint(TOTPDigits)},

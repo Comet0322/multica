@@ -60,7 +60,7 @@ done
 			}
 			result, err := d.runTask(t.Context(), Task{
 				ID: "task-hermes", WorkspaceID: "ws-hermes", RuntimeID: "rt-hermes", IssueID: "issue-hermes",
-				AgentID: "agent-hermes", AuthToken: "mat_hermes_fixture",
+				AgentID: "agent-hermes", AuthTicket: "mat_hermes_fixture",
 				Agent: &AgentData{ID: "agent-hermes", Name: "hermes-agent", CustomArgs: tc.customArgs,
 					// Bound skills are what make the daemon build the isolated home.
 					Skills: []SkillData{{ID: "skill-1", Name: "demo", Content: "demo"}}},

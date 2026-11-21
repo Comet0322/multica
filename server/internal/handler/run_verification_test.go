@@ -19,7 +19,7 @@ import (
 // protectedMachine is a machine whose runs need two-step verification, with an
 // agent on it and the machine's owner, who has an authenticator app.
 type protectedMachine struct {
-	owner, secret      string
+	owner, sealed      string
 	daemonID           string
 	runtimeID, agentID string
 	outbox             *accountEmailOutbox
@@ -33,7 +33,7 @@ func newProtectedMachine(t *testing.T) protectedMachine {
 	enableTwoFactor(t)
 	withFeatureFlag(t, testHandler, featureflags.TwoFactorRuns, true)
 	m := protectedMachine{outbox: captureAccountEmails(t), daemonID: "daemon-" + uuid.NewString()}
-	m.owner, m.secret = newVerifiableMember(t, m.outbox)
+	m.owner, m.sealed = newVerifiableMember(t, m.outbox)
 	m.runtimeID = m.addRuntime(t, testWorkspaceID)
 	m.agentID = m.addAgent(t, m.runtimeID)
 	m.protect(t, 1800)
@@ -41,11 +41,11 @@ func newProtectedMachine(t *testing.T) protectedMachine {
 }
 
 // newVerifiableMember is a workspace member with two-step verification on.
-func newVerifiableMember(t *testing.T, outbox *accountEmailOutbox) (userID, secret string) {
+func newVerifiableMember(t *testing.T, outbox *accountEmailOutbox) (userID, sealed string) {
 	t.Helper()
 	userID, _ = newTwoFactorUser(t)
 	dbfx.Member(t, testWorkspaceID, userID, "member")
-	secret, _ = enrollTwoFactor(t, outbox, userID)
+	sealed, _ = enrollTwoFactor(t, outbox, userID)
 	for _, sql := range []string{
 		`DELETE FROM two_factor_policy WHERE owner_id = $1`,
 		`DELETE FROM two_factor_policy_change WHERE owner_id = $1`,
@@ -54,7 +54,7 @@ func newVerifiableMember(t *testing.T, outbox *accountEmailOutbox) (userID, secr
 	} {
 		dbfx.Cleanup(t, sql, userID)
 	}
-	return userID, secret
+	return userID, sealed
 }
 
 func (m protectedMachine) addRuntime(t *testing.T, workspaceID string) string {
@@ -77,30 +77,30 @@ func (m protectedMachine) addAgent(t *testing.T, runtimeID string) string {
 
 func (m protectedMachine) protect(t *testing.T, windowSeconds int) {
 	t.Helper()
-	testutil.Call(t, testHandler.SetRunVerification, m.settingRequest(t, map[string]any{"window_seconds": windowSeconds}, m.owner, m.secret)).
+	testutil.Call(t, testHandler.SetRunVerification, m.settingRequest(t, map[string]any{"window_seconds": windowSeconds}, m.owner, m.sealed)).
 		Want(http.StatusNoContent)
 }
 
-func (m protectedMachine) settingRequest(t *testing.T, body any, userID, secret string) *http.Request {
+func (m protectedMachine) settingRequest(t *testing.T, body any, userID, sealed string) *http.Request {
 	t.Helper()
 	req := newRequestAs(userID, http.MethodPut, "/api/runtimes/"+m.runtimeID+"/run-verification", body)
-	return withURLParam(withProof(t, inSession(req, userID), userID, secret), "runtimeId", m.runtimeID)
+	return withURLParam(withProof(t, inSession(req, userID), userID, sealed), "runtimeId", m.runtimeID)
 }
 
 // inSession marks a request as coming from the person's own signed-in browser.
 func inSession(req *http.Request, userID string) *http.Request {
 	return req.WithContext(middleware.WithPrincipal(req.Context(), middleware.Principal{
-		CredentialType: middleware.CredentialSessionCookie, UserID: userID, Client: auth.SessionClientLogin,
+		BadgeType: middleware.BadgeSessionCookie, UserID: userID, Client: auth.SessionClientLogin,
 	}))
 }
 
 // withProof adds a fresh authenticator code. An empty secret adds nothing.
-func withProof(t *testing.T, req *http.Request, userID, secret string) *http.Request {
+func withProof(t *testing.T, req *http.Request, userID, sealed string) *http.Request {
 	t.Helper()
-	if secret == "" {
+	if sealed == "" {
 		return req
 	}
-	raw, err := json.Marshal(SecondFactorRequest{Method: twoFactorMethodTOTP, Code: freshTOTP(t, userID, secret)})
+	raw, err := json.Marshal(SecondFactorRequest{Method: twoFactorMethodTOTP, Code: freshTOTP(t, userID, sealed)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -108,9 +108,9 @@ func withProof(t *testing.T, req *http.Request, userID, secret string) *http.Req
 }
 
 // verify gives the person a grant for the machine without releasing anything.
-func (m protectedMachine) verify(t *testing.T, userID, secret string) {
+func (m protectedMachine) verify(t *testing.T, userID, sealed string) {
 	t.Helper()
-	req := withProof(t, inSession(newRequestAs(userID, http.MethodPost, "/", nil), userID), userID, secret)
+	req := withProof(t, inSession(newRequestAs(userID, http.MethodPost, "/", nil), userID), userID, sealed)
 	testutil.Call(t, func(w http.ResponseWriter, r *http.Request) {
 		if testHandler.requireMachineGrant(w, r, parseUUID(m.runtimeID)) {
 			w.WriteHeader(http.StatusNoContent)
@@ -181,10 +181,10 @@ func (m protectedMachine) claim(t *testing.T) string {
 	return resp.Task.ID
 }
 
-func release(t *testing.T, userID, secret string, taskIDs ...string) *testutil.Response {
+func release(t *testing.T, userID, sealed string, taskIDs ...string) *testutil.Response {
 	t.Helper()
 	req := newRequestAs(userID, http.MethodPost, "/api/run-verification/release", map[string]any{"task_ids": taskIDs})
-	return testutil.Call(t, testHandler.ReleaseHeldRuns, withProof(t, inSession(req, userID), userID, secret))
+	return testutil.Call(t, testHandler.ReleaseHeldRuns, withProof(t, inSession(req, userID), userID, sealed))
 }
 
 func heldRuns(t *testing.T, userID string) []string {
@@ -227,12 +227,12 @@ func TestRunWaitsUntilItsPersonVerifies(t *testing.T) {
 	}
 
 	// Somebody else, verified for the same machine, cannot release it.
-	other, otherSecret := newVerifiableMember(t, m.outbox)
+	other, otherSealed := newVerifiableMember(t, m.outbox)
 	if got := heldRuns(t, other); len(got) != 0 {
 		t.Fatalf("another member sees held runs %v", got)
 	}
 	var resp ReleaseHeldRunsResponse
-	release(t, other, otherSecret, taskID).Want(http.StatusOK).JSON(&resp)
+	release(t, other, otherSealed, taskID).Want(http.StatusOK).JSON(&resp)
 	if len(resp.ReleasedTaskIDs) != 0 {
 		t.Fatalf("another member released %v", resp.ReleasedTaskIDs)
 	}
@@ -241,7 +241,7 @@ func TestRunWaitsUntilItsPersonVerifies(t *testing.T) {
 	wantCode(t, release(t, m.owner, "", taskID), http.StatusForbidden, secondFactorRequiredCode)
 	wantHeld(t, taskID, true)
 
-	release(t, m.owner, m.secret, taskID).Want(http.StatusOK).JSON(&resp)
+	release(t, m.owner, m.sealed, taskID).Want(http.StatusOK).JSON(&resp)
 	if !slices.Equal(resp.ReleasedTaskIDs, []string{taskID}) {
 		t.Fatalf("released = %v, want [%s]", resp.ReleasedTaskIDs, taskID)
 	}
@@ -277,7 +277,7 @@ func TestEachIssueWithAHeldRunIsAnnounced(t *testing.T) {
 	alsoOnTwo := mentionRun(t, session(m.owner), m.owner, two, second)
 	wantNotices(two, 1)
 
-	release(t, m.owner, m.secret, onTwo, alsoOnTwo).Want(http.StatusOK)
+	release(t, m.owner, m.sealed, onTwo, alsoOnTwo).Want(http.StatusOK)
 	wantNotices(two, 0)
 	wantNotices(one, 1)
 	// The verification above still counts, so these take no code.
@@ -291,7 +291,7 @@ func TestEachIssueWithAHeldRunIsAnnounced(t *testing.T) {
 // signed-in session.
 func TestOnlyThePersonsOwnSessionIsCovered(t *testing.T) {
 	m := newProtectedMachine(t)
-	m.verify(t, m.owner, m.secret)
+	m.verify(t, m.owner, m.sealed)
 	credential := func(p middleware.Principal) func(*http.Request) *http.Request {
 		p.UserID = m.owner
 		return func(r *http.Request) *http.Request {
@@ -303,9 +303,9 @@ func TestOnlyThePersonsOwnSessionIsCovered(t *testing.T) {
 		held bool
 	}{
 		"signed in":             {session(m.owner), false},
-		"desktop session":       {credential(middleware.Principal{CredentialType: middleware.CredentialSessionBearer, Client: auth.SessionClientHandoff}), false},
-		"personal access token": {credential(middleware.Principal{CredentialType: middleware.CredentialPAT}), true},
-		"CLI remote login":      {credential(middleware.Principal{CredentialType: middleware.CredentialSessionBearer, Client: auth.SessionClientCLICode}), true},
+		"desktop session":       {credential(middleware.Principal{BadgeType: middleware.BadgeSessionCarrier, Client: auth.SessionClientHandoff}), false},
+		"personal access token": {credential(middleware.Principal{BadgeType: middleware.BadgePAT}), true},
+		"CLI remote login":      {credential(middleware.Principal{BadgeType: middleware.BadgeSessionCarrier, Client: auth.SessionClientCLICode}), true},
 		"no credential":         {nil, true},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -328,13 +328,13 @@ func TestOnlyThePersonsOwnSessionIsCovered(t *testing.T) {
 // are stored as 'direct_human' too.
 func TestWorkHandedOnWithinTheWindow(t *testing.T) {
 	m := newProtectedMachine(t)
-	m.verify(t, m.owner, m.secret)
+	m.verify(t, m.owner, m.sealed)
 	other, _ := newVerifiableMember(t, m.outbox)
 	// The agents that hand work on are on a machine that asks for nothing.
 	open := dbfx.Runtime(t, "unprotected "+uuid.NewString()[:8], testutil.Cols{"owner_id": m.owner, "runtime_mode": "local", "visibility": "public"})
 	lead, relay := m.addAgent(t, open), m.addAgent(t, open)
 	token := func(r *http.Request) *http.Request {
-		return r.WithContext(middleware.WithPrincipal(r.Context(), middleware.Principal{CredentialType: middleware.CredentialPAT, UserID: m.owner}))
+		return r.WithContext(middleware.WithPrincipal(r.Context(), middleware.Principal{BadgeType: middleware.BadgePAT, UserID: m.owner}))
 	}
 
 	running := func(t *testing.T, taskID string) string {
@@ -479,7 +479,7 @@ func TestOneVerificationCoversTheHandoffThatFollows(t *testing.T) {
 
 	first := mentionRun(t, session(m.owner), m.owner, issue, m.agentID)
 	wantHeld(t, first, true)
-	release(t, m.owner, m.secret, first).Want(http.StatusOK)
+	release(t, m.owner, m.sealed, first).Want(http.StatusOK)
 	if got := m.claim(t); got != first {
 		t.Fatalf("daemon was given %q, want %s", got, first)
 	}
@@ -508,7 +508,7 @@ func TestClaimGateChecksEveryRun(t *testing.T) {
 	owner := testutil.Cols{"runtime_id": m.runtimeID, "originator_user_id": m.owner, "accountable_user_id": m.owner, "originator_source": "direct_human"}
 	grant := func(t *testing.T) string {
 		dbfx.Exec(t, `DELETE FROM two_factor_grant WHERE user_id = $1`, m.owner)
-		m.verify(t, m.owner, m.secret)
+		m.verify(t, m.owner, m.sealed)
 		var id string
 		dbfx.QueryRow(t, `SELECT id FROM two_factor_grant WHERE user_id = $1`, m.owner).Scan(&id)
 		return id
@@ -676,7 +676,7 @@ func TestRunVerificationSettingBelongsToTheMachinesOwner(t *testing.T) {
 	// The workspace's owner manages the runtime, but not this.
 	testutil.Call(t, testHandler.SetRunVerification, m.settingRequest(t, hour, testUserID, "")).Want(http.StatusForbidden)
 	wantCode(t, testutil.Call(t, testHandler.SetRunVerification, m.settingRequest(t, hour, m.owner, "")), http.StatusForbidden, secondFactorRequiredCode)
-	token := withURLParam(withProof(t, newRequestAs(m.owner, http.MethodPut, "/", hour), m.owner, m.secret), "runtimeId", m.runtimeID)
+	token := withURLParam(withProof(t, newRequestAs(m.owner, http.MethodPut, "/", hour), m.owner, m.sealed), "runtimeId", m.runtimeID)
 	wantCode(t, testutil.Call(t, testHandler.SetRunVerification, token), http.StatusForbidden, sessionRequiredCode)
 	recovery := testutil.WithHeaders(m.settingRequest(t, hour, m.owner, ""), SecondFactorHeader, `{"method":"recovery_code","code":"aaaa-bbbb"}`)
 	testutil.Call(t, testHandler.SetRunVerification, recovery).Want(http.StatusBadRequest)
@@ -689,13 +689,13 @@ func TestRunVerificationSettingBelongsToTheMachinesOwner(t *testing.T) {
 	}
 
 	// A shorter window also shortens a verification that is already running.
-	m.verify(t, m.owner, m.secret)
+	m.verify(t, m.owner, m.sealed)
 	dbfx.Exec(t, `UPDATE two_factor_grant SET created_at = now() - interval '10 minutes' WHERE user_id = $1`, m.owner)
 	m.protect(t, 300)
 	taskID := mentionRun(t, session(m.owner), m.owner, dbfx.Issue(t, "shorter"), m.agentID)
 	wantHeld(t, taskID, true)
 
-	testutil.Call(t, testHandler.SetRunVerification, m.settingRequest(t, map[string]any{"window_seconds": nil}, m.owner, m.secret)).
+	testutil.Call(t, testHandler.SetRunVerification, m.settingRequest(t, map[string]any{"window_seconds": nil}, m.owner, m.sealed)).
 		Want(http.StatusNoContent)
 	if got := window(); got != 0 {
 		t.Fatalf("window = %d after turning it off", got)
@@ -714,21 +714,21 @@ func TestRunVerificationSettingBelongsToTheMachinesOwner(t *testing.T) {
 // before counts, whoever gave it.
 func TestTurningItOffEndsEveryVerification(t *testing.T) {
 	m := newProtectedMachine(t)
-	other := protectedMachine{owner: m.owner, secret: m.secret, outbox: m.outbox, daemonID: "daemon-" + uuid.NewString()}
+	other := protectedMachine{owner: m.owner, sealed: m.sealed, outbox: m.outbox, daemonID: "daemon-" + uuid.NewString()}
 	other.runtimeID = other.addRuntime(t, testWorkspaceID)
 	other.agentID = other.addAgent(t, other.runtimeID)
 	other.protect(t, 1800)
-	other.verify(t, m.owner, m.secret)
+	other.verify(t, m.owner, m.sealed)
 
-	m.verify(t, m.owner, m.secret)
-	member, memberSecret := newVerifiableMember(t, m.outbox)
-	m.verify(t, member, memberSecret)
+	m.verify(t, m.owner, m.sealed)
+	member, memberSealed := newVerifiableMember(t, m.outbox)
+	m.verify(t, member, memberSealed)
 	// Let through, but its daemon has not picked it up when the window ends.
 	queued := mentionRun(t, session(member), member, dbfx.Issue(t, "queued"), m.agentID)
 	wantHeld(t, queued, false)
 	dbfx.Exec(t, `UPDATE two_factor_grant SET expires_at = now() WHERE user_id = $1`, member)
 
-	testutil.Call(t, testHandler.SetRunVerification, m.settingRequest(t, map[string]any{"window_seconds": nil}, m.owner, m.secret)).
+	testutil.Call(t, testHandler.SetRunVerification, m.settingRequest(t, map[string]any{"window_seconds": nil}, m.owner, m.sealed)).
 		Want(http.StatusNoContent)
 	m.protect(t, 1800)
 
@@ -746,7 +746,7 @@ func TestTurningItOffEndsEveryVerification(t *testing.T) {
 	wantHeld(t, mentionRun(t, session(m.owner), m.owner, dbfx.Issue(t, "other machine"), other.agentID), false)
 	taskID := mentionRun(t, session(m.owner), m.owner, dbfx.Issue(t, "on again"), m.agentID)
 	wantHeld(t, taskID, true)
-	release(t, m.owner, m.secret, taskID).Want(http.StatusOK)
+	release(t, m.owner, m.sealed, taskID).Want(http.StatusOK)
 	wantHeld(t, taskID, false)
 }
 
@@ -756,16 +756,16 @@ func TestSettingNeedsTwoStepVerificationOnTheAccount(t *testing.T) {
 	dbfx.Member(t, testWorkspaceID, owner, "member")
 	theirs := protectedMachine{owner: owner, daemonID: "daemon-" + uuid.NewString()}
 	theirs.runtimeID = theirs.addRuntime(t, testWorkspaceID)
-	protect := func(secret string) *testutil.Response {
-		return testutil.Call(t, testHandler.SetRunVerification, theirs.settingRequest(t, map[string]any{"window_seconds": 1800}, owner, secret))
+	protect := func(sealed string) *testutil.Response {
+		return testutil.Call(t, testHandler.SetRunVerification, theirs.settingRequest(t, map[string]any{"window_seconds": 1800}, owner, sealed))
 	}
 	wantCode(t, protect(""), http.StatusForbidden, secondFactorRequiredCode)
-	wantCode(t, protect(m.secret), http.StatusConflict, twoFactorNotEnabledCode)
+	wantCode(t, protect(m.sealed), http.StatusConflict, twoFactorNotEnabledCode)
 
 	// Such a member cannot start anything on somebody else's machine either.
 	taskID := mentionRun(t, session(owner), owner, dbfx.Issue(t, "no 2fa"), m.agentID)
 	wantHeld(t, taskID, true)
-	wantCode(t, release(t, owner, m.secret, taskID), http.StatusConflict, twoFactorNotEnabledCode)
+	wantCode(t, release(t, owner, m.sealed, taskID), http.StatusConflict, twoFactorNotEnabledCode)
 }
 
 func dbText(t *testing.T, sql string, args ...any) (s string) {
@@ -787,7 +787,7 @@ func TestFollowUpCommentsAndHeldRuns(t *testing.T) {
 	}
 	wantHeld(t, first, true)
 
-	release(t, m.owner, m.secret, first).Want(http.StatusOK)
+	release(t, m.owner, m.sealed, first).Want(http.StatusOK)
 	if joined := mentionRun(t, session(m.owner), m.owner, issue, m.agentID, thread); joined != first {
 		t.Fatalf("a verified follow-up started run %s, want it in %s", joined, first)
 	}
@@ -871,13 +871,13 @@ func TestEnvironmentCommandsOnAProtectedMachine(t *testing.T) {
 	f.report(t, true, webEnvironment("running"))
 	envID := f.env(t, "web").ID
 	dbfx.Exec(t, `UPDATE agent_runtime SET owner_id = $2, daemon_id = $3 WHERE id = $1`, f.runtimeID, m.owner, m.daemonID)
-	command := func(action, secret string) *testutil.Response {
+	command := func(action, sealed string) *testutil.Response {
 		req := inSession(newRequestAs(m.owner, http.MethodPost, "/", nil), m.owner)
-		return f.command(t, withProof(t, req, m.owner, secret), action, envID)
+		return f.command(t, withProof(t, req, m.owner, sealed), action, envID)
 	}
 	command("logs", "").Want(http.StatusAccepted)
 	wantCode(t, command("stop", ""), http.StatusForbidden, secondFactorRequiredCode)
-	command("stop", m.secret).Want(http.StatusAccepted)
+	command("stop", m.sealed).Want(http.StatusAccepted)
 }
 
 func TestHeldRunIsCancelledAfterADay(t *testing.T) {
@@ -898,7 +898,7 @@ func TestHeldRunIsCancelledAfterADay(t *testing.T) {
 	dbfx.Exec(t, `UPDATE agent_task_queue SET context = jsonb_set(context, '{two_factor_hold}', to_jsonb(now() - interval '25 hours')) WHERE id = $1`, nightly)
 
 	// Too late to release it.
-	release(t, m.owner, m.secret, nightly).Want(http.StatusOK)
+	release(t, m.owner, m.sealed, nightly).Want(http.StatusOK)
 	wantHeld(t, nightly, true)
 
 	if _, err := testHandler.TaskService.ExpireHeldRuns(t.Context()); err != nil {
@@ -929,12 +929,12 @@ func TestAgentSettingsOnAProtectedMachineNeedAVerification(t *testing.T) {
 		"name": "renamed " + uuid.NewString()[:8], "instructions": "as before", "custom_args": []string{"--fast"},
 		"runtime_config": map[string]any{"mode": "x"}, "mcp_config": map[string]any{"mcpServers": map[string]any{}}, "runtime_id": m.runtimeID,
 	}
-	update := func(body map[string]any, secret string) *testutil.Response {
+	update := func(body map[string]any, sealed string) *testutil.Response {
 		req := inSession(newRequestAs(m.owner, http.MethodPatch, "/", body), m.owner)
-		return testutil.Call(t, testHandler.UpdateAgent, withURLParam(withProof(t, req, m.owner, secret), "id", m.agentID))
+		return testutil.Call(t, testHandler.UpdateAgent, withURLParam(withProof(t, req, m.owner, sealed), "id", m.agentID))
 	}
 	wantCode(t, update(stored, ""), http.StatusForbidden, secondFactorRequiredCode)
-	update(stored, m.secret).Want(http.StatusOK)
+	update(stored, m.sealed).Want(http.StatusOK)
 	// An older client sends every field back.
 	endWindow()
 	stored["name"] = "renamed again " + uuid.NewString()[:8]
@@ -950,7 +950,7 @@ func TestAgentSettingsOnAProtectedMachineNeedAVerification(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			endWindow()
 			wantCode(t, update(body, ""), http.StatusForbidden, secondFactorRequiredCode)
-			m.verify(t, m.owner, m.secret)
+			m.verify(t, m.owner, m.sealed)
 			// The window covers the person, not their tokens.
 			req := withURLParam(newRequestAs(m.owner, http.MethodPatch, "/", body), "id", m.agentID)
 			wantCode(t, testutil.Call(t, testHandler.UpdateAgent, req), http.StatusForbidden, sessionRequiredCode)
@@ -959,18 +959,18 @@ func TestAgentSettingsOnAProtectedMachineNeedAVerification(t *testing.T) {
 	}
 	t.Run("a save starts the window", func(t *testing.T) {
 		endWindow()
-		update(map[string]any{"instructions": "one"}, m.secret).Want(http.StatusOK)
+		update(map[string]any{"instructions": "one"}, m.sealed).Want(http.StatusOK)
 		update(map[string]any{"instructions": "two"}, "").Want(http.StatusOK)
 	})
 
 	t.Run("environment variables", func(t *testing.T) {
-		env := func(vars map[string]string, secret string) *testutil.Response {
+		env := func(vars map[string]string, sealed string) *testutil.Response {
 			req := inSession(newRequestAs(m.owner, http.MethodPut, "/", map[string]any{"custom_env": vars}), m.owner)
-			return testutil.Call(t, testHandler.UpdateAgentEnv, withURLParam(withProof(t, req, m.owner, secret), "id", m.agentID))
+			return testutil.Call(t, testHandler.UpdateAgentEnv, withURLParam(withProof(t, req, m.owner, sealed), "id", m.agentID))
 		}
 		endWindow()
 		wantCode(t, env(map[string]string{"A": "1"}, ""), http.StatusForbidden, secondFactorRequiredCode)
-		env(map[string]string{"A": "1"}, m.secret).Want(http.StatusOK)
+		env(map[string]string{"A": "1"}, m.sealed).Want(http.StatusOK)
 		env(map[string]string{"A": "2"}, "").Want(http.StatusOK)
 		batch := func(dryRun bool) *testutil.Response {
 			return testutil.Call(t, testHandler.BatchUpdateAgentEnv, inSession(newRequestAs(m.owner, http.MethodPost, "/", map[string]any{
@@ -992,29 +992,29 @@ func TestAgentSettingsOnAProtectedMachineNeedAVerification(t *testing.T) {
 		wantHeld(t, held, true)
 		update(map[string]any{"runtime_id": free}, "").Want(http.StatusOK)
 		wantHeld(t, held, false)
-		m.verify(t, m.owner, m.secret)
+		m.verify(t, m.owner, m.sealed)
 		wantCode(t, update(map[string]any{"runtime_id": m.runtimeID}, ""), http.StatusForbidden, secondFactorRequiredCode)
-		update(map[string]any{"runtime_id": m.runtimeID}, m.secret).Want(http.StatusOK)
+		update(map[string]any{"runtime_id": m.runtimeID}, m.sealed).Want(http.StatusOK)
 	})
 }
 
 func TestRuntimeProfilesAndMcpServersOnAProtectedMachine(t *testing.T) {
 	m := newProtectedMachine(t)
 	dbfx.Exec(t, `UPDATE member SET role = 'admin' WHERE user_id = $1 AND workspace_id = $2`, m.owner, testWorkspaceID)
-	call := func(h http.HandlerFunc, method string, body any, secret string, params ...string) *testutil.Response {
+	call := func(h http.HandlerFunc, method string, body any, sealed string, params ...string) *testutil.Response {
 		req := inSession(newRequestAs(m.owner, method, "/", body), m.owner)
-		return testutil.Call(t, h, withURLParams(withProof(t, req, m.owner, secret), append([]string{"id", testWorkspaceID}, params...)...))
+		return testutil.Call(t, h, withURLParams(withProof(t, req, m.owner, sealed), append([]string{"id", testWorkspaceID}, params...)...))
 	}
 
 	t.Run("runtime profile", func(t *testing.T) {
 		// Asks every time, inside the window too.
-		m.verify(t, m.owner, m.secret)
+		m.verify(t, m.owner, m.sealed)
 		body := map[string]any{"display_name": "wrapped " + uuid.NewString()[:8], "protocol_family": "codex", "command_name": "codex-wrapped", "daemon_id": m.daemonID}
 		wantCode(t, call(testHandler.CreateRuntimeProfile, http.MethodPost, body, ""), http.StatusForbidden, secondFactorRequiredCode)
 		var profile struct {
 			ID string `json:"id"`
 		}
-		call(testHandler.CreateRuntimeProfile, http.MethodPost, body, m.secret).Want(http.StatusCreated).JSON(&profile)
+		call(testHandler.CreateRuntimeProfile, http.MethodPost, body, m.sealed).Want(http.StatusCreated).JSON(&profile)
 		dbfx.Cleanup(t, `DELETE FROM runtime_profile WHERE id = $1`, profile.ID)
 		call(testHandler.UpdateRuntimeProfile, http.MethodPatch, map[string]any{"description": "note", "command_name": "codex-wrapped"}, "", "profileId", profile.ID).
 			Want(http.StatusOK)
@@ -1035,14 +1035,14 @@ func TestRuntimeProfilesAndMcpServersOnAProtectedMachine(t *testing.T) {
 		// Nobody on the machine uses it yet.
 		call(testHandler.UpdateWorkspaceMcpServer, http.MethodPatch, server, "", "serverId", created.ID).Want(http.StatusOK)
 
-		add := func(secret string) *testutil.Response {
+		add := func(sealed string) *testutil.Response {
 			req := inSession(newRequestAs(m.owner, http.MethodPost, "/", map[string]any{"server_id": created.ID}), m.owner)
-			return testutil.Call(t, testHandler.AddAgentMcpServer, withURLParam(withProof(t, req, m.owner, secret), "id", m.agentID))
+			return testutil.Call(t, testHandler.AddAgentMcpServer, withURLParam(withProof(t, req, m.owner, sealed), "id", m.agentID))
 		}
 		endWindow := func() { dbfx.Exec(t, `DELETE FROM two_factor_grant WHERE user_id = $1`, m.owner) }
 		endWindow()
 		wantCode(t, add(""), http.StatusForbidden, secondFactorRequiredCode)
-		add(m.secret).WantOneOf(http.StatusOK, http.StatusCreated)
+		add(m.sealed).WantOneOf(http.StatusOK, http.StatusCreated)
 		call(testHandler.UpdateWorkspaceMcpServer, http.MethodPatch, server, "", "serverId", created.ID).Want(http.StatusOK)
 		endWindow()
 		wantCode(t, call(testHandler.UpdateWorkspaceMcpServer, http.MethodPatch, server, "", "serverId", created.ID),
@@ -1053,7 +1053,7 @@ func TestRuntimeProfilesAndMcpServersOnAProtectedMachine(t *testing.T) {
 		}
 		toggle(false).Want(http.StatusOK)
 		wantCode(t, toggle(true), http.StatusForbidden, secondFactorRequiredCode)
-		m.verify(t, m.owner, m.secret)
+		m.verify(t, m.owner, m.sealed)
 		toggle(true).Want(http.StatusOK)
 	})
 }
@@ -1070,7 +1070,7 @@ func TestReachingARunningTaskNeedsAGrant(t *testing.T) {
 	if may(signedIn) {
 		t.Fatal("reached the machine without a verification")
 	}
-	m.verify(t, m.owner, m.secret)
+	m.verify(t, m.owner, m.sealed)
 	if !may(signedIn) {
 		t.Fatal("a verified person cannot reach their run")
 	}
@@ -1125,7 +1125,7 @@ func TestHeldChatMessage(t *testing.T) {
 	if got := pending(); got.TaskID != taskID || got.NeedsVerificationFrom != m.owner {
 		t.Fatalf("pending = %+v, want the held run to say who it waits for", got)
 	}
-	release(t, m.owner, m.secret, taskID).Want(http.StatusOK)
+	release(t, m.owner, m.sealed, taskID).Want(http.StatusOK)
 	if got := pending(); got.TaskID != taskID || got.NeedsVerificationFrom != "" || got.Status != "queued" {
 		t.Fatalf("pending after the release = %+v", got)
 	}

@@ -74,7 +74,7 @@ type Client struct {
 }
 
 type cachedToken struct {
-	token  string
+	ticket string
 	expiry time.Time
 	// permissions is what GitHub granted this token, e.g. {"checks": "read"}.
 	permissions map[string]string
@@ -135,7 +135,7 @@ func (c *Client) installationToken(ctx context.Context, installationID int64) (s
 	if err != nil {
 		return "", err
 	}
-	return grant.token, nil
+	return grant.ticket, nil
 }
 
 // installationGrant is installationToken returning the token together with
@@ -160,7 +160,7 @@ func (c *Client) installationGrant(ctx context.Context, installationID int64) (c
 // cachedToken returns a cached token that is still outside the renew skew.
 func (c *Client) cachedToken(installationID int64) (string, bool) {
 	grant, ok := c.cachedGrant(installationID)
-	return grant.token, ok
+	return grant.ticket, ok
 }
 
 // cachedGrant returns the cached token and its permissions while the token is
@@ -206,14 +206,14 @@ func (c *Client) mintInstallationToken(ctx context.Context, installationID int64
 		return cachedToken{}, fmt.Errorf("github installation token: unexpected status %d", resp.StatusCode)
 	}
 	var parsed struct {
-		Token       string            `json:"token"`
+		Ticket      string            `json:"token"`
 		ExpiresAt   string            `json:"expires_at"`
 		Permissions map[string]string `json:"permissions"`
 	}
 	if err := json.Unmarshal(body, &parsed); err != nil {
 		return cachedToken{}, errors.New("github installation token: malformed response")
 	}
-	if parsed.Token == "" {
+	if parsed.Ticket == "" {
 		return cachedToken{}, errors.New("github installation token: empty token")
 	}
 	expiry := now.Add(time.Hour)
@@ -222,7 +222,7 @@ func (c *Client) mintInstallationToken(ctx context.Context, installationID int64
 			expiry = t
 		}
 	}
-	grant := cachedToken{token: parsed.Token, expiry: expiry, permissions: parsed.Permissions}
+	grant := cachedToken{ticket: parsed.Ticket, expiry: expiry, permissions: parsed.Permissions}
 	c.mu.Lock()
 	c.tokens[installationID] = grant
 	c.mu.Unlock()
@@ -263,12 +263,12 @@ func grantsRead(permissions map[string]string, permission string) bool {
 // never appear in errors; permission failures must not pause an installation.
 func (c *Client) restGet(ctx context.Context, installationID int64, path string) (json.RawMessage, error) {
 	endpoint := strings.TrimRight(c.apiBase, "/") + path
-	token, canRetry := c.cachedToken(installationID)
+	ticket, canRetry := c.cachedToken(installationID)
 	var resp *http.Response
 	for {
 		if !canRetry {
 			var err error
-			token, err = c.installationToken(ctx, installationID)
+			ticket, err = c.installationToken(ctx, installationID)
 			if err != nil {
 				return nil, err
 			}
@@ -278,7 +278,7 @@ func (c *Client) restGet(ctx context.Context, installationID int64, path string)
 			return nil, err
 		}
 		req.Header.Set("Accept", "application/vnd.github+json")
-		req.Header.Set("Authorization", "Bearer "+token)
+		req.Header.Set("Authorization", "Bearer "+ticket)
 		req.Header.Set("X-GitHub-Api-Version", "2022-11-28")
 		resp, err = c.httpClient.Do(req)
 		if err != nil {
@@ -290,7 +290,7 @@ func (c *Client) restGet(ctx context.Context, installationID int64, path string)
 		resp.Body.Close()
 		// A delayed rejection must not evict another caller's replacement.
 		c.mu.Lock()
-		if c.tokens[installationID].token == token {
+		if c.tokens[installationID].ticket == ticket {
 			delete(c.tokens, installationID)
 		}
 		c.mu.Unlock()

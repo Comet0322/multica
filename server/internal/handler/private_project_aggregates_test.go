@@ -25,7 +25,7 @@ func TestPrivateProjectDashboardsKeepWorkspaceTotals(t *testing.T) {
 	runtimeID := handlerTestRuntimeID(t)
 	for _, status := range []string{"completed", "failed"} {
 		dbfx.Task(t, agentID, testutil.Cols{
-			"runtime_id": runtimeID, "issue_id": f.secretIssue, "status": status,
+			"runtime_id": runtimeID, "issue_id": f.sealedIssue, "status": status,
 			"failure_reason": "agent_error.process_failure",
 			"started_at":     testutil.Raw("now() - interval '2 minutes'"),
 			"completed_at":   testutil.Raw("now() - interval '1 minute'"),
@@ -67,7 +67,7 @@ func TestPrivateProjectDashboardsKeepWorkspaceTotals(t *testing.T) {
 		return false
 	}
 	missing := "&project_id=00000000-0000-0000-0000-0000000000ff"
-	secret := "&project_id=" + f.projectID
+	sealed := "&project_id=" + f.projectID
 	for _, ep := range []struct {
 		path    string
 		h       http.HandlerFunc
@@ -82,15 +82,15 @@ func TestPrivateProjectDashboardsKeepWorkspaceTotals(t *testing.T) {
 		{"/api/dashboard/failures/by-agent", testHandler.GetDashboardFailuresByAgent, true, "task_count"},
 	} {
 		t.Run(ep.path, func(t *testing.T) {
-			share := sum(get(ep.h, ep.path, f.insider, secret), ep.count)
+			share := sum(get(ep.h, ep.path, f.insider, sealed), ep.count)
 			if share == 0 {
 				t.Fatal("project member: the project rollup is empty")
 			}
-			if rows := get(ep.h, ep.path, f.outsider, secret); len(rows) != len(get(ep.h, ep.path, f.outsider, missing)) || len(rows) != 0 {
+			if rows := get(ep.h, ep.path, f.outsider, sealed); len(rows) != len(get(ep.h, ep.path, f.outsider, missing)) || len(rows) != 0 {
 				t.Fatalf("outsider: hidden project_id returned %d rows, want the missing-project answer (0)", len(rows))
 			}
 			outside := get(ep.h, ep.path, f.outsider, "")
-			if rows := get(ep.h, ep.path, f.outsideAdmin, secret); len(rows) != 0 {
+			if rows := get(ep.h, ep.path, f.outsideAdmin, sealed); len(rows) != 0 {
 				t.Fatalf("workspace admin outside the project: hidden project_id returned %d rows, want 0", len(rows))
 			}
 			for name, userID := range map[string]string{"project member": f.insider, "workspace admin outside the project": f.outsideAdmin} {
@@ -196,7 +196,7 @@ func TestPrivateProjectSearchIndexManifestLeavesOutHiddenRows(t *testing.T) {
 func TestPrivateProjectSearchIndexOversizedUnitReachesOnlyMembers(t *testing.T) {
 	f := newPrivateProjectFixture(t)
 	withSearchIndexSnapshotBounds(t, searchIndexSnapshotPageBytes, 256<<10)
-	huge := dbfx.Comment(t, f.secretIssue, strings.Repeat("z", 300<<10))
+	huge := dbfx.Comment(t, f.sealedIssue, strings.Repeat("z", 300<<10))
 	call := func(handler http.HandlerFunc, path, userID string) *testutil.Response {
 		return testutil.Call(t, handler, asUser(searchIndexRequest(http.MethodGet, path, testWorkspaceID, nil), userID))
 	}
@@ -205,13 +205,13 @@ func TestPrivateProjectSearchIndexOversizedUnitReachesOnlyMembers(t *testing.T) 
 
 	// The fixture numbers the secret issue just before the public one.
 	var secretNumber int32
-	if err := testPool.QueryRow(context.Background(), `SELECT number FROM issue WHERE id = $1`, f.secretIssue).Scan(&secretNumber); err != nil {
+	if err := testPool.QueryRow(context.Background(), `SELECT number FROM issue WHERE id = $1`, f.sealedIssue).Scan(&secretNumber); err != nil {
 		t.Fatalf("read secret issue number: %v", err)
 	}
 	path := fmt.Sprintf("/api/search-index/snapshot?after_number=%d&limit=2", secretNumber-1)
 	var page SearchIndexSnapshotResponse
 	call(testHandler.GetSearchIndexSnapshot, path, f.insider).Want(http.StatusOK).JSON(&page)
-	assertIDs(t, "insider page issues", issueIDs(page.Issues), []string{f.secretIssue, f.publicIssue})
+	assertIDs(t, "insider page issues", issueIDs(page.Issues), []string{f.sealedIssue, f.publicIssue})
 	for _, c := range page.Comments {
 		if c.ID == huge {
 			t.Fatal("insider page carries the comment that made its unit oversized")

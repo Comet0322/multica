@@ -106,16 +106,16 @@ func RunGHRelay(args []string) int {
 	realGH := strings.TrimSpace(args[0])
 	ghArgs := args[1:]
 
-	token, active, err := readActiveTaskEnvValue("GH_TOKEN")
+	ticket, active, err := readActiveTaskEnvValue("GH_TOKEN")
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "multica gh relay: %v\n", err)
 		return 1
 	}
-	if !active || token == "" {
+	if !active || ticket == "" {
 		fmt.Fprintln(os.Stderr, "multica gh relay: GH_TOKEN is unavailable (task is no longer active)")
 		return 1
 	}
-	return execRealGH(realGH, ghArgs, token)
+	return execRealGH(realGH, ghArgs, ticket)
 }
 
 // RunManagedGH provides a PATH-independent `multica gh <args...>` entrypoint
@@ -133,7 +133,7 @@ func RunManagedGH(args []string) int {
 		return 1
 	}
 
-	var token string
+	var ticket string
 	if strings.TrimSpace(os.Getenv(TaskEnvFileEnv)) != "" {
 		tok, active, err := readActiveTaskEnvValue("GH_TOKEN")
 		if err != nil {
@@ -144,10 +144,10 @@ func RunManagedGH(args []string) int {
 			fmt.Fprintln(os.Stderr, "multica gh: GH_TOKEN is unavailable (task is no longer active)")
 			return 1
 		}
-		token = tok
+		ticket = tok
 	} else {
-		token = strings.TrimSpace(os.Getenv("GH_TOKEN"))
-		if token == "" {
+		ticket = strings.TrimSpace(os.Getenv("GH_TOKEN"))
+		if ticket == "" {
 			fmt.Fprintln(os.Stderr, "multica gh: GH_TOKEN is unavailable for this task")
 			return 1
 		}
@@ -161,15 +161,15 @@ func RunManagedGH(args []string) int {
 		fmt.Fprintln(os.Stderr, "multica gh: gh executable not found on host")
 		return 1
 	}
-	return execRealGH(realGH, args, token)
+	return execRealGH(realGH, args, ticket)
 }
 
-func execRealGH(realGH string, ghArgs []string, token string) int {
+func execRealGH(realGH string, ghArgs []string, ticket string) int {
 	child := exec.Command(realGH, ghArgs...)
 	child.Stdin = os.Stdin
 	child.Stdout = os.Stdout
 	child.Stderr = os.Stderr
-	child.Env = buildManagedGHChildEnv(os.Environ(), token)
+	child.Env = buildManagedGHChildEnv(os.Environ(), ticket)
 	if err := child.Run(); err != nil {
 		var exitErr *exec.ExitError
 		if errors.As(err, &exitErr) {
@@ -200,7 +200,7 @@ func readActiveTaskEnvValue(key string) (val string, active bool, err error) {
 	return strings.TrimSpace(payload.Env[key]), true, nil
 }
 
-func buildManagedGHChildEnv(base []string, token string) []string {
+func buildManagedGHChildEnv(base []string, ticket string) []string {
 	out := make([]string, 0, len(base)+1)
 	for _, kv := range base {
 		k, _, ok := strings.Cut(kv, "=")
@@ -213,7 +213,7 @@ func buildManagedGHChildEnv(base []string, token string) []string {
 		}
 		out = append(out, kv)
 	}
-	return append(out, "GH_TOKEN="+token)
+	return append(out, "GH_TOKEN="+ticket)
 }
 
 // prepareWarmGHShim sets up isolated Managed Bot GitHub CLI execution inside

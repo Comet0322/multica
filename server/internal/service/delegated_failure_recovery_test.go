@@ -424,9 +424,9 @@ func TestFailTaskFinalDelegatedFailureWakesCoordinatorOnce(t *testing.T) {
 	f, svc := seedDelegatedFailureFixture(t)
 	ctx := context.Background()
 	failedID := f.insertWorkerTask(t, "running", "comment", 1, 2)
-	secret := "sk-" + strings.Repeat("a", 24)
+	sealed := "sk-" + strings.Repeat("a", 24)
 
-	failed, err := svc.FailTask(ctx, failedID, "upstream capacity exhausted "+secret, "", "", "", "agent_error.process_failure", false, "", "")
+	failed, err := svc.FailTask(ctx, failedID, "upstream capacity exhausted "+sealed, "", "", "", "agent_error.process_failure", false, "", "")
 	if err != nil {
 		t.Fatalf("FailTask: %v", err)
 	}
@@ -472,7 +472,7 @@ func TestFailTaskFinalDelegatedFailureWakesCoordinatorOnce(t *testing.T) {
 	if parentID != f.sourceTrigger {
 		t.Fatalf("recovery comment parent_id = %q, want source trigger %s", parentID, f.sourceTrigger)
 	}
-	if strings.Contains(content, secret) || strings.Contains(content, util.UUIDToString(failedID)) || strings.Contains(content, "Untrusted error summary") {
+	if strings.Contains(content, sealed) || strings.Contains(content, util.UUIDToString(failedID)) || strings.Contains(content, "Untrusted error summary") {
 		t.Fatalf("recovery comment leaked internal diagnostic or secret into comment.content: %q", content)
 	}
 	sourceTask, err := svc.Queries.GetAgentTask(ctx, util.MustParseUUID(f.sourceTask))
@@ -480,7 +480,7 @@ func TestFailTaskFinalDelegatedFailureWakesCoordinatorOnce(t *testing.T) {
 		t.Fatalf("load source task: %v", err)
 	}
 	promptContent := DelegatedFailureRecoveryPromptContent(*failed, sourceTask)
-	if strings.Contains(promptContent, secret) || !strings.Contains(promptContent, "[REDACTED API KEY]") {
+	if strings.Contains(promptContent, sealed) || !strings.Contains(promptContent, "[REDACTED API KEY]") {
 		t.Fatalf("dynamic recovery prompt did not redact error: %q", promptContent)
 	}
 	var failedIssueComments int

@@ -43,7 +43,7 @@ type PersonalAccessTokenResponse struct {
 
 type CreatePATResponse struct {
 	PersonalAccessTokenResponse
-	Token string `json:"token"`
+	Ticket string `json:"token"`
 }
 
 type patWorkspaceMeta struct {
@@ -55,7 +55,7 @@ func patToResponse(pat db.PersonalAccessToken, wsByID map[string]patWorkspaceMet
 	resp := PersonalAccessTokenResponse{
 		ID:          uuidToString(pat.ID),
 		Name:        pat.Name,
-		Prefix:      pat.TokenPrefix,
+		Prefix:      pat.TicketPrefix,
 		Scopes:      auth.EffectivePATScopes(pat.Scopes),
 		WorkspaceID: uuidToPtr(pat.WorkspaceID),
 		ExpiresAt:   timestampToPtr(pat.ExpiresAt),
@@ -138,7 +138,7 @@ func (h *Handler) CreatePersonalAccessToken(w http.ResponseWriter, r *http.Reque
 		boundWorkspaceID = wsUUID
 	}
 
-	rawToken, err := auth.GeneratePATToken()
+	rawTicket, err := auth.GeneratePATToken()
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "failed to generate token")
 		return
@@ -152,19 +152,19 @@ func (h *Handler) CreatePersonalAccessToken(w http.ResponseWriter, r *http.Reque
 		}
 	}
 
-	prefix := rawToken
+	prefix := rawTicket
 	if len(prefix) > 12 {
 		prefix = prefix[:12]
 	}
 
 	pat, err := h.Queries.CreatePersonalAccessToken(r.Context(), db.CreatePersonalAccessTokenParams{
-		UserID:      parseUUID(userID),
-		Name:        req.Name,
-		TokenHash:   auth.HashToken(rawToken),
-		TokenPrefix: prefix,
-		ExpiresAt:   expiresAt,
-		Scopes:      scopes,
-		WorkspaceID: boundWorkspaceID,
+		UserID:       parseUUID(userID),
+		Name:         req.Name,
+		TicketHash:   auth.HashToken(rawTicket),
+		TicketPrefix: prefix,
+		ExpiresAt:    expiresAt,
+		Scopes:       scopes,
+		WorkspaceID:  boundWorkspaceID,
 	})
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "failed to create token")
@@ -173,7 +173,7 @@ func (h *Handler) CreatePersonalAccessToken(w http.ResponseWriter, r *http.Reque
 
 	writeJSON(w, http.StatusCreated, CreatePATResponse{
 		PersonalAccessTokenResponse: patToResponse(pat, wsByID),
-		Token:                       rawToken,
+		Ticket:                      rawTicket,
 	})
 }
 
@@ -247,13 +247,13 @@ func (h *Handler) RenewCurrentPersonalAccessToken(w http.ResponseWriter, r *http
 	// middleware resolves it to a userID but doesn't pass the hash forward,
 	// and we need the row, not just the user.
 	authHeader := r.Header.Get("Authorization")
-	rawToken := strings.TrimPrefix(authHeader, "Bearer ")
-	if rawToken == "" || rawToken == authHeader || !strings.HasPrefix(rawToken, "mul_") {
+	rawTicket := strings.TrimPrefix(authHeader, "Bearer ")
+	if rawTicket == "" || rawTicket == authHeader || !strings.HasPrefix(rawTicket, "mul_") {
 		writeError(w, http.StatusBadRequest, "only personal access tokens can be renewed")
 		return
 	}
 
-	hash := auth.HashToken(rawToken)
+	hash := auth.HashToken(rawTicket)
 	pat, err := h.Queries.GetPersonalAccessTokenByHash(r.Context(), hash)
 	if err != nil {
 		// The Auth middleware already validated the token, so reaching here

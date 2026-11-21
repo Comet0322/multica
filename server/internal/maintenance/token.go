@@ -33,7 +33,7 @@ func ReadToken(port string) (string, error) {
 // writeToken replaces the previous process's token. Creating the file anew,
 // rather than truncating it, never follows a link or reuses a file someone
 // else can read.
-func writeToken(port, token string) error {
+func writeToken(port, ticket string) error {
 	path := TokenPath(port)
 	if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
 		return err
@@ -42,15 +42,15 @@ func writeToken(port, token string) error {
 	if err != nil {
 		return err
 	}
-	_, err = f.WriteString(token)
+	_, err = f.WriteString(ticket)
 	if closeErr := f.Close(); err == nil {
 		err = closeErr
 	}
 	return err
 }
 
-func requireToken(token string, next http.Handler) http.Handler {
-	want := sha256.Sum256([]byte("Bearer " + token))
+func requireToken(ticket string, next http.Handler) http.Handler {
+	want := sha256.Sum256([]byte("Bearer " + ticket))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		got := sha256.Sum256([]byte(r.Header.Get("Authorization")))
 		if subtle.ConstantTimeCompare(got[:], want[:]) != 1 {

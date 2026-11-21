@@ -174,9 +174,9 @@ func TestWorkingAgentsFromLaggingReplicaHideDeletedPrivateIssues(t *testing.T) {
 		t.Skip("database not available")
 	}
 	f := newPrivateProjectFixture(t)
-	child := dbfx.Issue(t, f.marker+" secret child", testutil.Cols{"project_id": f.projectID, "parent_issue_id": f.secretIssue})
+	child := dbfx.Issue(t, f.marker+" secret child", testutil.Cols{"project_id": f.projectID, "parent_issue_id": f.sealedIssue})
 	agentID := createHandlerTestAgent(t, f.marker+"-deleted-worker", []byte("[]"))
-	for _, issueID := range []string{f.secretIssue, child} {
+	for _, issueID := range []string{f.sealedIssue, child} {
 		dbfx.Task(t, agentID, testutil.Cols{
 			"issue_id":      issueID,
 			"runtime_id":    handlerTestRuntimeID(t),
@@ -187,14 +187,14 @@ func TestWorkingAgentsFromLaggingReplicaHideDeletedPrivateIssues(t *testing.T) {
 	}
 
 	replica := beginLaggingReplica(t)
-	dbfx.Exec(t, testutil.DeleteIssuesWhere(`id = ANY($1::uuid[])`), []string{f.secretIssue, child})
+	dbfx.Exec(t, testutil.DeleteIssuesWhere(`id = ANY($1::uuid[])`), []string{f.sealedIssue, child})
 
 	h := *testHandler
 	h.ReadSelector = dbreader.New(h.Queries, replica, nil)
-	if ids, _ := listWorkingAgentIssues(t, &h, f.outsider, agentID); slices.Contains(ids, f.secretIssue) || slices.Contains(ids, child) {
+	if ids, _ := listWorkingAgentIssues(t, &h, f.outsider, agentID); slices.Contains(ids, f.sealedIssue) || slices.Contains(ids, child) {
 		t.Errorf("outsider issue_ids = %v; want neither deleted private issue", ids)
 	}
-	req := asUser(newRequest(http.MethodGet, "/api/working-agents?type=issue&parent="+f.secretIssue, nil), f.outsider)
+	req := asUser(newRequest(http.MethodGet, "/api/working-agents?type=issue&parent="+f.sealedIssue, nil), f.outsider)
 	var agents []WorkspaceWorkingAgent
 	testutil.Call(t, h.ListWorkspaceWorkingAgents, req).Want(http.StatusOK).JSON(&agents)
 	if len(agents) != 0 {

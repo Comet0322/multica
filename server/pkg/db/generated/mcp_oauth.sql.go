@@ -110,12 +110,12 @@ RETURNING client_id, client_secret_hash, client_name, redirect_uris, token_endpo
 `
 
 type CreateMCPOAuthClientParams struct {
-	ClientID                string      `json:"client_id"`
-	ClientSecretHash        pgtype.Text `json:"client_secret_hash"`
-	ClientName              string      `json:"client_name"`
-	RedirectUris            []byte      `json:"redirect_uris"`
-	TokenEndpointAuthMethod string      `json:"token_endpoint_auth_method"`
-	ClientUri               string      `json:"client_uri"`
+	ClientID                 string      `json:"client_id"`
+	ClientSecretHash         pgtype.Text `json:"client_secret_hash"`
+	ClientName               string      `json:"client_name"`
+	RedirectUris             []byte      `json:"redirect_uris"`
+	TicketEndpointAuthMethod string      `json:"token_endpoint_auth_method"`
+	ClientUri                string      `json:"client_uri"`
 }
 
 func (q *Queries) CreateMCPOAuthClient(ctx context.Context, arg CreateMCPOAuthClientParams) (McpOauthClient, error) {
@@ -124,7 +124,7 @@ func (q *Queries) CreateMCPOAuthClient(ctx context.Context, arg CreateMCPOAuthCl
 		arg.ClientSecretHash,
 		arg.ClientName,
 		arg.RedirectUris,
-		arg.TokenEndpointAuthMethod,
+		arg.TicketEndpointAuthMethod,
 		arg.ClientUri,
 	)
 	var i McpOauthClient
@@ -133,7 +133,7 @@ func (q *Queries) CreateMCPOAuthClient(ctx context.Context, arg CreateMCPOAuthCl
 		&i.ClientSecretHash,
 		&i.ClientName,
 		&i.RedirectUris,
-		&i.TokenEndpointAuthMethod,
+		&i.TicketEndpointAuthMethod,
 		&i.ClientUri,
 		&i.CreatedAt,
 		&i.LastUsedAt,
@@ -188,7 +188,7 @@ func (q *Queries) CreateMCPOAuthGrant(ctx context.Context, arg CreateMCPOAuthGra
 	return i, err
 }
 
-const createMCPOAuthToken = `-- name: CreateMCPOAuthToken :one
+const createMCPOAuthTicket = `-- name: CreateMCPOAuthToken :one
 INSERT INTO mcp_oauth_token (
     grant_id,
     user_id,
@@ -203,23 +203,23 @@ RETURNING id, grant_id, user_id, workspace_id, token_hash, token_prefix, token_t
 `
 
 type CreateMCPOAuthTokenParams struct {
-	GrantID     pgtype.UUID        `json:"grant_id"`
-	UserID      pgtype.UUID        `json:"user_id"`
-	WorkspaceID pgtype.UUID        `json:"workspace_id"`
-	TokenHash   string             `json:"token_hash"`
-	TokenPrefix string             `json:"token_prefix"`
-	TokenType   string             `json:"token_type"`
-	ExpiresAt   pgtype.Timestamptz `json:"expires_at"`
+	GrantID      pgtype.UUID        `json:"grant_id"`
+	UserID       pgtype.UUID        `json:"user_id"`
+	WorkspaceID  pgtype.UUID        `json:"workspace_id"`
+	TicketHash   string             `json:"token_hash"`
+	TicketPrefix string             `json:"token_prefix"`
+	TicketType   string             `json:"token_type"`
+	ExpiresAt    pgtype.Timestamptz `json:"expires_at"`
 }
 
 func (q *Queries) CreateMCPOAuthToken(ctx context.Context, arg CreateMCPOAuthTokenParams) (McpOauthToken, error) {
-	row := q.db.QueryRow(ctx, createMCPOAuthToken,
+	row := q.db.QueryRow(ctx, createMCPOAuthTicket,
 		arg.GrantID,
 		arg.UserID,
 		arg.WorkspaceID,
-		arg.TokenHash,
-		arg.TokenPrefix,
-		arg.TokenType,
+		arg.TicketHash,
+		arg.TicketPrefix,
+		arg.TicketType,
 		arg.ExpiresAt,
 	)
 	var i McpOauthToken
@@ -228,9 +228,9 @@ func (q *Queries) CreateMCPOAuthToken(ctx context.Context, arg CreateMCPOAuthTok
 		&i.GrantID,
 		&i.UserID,
 		&i.WorkspaceID,
-		&i.TokenHash,
-		&i.TokenPrefix,
-		&i.TokenType,
+		&i.TicketHash,
+		&i.TicketPrefix,
+		&i.TicketType,
 		&i.ExpiresAt,
 		&i.RotatedAt,
 		&i.RevokedAt,
@@ -249,7 +249,7 @@ func (q *Queries) DeleteExpiredMCPOAuthAuthCodes(ctx context.Context) error {
 	return err
 }
 
-const getActiveMCPOAuthAccessTokenByHash = `-- name: GetActiveMCPOAuthAccessTokenByHash :one
+const getActiveMCPOAuthAccessTicketByHash = `-- name: GetActiveMCPOAuthAccessTokenByHash :one
 SELECT
     t.id AS token_id,
     t.grant_id,
@@ -271,27 +271,27 @@ WHERE t.token_hash = $1
 `
 
 type GetActiveMCPOAuthAccessTokenByHashRow struct {
-	TokenID     pgtype.UUID        `json:"token_id"`
-	GrantID     pgtype.UUID        `json:"grant_id"`
-	UserID      pgtype.UUID        `json:"user_id"`
-	WorkspaceID pgtype.UUID        `json:"workspace_id"`
-	TokenPrefix string             `json:"token_prefix"`
-	ExpiresAt   pgtype.Timestamptz `json:"expires_at"`
-	ClientID    string             `json:"client_id"`
-	ClientName  string             `json:"client_name"`
-	Scopes      []string           `json:"scopes"`
-	Resource    string             `json:"resource"`
+	TokenID      pgtype.UUID        `json:"token_id"`
+	GrantID      pgtype.UUID        `json:"grant_id"`
+	UserID       pgtype.UUID        `json:"user_id"`
+	WorkspaceID  pgtype.UUID        `json:"workspace_id"`
+	TicketPrefix string             `json:"token_prefix"`
+	ExpiresAt    pgtype.Timestamptz `json:"expires_at"`
+	ClientID     string             `json:"client_id"`
+	ClientName   string             `json:"client_name"`
+	Scopes       []string           `json:"scopes"`
+	Resource     string             `json:"resource"`
 }
 
-func (q *Queries) GetActiveMCPOAuthAccessTokenByHash(ctx context.Context, tokenHash string) (GetActiveMCPOAuthAccessTokenByHashRow, error) {
-	row := q.db.QueryRow(ctx, getActiveMCPOAuthAccessTokenByHash, tokenHash)
+func (q *Queries) GetActiveMCPOAuthAccessTokenByHash(ctx context.Context, ticketHash string) (GetActiveMCPOAuthAccessTokenByHashRow, error) {
+	row := q.db.QueryRow(ctx, getActiveMCPOAuthAccessTicketByHash, ticketHash)
 	var i GetActiveMCPOAuthAccessTokenByHashRow
 	err := row.Scan(
 		&i.TokenID,
 		&i.GrantID,
 		&i.UserID,
 		&i.WorkspaceID,
-		&i.TokenPrefix,
+		&i.TicketPrefix,
 		&i.ExpiresAt,
 		&i.ClientID,
 		&i.ClientName,
@@ -314,7 +314,7 @@ func (q *Queries) GetMCPOAuthClient(ctx context.Context, clientID string) (McpOa
 		&i.ClientSecretHash,
 		&i.ClientName,
 		&i.RedirectUris,
-		&i.TokenEndpointAuthMethod,
+		&i.TicketEndpointAuthMethod,
 		&i.ClientUri,
 		&i.CreatedAt,
 		&i.LastUsedAt,
@@ -345,7 +345,7 @@ func (q *Queries) GetMCPOAuthGrantByID(ctx context.Context, id pgtype.UUID) (Mcp
 	return i, err
 }
 
-const getMCPOAuthTokenByHash = `-- name: GetMCPOAuthTokenByHash :one
+const getMCPOAuthTicketByHash = `-- name: GetMCPOAuthTokenByHash :one
 SELECT
     t.id, t.grant_id, t.user_id, t.workspace_id, t.token_hash, t.token_prefix, t.token_type, t.expires_at, t.rotated_at, t.revoked_at, t.created_at,
     g.client_id,
@@ -363,9 +363,9 @@ type GetMCPOAuthTokenByHashRow struct {
 	GrantID        pgtype.UUID        `json:"grant_id"`
 	UserID         pgtype.UUID        `json:"user_id"`
 	WorkspaceID    pgtype.UUID        `json:"workspace_id"`
-	TokenHash      string             `json:"token_hash"`
-	TokenPrefix    string             `json:"token_prefix"`
-	TokenType      string             `json:"token_type"`
+	TicketHash     string             `json:"token_hash"`
+	TicketPrefix   string             `json:"token_prefix"`
+	TicketType     string             `json:"token_type"`
 	ExpiresAt      pgtype.Timestamptz `json:"expires_at"`
 	RotatedAt      pgtype.Timestamptz `json:"rotated_at"`
 	RevokedAt      pgtype.Timestamptz `json:"revoked_at"`
@@ -377,17 +377,17 @@ type GetMCPOAuthTokenByHashRow struct {
 	GrantRevokedAt pgtype.Timestamptz `json:"grant_revoked_at"`
 }
 
-func (q *Queries) GetMCPOAuthTokenByHash(ctx context.Context, tokenHash string) (GetMCPOAuthTokenByHashRow, error) {
-	row := q.db.QueryRow(ctx, getMCPOAuthTokenByHash, tokenHash)
+func (q *Queries) GetMCPOAuthTokenByHash(ctx context.Context, ticketHash string) (GetMCPOAuthTokenByHashRow, error) {
+	row := q.db.QueryRow(ctx, getMCPOAuthTicketByHash, ticketHash)
 	var i GetMCPOAuthTokenByHashRow
 	err := row.Scan(
 		&i.ID,
 		&i.GrantID,
 		&i.UserID,
 		&i.WorkspaceID,
-		&i.TokenHash,
-		&i.TokenPrefix,
-		&i.TokenType,
+		&i.TicketHash,
+		&i.TicketPrefix,
+		&i.TicketType,
 		&i.ExpiresAt,
 		&i.RotatedAt,
 		&i.RevokedAt,
@@ -461,7 +461,7 @@ func (q *Queries) ListActiveMCPOAuthGrantsByUser(ctx context.Context, userID pgt
 	return items, nil
 }
 
-const markMCPOAuthRefreshTokenRotated = `-- name: MarkMCPOAuthRefreshTokenRotated :one
+const markMCPOAuthRefreshTicketRotated = `-- name: MarkMCPOAuthRefreshTokenRotated :one
 UPDATE mcp_oauth_token
 SET rotated_at = now()
 WHERE id = $1
@@ -473,7 +473,7 @@ RETURNING id
 `
 
 func (q *Queries) MarkMCPOAuthRefreshTokenRotated(ctx context.Context, id pgtype.UUID) (pgtype.UUID, error) {
-	row := q.db.QueryRow(ctx, markMCPOAuthRefreshTokenRotated, id)
+	row := q.db.QueryRow(ctx, markMCPOAuthRefreshTicketRotated, id)
 	var id_2 pgtype.UUID
 	err := row.Scan(&id_2)
 	return id_2, err
@@ -512,7 +512,7 @@ func (q *Queries) RevokeMCPOAuthGrantByUser(ctx context.Context, arg RevokeMCPOA
 	return id, err
 }
 
-const revokeMCPOAuthTokenByHash = `-- name: RevokeMCPOAuthTokenByHash :one
+const revokeMCPOAuthTicketByHash = `-- name: RevokeMCPOAuthTokenByHash :one
 UPDATE mcp_oauth_token
 SET revoked_at = now()
 WHERE token_hash = $1
@@ -521,18 +521,18 @@ RETURNING grant_id, token_type
 `
 
 type RevokeMCPOAuthTokenByHashRow struct {
-	GrantID   pgtype.UUID `json:"grant_id"`
-	TokenType string      `json:"token_type"`
+	GrantID    pgtype.UUID `json:"grant_id"`
+	TicketType string      `json:"token_type"`
 }
 
-func (q *Queries) RevokeMCPOAuthTokenByHash(ctx context.Context, tokenHash string) (RevokeMCPOAuthTokenByHashRow, error) {
-	row := q.db.QueryRow(ctx, revokeMCPOAuthTokenByHash, tokenHash)
+func (q *Queries) RevokeMCPOAuthTokenByHash(ctx context.Context, ticketHash string) (RevokeMCPOAuthTokenByHashRow, error) {
+	row := q.db.QueryRow(ctx, revokeMCPOAuthTicketByHash, ticketHash)
 	var i RevokeMCPOAuthTokenByHashRow
-	err := row.Scan(&i.GrantID, &i.TokenType)
+	err := row.Scan(&i.GrantID, &i.TicketType)
 	return i, err
 }
 
-const revokeMCPOAuthTokensByGrant = `-- name: RevokeMCPOAuthTokensByGrant :exec
+const revokeMCPOAuthTicketsByGrant = `-- name: RevokeMCPOAuthTokensByGrant :exec
 UPDATE mcp_oauth_token
 SET revoked_at = now()
 WHERE grant_id = $1
@@ -540,7 +540,7 @@ WHERE grant_id = $1
 `
 
 func (q *Queries) RevokeMCPOAuthTokensByGrant(ctx context.Context, grantID pgtype.UUID) error {
-	_, err := q.db.Exec(ctx, revokeMCPOAuthTokensByGrant, grantID)
+	_, err := q.db.Exec(ctx, revokeMCPOAuthTicketsByGrant, grantID)
 	return err
 }
 

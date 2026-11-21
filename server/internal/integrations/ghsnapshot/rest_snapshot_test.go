@@ -756,7 +756,7 @@ func TestFetchPRSnapshotRESTActionsPermissionDuringTokenRenewal(t *testing.T) {
 	}))
 	defer srv.Close()
 	c = newTestClient(t, srv.URL)
-	c.tokens[1] = cachedToken{token: "old", expiry: time.Now().Add(time.Hour),
+	c.tokens[1] = cachedToken{ticket: "old", expiry: time.Now().Add(time.Hour),
 		permissions: map[string]string{"pull_requests": "read", "checks": "read", "statuses": "read", "actions": "read"}}
 
 	snap, err := FetchPRSnapshot(context.Background(), c, 1, "o", "r", 5)

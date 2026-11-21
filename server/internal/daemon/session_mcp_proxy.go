@@ -68,7 +68,7 @@ type sessionMCPTurn struct {
 }
 
 type sessionMCPSlot struct {
-	token string
+	ticket string
 
 	mu        sync.RWMutex
 	active    *sessionMCPTurn
@@ -102,7 +102,7 @@ type daemonSessionMCPProxy struct {
 	listener       net.Listener
 	server         *http.Server
 	addr           string
-	slotsByToken   map[string]*sessionMCPSlot
+	slotsByTicket  map[string]*sessionMCPSlot
 	sessionSlots   map[sessionProcKey]*sessionMCPSlot
 	httpClient     *http.Client
 	discoveryCache *remoteMCPDiscoveryCache
@@ -114,7 +114,7 @@ func newDaemonSessionMCPProxy(persistent bool, logger *slog.Logger) *daemonSessi
 	return &daemonSessionMCPProxy{
 		persistent:     persistent,
 		idleTTL:        defaultSessionMCPProxyIdleTTL,
-		slotsByToken:   make(map[string]*sessionMCPSlot),
+		slotsByTicket:  make(map[string]*sessionMCPSlot),
 		sessionSlots:   make(map[sessionProcKey]*sessionMCPSlot),
 		httpClient:     &http.Client{Timeout: 90 * time.Second, Transport: newAPITransport()},
 		discoveryCache: newRemoteMCPDiscoveryCache(remoteMCPDiscoveryCacheTTL, remoteMCPDiscoveryCacheMax),
@@ -190,9 +190,9 @@ func (p *daemonSessionMCPProxy) Close() {
 	p.server = nil
 	p.listener = nil
 	p.addr = ""
-	slots := make([]*sessionMCPSlot, 0, len(p.slotsByToken))
-	for tok, s := range p.slotsByToken {
-		delete(p.slotsByToken, tok)
+	slots := make([]*sessionMCPSlot, 0, len(p.slotsByTicket))
+	for tok, s := range p.slotsByTicket {
+		delete(p.slotsByTicket, tok)
 		slots = append(slots, s)
 	}
 	clear(p.sessionSlots)
@@ -223,7 +223,7 @@ func (p *daemonSessionMCPProxy) Close() {
 }
 
 func (p *daemonSessionMCPProxy) maybeStopEphemeralLocked() {
-	if p.persistent || len(p.slotsByToken) > 0 || p.server == nil {
+	if p.persistent || len(p.slotsByTicket) > 0 || p.server == nil {
 		return
 	}
 	srv := p.server
@@ -247,7 +247,7 @@ func (p *daemonSessionMCPProxy) maybeStopEphemeralLocked() {
 // Backends use this to build the tentative fingerprint-matching MCP config,
 // then activate the slot via BindTurn ONLY after WarmSessionPool.Acquire
 // confirms that exact process was checked out.
-func (p *daemonSessionMCPProxy) PeekParkedSlot(provider, priorSessionID string) (addr, slotToken string, ok bool, err error) {
+func (p *daemonSessionMCPProxy) PeekParkedSlot(provider, priorSessionID string) (addr, slotTicket string, ok bool, err error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 
@@ -265,7 +265,7 @@ func (p *daemonSessionMCPProxy) PeekParkedSlot(provider, priorSessionID string) 
 	}
 	existing.mu.RLock()
 	usable := !existing.released && existing.active == nil
-	tok := existing.token
+	tok := existing.ticket
 	existing.mu.RUnlock()
 	if !usable {
 		return addr, "", false, nil
@@ -279,7 +279,7 @@ func (p *daemonSessionMCPProxy) PeekParkedSlot(provider, priorSessionID string) 
 // WarmSessionPool fingerprints stay identical. Fresh runs (empty
 // priorSessionID), non-warm runs, or runs whose target slot is currently busy
 // with an overlapping task always receive a brand-new unique 256-bit slot.
-func (p *daemonSessionMCPProxy) AcquireSlotForRun(provider, priorSessionID string, warmEligible bool) (addr, slotToken string, reused bool, err error) {
+func (p *daemonSessionMCPProxy) AcquireSlotForRun(provider, priorSessionID string, warmEligible bool) (addr, slotTicket string, reused bool, err error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 
@@ -296,7 +296,7 @@ func (p *daemonSessionMCPProxy) AcquireSlotForRun(provider, priorSessionID strin
 					existing.idleTimer.Stop()
 					existing.idleTimer = nil
 				}
-				tok := existing.token
+				tok := existing.ticket
 				existing.mu.Unlock()
 				return addr, tok, true, nil
 			}
@@ -304,15 +304,15 @@ func (p *daemonSessionMCPProxy) AcquireSlotForRun(provider, priorSessionID strin
 		}
 	}
 
-	token, err := p.newFreshSlotLocked()
+	ticket, err := p.newFreshSlotLocked()
 	if err != nil {
 		return "", "", false, err
 	}
-	return addr, token, false, nil
+	return addr, ticket, false, nil
 }
 
 // AcquireFreshSlot always allocates a brand-new unique 256-bit slot token.
-func (p *daemonSessionMCPProxy) AcquireFreshSlot() (addr, slotToken string, err error) {
+func (p *daemonSessionMCPProxy) AcquireFreshSlot() (addr, slotTicket string, err error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 
@@ -320,11 +320,11 @@ func (p *daemonSessionMCPProxy) AcquireFreshSlot() (addr, slotToken string, err 
 	if err != nil {
 		return "", "", err
 	}
-	token, err := p.newFreshSlotLocked()
+	ticket, err := p.newFreshSlotLocked()
 	if err != nil {
 		return "", "", err
 	}
-	return addr, token, nil
+	return addr, ticket, nil
 }
 
 func (p *daemonSessionMCPProxy) newFreshSlotLocked() (string, error) {
@@ -332,21 +332,21 @@ func (p *daemonSessionMCPProxy) newFreshSlotLocked() (string, error) {
 	if _, err := rand.Read(tokenBytes); err != nil {
 		return "", fmt.Errorf("generate session proxy slot token: %w", err)
 	}
-	token := hex.EncodeToString(tokenBytes)
-	p.slotsByToken[token] = &sessionMCPSlot{token: token}
-	return token, nil
+	ticket := hex.EncodeToString(tokenBytes)
+	p.slotsByTicket[ticket] = &sessionMCPSlot{ticket: ticket}
+	return ticket, nil
 }
 
 // BindTurn activates the route table for taskID on slotToken. It fails with
 // errSessionSlotBusy rather than overwriting an overlapping live turn.
 func (p *daemonSessionMCPProxy) BindTurn(
 	lifetimeCtx context.Context,
-	slotToken string,
+	slotTicket string,
 	taskID string,
 	routes map[string]sessionMCPRoute,
 ) (func(), error) {
 	p.mu.Lock()
-	slot, ok := p.slotsByToken[slotToken]
+	slot, ok := p.slotsByTicket[slotTicket]
 	p.mu.Unlock()
 	if !ok {
 		return nil, errors.New("session MCP proxy: unknown slot")
@@ -414,14 +414,14 @@ func (p *daemonSessionMCPProxy) unbindTurn(slot *sessionMCPSlot, target *session
 // just parked in WarmSessionPool under (provider, sessionID). Only a parked
 // process keeps its slot alive for reuse; any previously attached idle slot
 // for the same key is immediately destroyed.
-func (p *daemonSessionMCPProxy) AttachParkedSession(slotToken, provider, sessionID string) {
-	if p == nil || slotToken == "" || provider == "" || sessionID == "" {
+func (p *daemonSessionMCPProxy) AttachParkedSession(slotTicket, provider, sessionID string) {
+	if p == nil || slotTicket == "" || provider == "" || sessionID == "" {
 		return
 	}
 	procKey := sessionProcKey{Provider: provider, SessionID: sessionID}
 
 	p.mu.Lock()
-	slot, ok := p.slotsByToken[slotToken]
+	slot, ok := p.slotsByTicket[slotTicket]
 	if !ok {
 		p.mu.Unlock()
 		return
@@ -461,12 +461,12 @@ func (p *daemonSessionMCPProxy) AttachParkedSession(slotToken, provider, session
 // ReleaseSlot destroys slotToken when its run did NOT park in WarmSessionPool.
 // If slotToken is still active or attached to another session, this clears the
 // attachment if it matches and deletes the slot once idle.
-func (p *daemonSessionMCPProxy) ReleaseSlot(slotToken string) {
-	if p == nil || slotToken == "" {
+func (p *daemonSessionMCPProxy) ReleaseSlot(slotTicket string) {
+	if p == nil || slotTicket == "" {
 		return
 	}
 	p.mu.Lock()
-	slot, ok := p.slotsByToken[slotToken]
+	slot, ok := p.slotsByTicket[slotTicket]
 	if !ok {
 		p.mu.Unlock()
 		return
@@ -489,7 +489,7 @@ func (p *daemonSessionMCPProxy) ReleaseSlot(slotToken string) {
 	slot.released = true
 	slot.mu.Unlock()
 
-	delete(p.slotsByToken, slotToken)
+	delete(p.slotsByTicket, slotTicket)
 	p.maybeStopEphemeralLocked()
 	p.mu.Unlock()
 }
@@ -544,23 +544,23 @@ func (p *daemonSessionMCPProxy) deleteSlotIfIdle(slot *sessionMCPSlot) {
 	slot.released = true
 	slot.mu.Unlock()
 
-	if cur, ok := p.slotsByToken[slot.token]; ok && cur == slot {
-		delete(p.slotsByToken, slot.token)
+	if cur, ok := p.slotsByTicket[slot.ticket]; ok && cur == slot {
+		delete(p.slotsByTicket, slot.ticket)
 	}
 	p.maybeStopEphemeralLocked()
 }
 
-func (p *daemonSessionMCPProxy) lookupSlot(token string) *sessionMCPSlot {
-	if token == "" {
+func (p *daemonSessionMCPProxy) lookupSlot(ticket string) *sessionMCPSlot {
+	if ticket == "" {
 		return nil
 	}
 	p.mu.Lock()
-	slot := p.slotsByToken[token]
+	slot := p.slotsByTicket[ticket]
 	p.mu.Unlock()
 	if slot == nil {
 		return nil
 	}
-	if subtle.ConstantTimeCompare([]byte(slot.token), []byte(token)) != 1 {
+	if subtle.ConstantTimeCompare([]byte(slot.ticket), []byte(ticket)) != 1 {
 		return nil
 	}
 	return slot
@@ -573,12 +573,12 @@ func (p *daemonSessionMCPProxy) ServeHTTP(w http.ResponseWriter, r *http.Request
 		http.NotFound(w, r)
 		return
 	}
-	slotToken, routePath, ok := strings.Cut(rest, "/")
-	if !ok || slotToken == "" || routePath == "" {
+	slotTicket, routePath, ok := strings.Cut(rest, "/")
+	if !ok || slotTicket == "" || routePath == "" {
 		http.NotFound(w, r)
 		return
 	}
-	slot := p.lookupSlot(slotToken)
+	slot := p.lookupSlot(slotTicket)
 	if slot == nil {
 		http.NotFound(w, r)
 		return
@@ -784,7 +784,7 @@ func extractAppsOverlayProxyRoutes(
 	initiatorID string,
 	serverBaseURL string,
 	proxyAddr string,
-	slotToken string,
+	slotTicket string,
 	routes map[string]sessionMCPRoute,
 ) (json.RawMessage, bool, error) {
 	if !appsOverlayMerged || len(bytes.TrimSpace(effectiveMcpConfig)) == 0 {
@@ -857,7 +857,7 @@ func extractAppsOverlayProxyRoutes(
 		}
 		localEntry, err := json.Marshal(map[string]any{
 			"type": "http",
-			"url":  "http://" + proxyAddr + "/s/" + slotToken + "/" + routePath,
+			"url":  "http://" + proxyAddr + "/s/" + slotTicket + "/" + routePath,
 		})
 		if err != nil {
 			return effectiveMcpConfig, false, err

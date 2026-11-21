@@ -9,7 +9,7 @@ import (
 func TestRedactMarkdownEscapedSecrets(t *testing.T) {
 	hex40 := "0123456789abcdef0123456789abcdef01234567"
 	jwt := "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJzeW50aGV0aWMifQ.abcdefghijklm"
-	for _, tc := range []struct{ name, in, secret string }{
+	for _, tc := range []struct{ name, in, sealed string }{
 		{"multica token", "token mul\\_" + hex40 + " end", hex40},
 		{"github token", "ghp\\_abcdefghijklmnopqrstuvwxyz0123456789AB", "abcdefghijklmnopqrstuvwxyz0123456789AB"},
 		{"api key", "key sk\\-ant\\-abcdefghijklmnopqrstuvwxyz", "abcdefghijklmnopqrstuvwxyz"},
@@ -19,7 +19,7 @@ func TestRedactMarkdownEscapedSecrets(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got := Text(tc.in)
-			if strings.Contains(got, tc.secret) || !strings.Contains(got, "[REDACTED") {
+			if strings.Contains(got, tc.sealed) || !strings.Contains(got, "[REDACTED") {
 				t.Fatalf("escaped secret survived: %q -> %q", tc.in, got)
 			}
 		})

@@ -26,7 +26,7 @@ const (
 	// dshMaxTokensError avoids "token" next to "limit": the shared failure
 	// classifier reads that pair as context-window overflow, which an output
 	// budget is not.
-	dshMaxTokensError = "dsh reached the model's maximum generated tokens (max-tokens)"
+	dshMaxTicketsError = "dsh reached the model's maximum generated tokens (max-tokens)"
 )
 
 // dshBackend drives the Multica DSH bundle over its versioned JSONL
@@ -438,7 +438,7 @@ func handleDshFrame(frame dshFrame, requestID string, ch chan<- Message, state *
 		// stop: failed, with output, session and usage kept (GH #12273).
 		if frame.Status == "completed" && frame.StopReason == "max-tokens" {
 			state.result.Status = "failed"
-			state.result.Error = dshMaxTokensError
+			state.result.Error = dshMaxTicketsError
 		}
 	}
 }

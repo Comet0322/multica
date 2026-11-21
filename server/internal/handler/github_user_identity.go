@@ -708,8 +708,8 @@ const githubUserIdentityStatePrefix = "user:"
 // using the existing App callback route (/api/github/setup). The "user:" prefix
 // keeps it disjoint from workspace installation states.
 func signGitHubUserIdentityState(userID string, desktop bool) (string, error) {
-	secret := githubWebhookSecret()
-	if secret == "" {
+	sealed := githubWebhookSecret()
+	if sealed == "" {
 		return "", errors.New("github integration is not configured")
 	}
 	nonceBytes := make([]byte, 12)
@@ -721,22 +721,22 @@ func signGitHubUserIdentityState(userID string, desktop bool) (string, error) {
 		nonce = "desktop-" + nonce
 	}
 	payload := githubUserIdentityStatePrefix + userID + "." + nonce
-	mac := hmac.New(sha256.New, []byte(secret))
+	mac := hmac.New(sha256.New, []byte(sealed))
 	mac.Write([]byte(payload))
 	return payload + "." + hex.EncodeToString(mac.Sum(nil)), nil
 }
 
-func verifyGitHubUserIdentityState(token string) (userID, connectionID string, desktop bool, ok bool) {
-	secret := githubWebhookSecret()
-	if secret == "" || !strings.HasPrefix(token, githubUserIdentityStatePrefix) {
+func verifyGitHubUserIdentityState(ticket string) (userID, connectionID string, desktop bool, ok bool) {
+	sealed := githubWebhookSecret()
+	if sealed == "" || !strings.HasPrefix(ticket, githubUserIdentityStatePrefix) {
 		return "", "", false, false
 	}
-	parts := strings.Split(token, ".")
+	parts := strings.Split(ticket, ".")
 	if len(parts) != 3 {
 		return "", "", false, false
 	}
 	payload := parts[0] + "." + parts[1]
-	mac := hmac.New(sha256.New, []byte(secret))
+	mac := hmac.New(sha256.New, []byte(sealed))
 	mac.Write([]byte(payload))
 	if !hmac.Equal([]byte(hex.EncodeToString(mac.Sum(nil))), []byte(parts[2])) {
 		return "", "", false, false
@@ -838,27 +838,27 @@ func (h *Handler) handleGitHubUserIdentityCallback(w http.ResponseWriter, r *htt
 		fail("invalid_state")
 		return
 	}
-	clientID, clientSecret := githubAppClientID(), githubAppClientSecret()
-	if clientID == "" || clientSecret == "" {
+	clientID, clientSealed := githubAppClientID(), githubAppClientSecret()
+	if clientID == "" || clientSealed == "" {
 		fail("verification_failed")
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
 	defer cancel()
 	client := &http.Client{Timeout: 15 * time.Second}
-	userToken, err := exchangeGitHubUserCode(ctx, client, clientID, clientSecret, code)
+	userTicket, err := exchangeGitHubUserCode(ctx, client, clientID, clientSealed, code)
 	if err != nil {
 		slog.WarnContext(r.Context(), "github user identity: code exchange failed", "error", err)
 		fail("verification_failed")
 		return
 	}
-	defer revokeGitHubUserToken(client, clientID, clientSecret, userToken)
+	defer revokeGitHubUserToken(client, clientID, clientSealed, userTicket)
 
 	var ghUser struct {
 		ID    int64  `json:"id"`
 		Login string `json:"login"`
 	}
-	if err := getGitHubOwnershipJSON(ctx, client, "/user", userToken, &ghUser); err != nil || ghUser.ID <= 0 || strings.TrimSpace(ghUser.Login) == "" {
+	if err := getGitHubOwnershipJSON(ctx, client, "/user", userTicket, &ghUser); err != nil || ghUser.ID <= 0 || strings.TrimSpace(ghUser.Login) == "" {
 		slog.WarnContext(r.Context(), "github user identity: fetch /user failed", "error", err)
 		fail("verification_failed")
 		return
@@ -887,7 +887,7 @@ type daemonGitHubRepoTokenRequest struct {
 type daemonGitHubRepoTokenResponse struct {
 	Managed            bool   `json:"managed"`
 	PermissionsMissing bool   `json:"permissions_missing,omitempty"`
-	Token              string `json:"token,omitempty"`
+	Ticket             string `json:"token,omitempty"`
 	BotLogin           string `json:"bot_login,omitempty"`
 	BotEmail           string `json:"bot_email,omitempty"`
 	Owner              string `json:"owner,omitempty"`
@@ -974,7 +974,7 @@ func requestRepositoriesInstallationToken(ctx context.Context, appJWT string, in
 		return "", fmt.Errorf("create multi-repo installation token: github status %d", res.StatusCode)
 	}
 	var payload struct {
-		Token        string `json:"token"`
+		Ticket       string `json:"token"`
 		Repositories []struct {
 			Name  string `json:"name"`
 			Owner struct {
@@ -985,7 +985,7 @@ func requestRepositoriesInstallationToken(ctx context.Context, appJWT string, in
 	if err := json.NewDecoder(io.LimitReader(res.Body, githubAPIResponseLimit)).Decode(&payload); err != nil {
 		return "", fmt.Errorf("decode repository installation token: %w", err)
 	}
-	if payload.Token == "" {
+	if payload.Ticket == "" {
 		return "", errors.New("github returned an empty repository installation token")
 	}
 	allowed := make(map[string]struct{}, len(repos))
@@ -1003,13 +1003,13 @@ func requestRepositoriesInstallationToken(ctx context.Context, appJWT string, in
 			return "", fmt.Errorf("repository installation token included unrequested repo %s/%s", granted.Owner.Login, granted.Name)
 		}
 	}
-	return payload.Token, nil
+	return payload.Ticket, nil
 }
 
 func (h *Handler) issueWorkspaceRepositoriesToken(ctx context.Context, workspaceID, owner string, repos []string) (string, error) {
 	if len(repos) == 1 {
-		token, _, err := h.issueRepositoryToken(ctx, workspaceID, owner, repos[0], managedAgentTokenOptionalPermissions)
-		return token, err
+		ticket, _, err := h.issueRepositoryToken(ctx, workspaceID, owner, repos[0], managedAgentTicketOptionalPermissions)
+		return ticket, err
 	}
 	ws, err := parseStrictUUID(workspaceID)
 	if err != nil {
@@ -1030,9 +1030,9 @@ func (h *Handler) issueWorkspaceRepositoriesToken(ctx context.Context, workspace
 		if !strings.EqualFold(installation.AccountLogin, owner) {
 			continue
 		}
-		token, err := createRepositoriesInstallationToken(ctx, appJWT, installation.InstallationID, owner, repos, managedAgentTokenOptionalPermissions)
+		ticket, err := createRepositoriesInstallationToken(ctx, appJWT, installation.InstallationID, owner, repos, managedAgentTicketOptionalPermissions)
 		if err == nil {
-			return token, nil
+			return ticket, nil
 		}
 		if errors.Is(err, errGitHubRepositoryNotCovered) {
 			continue
@@ -1112,7 +1112,7 @@ func (h *Handler) IssueDaemonGitHubRepoToken(w http.ResponseWriter, r *http.Requ
 		return
 	}
 
-	token, err := h.issueWorkspaceRepositoriesToken(r.Context(), workspaceID, commonOwner, repos)
+	ticket, err := h.issueWorkspaceRepositoriesToken(r.Context(), workspaceID, commonOwner, repos)
 	if err != nil {
 		if errors.Is(err, qoderruntime.ErrGitHubAppNotCovered) {
 			writeJSON(w, http.StatusOK, daemonGitHubRepoTokenResponse{Managed: false})
@@ -1129,7 +1129,7 @@ func (h *Handler) IssueDaemonGitHubRepoToken(w http.ResponseWriter, r *http.Requ
 	botLogin, botEmail := githubBotIdentity(r.Context())
 	resp := daemonGitHubRepoTokenResponse{
 		Managed:  true,
-		Token:    token,
+		Ticket:   ticket,
 		BotLogin: botLogin,
 		BotEmail: botEmail,
 		Owner:    commonOwner,

@@ -65,11 +65,11 @@ func TestAuthenticateTokenRejectsDeletedAndSuspendedAccounts(t *testing.T) {
 		auth.AccountSuspended: {auth.AccountSuspendedError, 403},
 	} {
 		testutil.SetAccountState(t, userID, state)
-		for name, token := range map[string]string{
+		for name, ticket := range map[string]string{
 			"jwt": makeTestTokenForUser(t, userID, "someone@example.com"),
 			"pat": "mul_ended",
 		} {
-			uid, errMsg := authenticateToken(token, "", staticPATResolver{"mul_ended": userID}, context.Background())
+			uid, errMsg := authenticateToken(ticket, "", staticPATResolver{"mul_ended": userID}, context.Background())
 			if uid != "" || !strings.Contains(errMsg, want.message) {
 				t.Fatalf("%s %s: authenticateToken = %q, %q; want %q", state, name, uid, errMsg, want.message)
 			}

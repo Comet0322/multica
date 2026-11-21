@@ -93,7 +93,7 @@ func TestGitCredentialHandler_ReturnsManagedToken(t *testing.T) {
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(GitHubRepoTokenResponse{
 			Managed:  true,
-			Token:    "ghs_test_token_123",
+			Ticket:   "ghs_test_token_123",
 			BotLogin: "multica[bot]",
 			BotEmail: "123+multica[bot]@users.noreply.github.com",
 			Owner:    "acme",
@@ -136,7 +136,7 @@ func TestGitCredentialHandler_ReturnsManagedToken(t *testing.T) {
 func TestManagedBotCheckout_GitCredentialInPooledSession(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(GitHubRepoTokenResponse{Managed: true, Token: "ghs_pooled_push"})
+		_ = json.NewEncoder(w).Encode(GitHubRepoTokenResponse{Managed: true, Ticket: "ghs_pooled_push"})
 	}))
 	defer server.Close()
 	d := newTestDaemonForHealth(t, server.URL)
@@ -164,10 +164,10 @@ func TestManagedBotCheckout_GitCredentialInPooledSession(t *testing.T) {
 		AgentName:   "Emacs",
 		TaskID:      "11111111-1111-1111-1111-111111111111",
 		GitIdentity: &repocache.GitIdentityConfig{
-			AuthorName:          "Emacs (Multica)",
-			AuthorEmail:         "1+multica[bot]@users.noreply.github.com",
-			RemoteHTTPSURL:      "https://github.com/acme/demo.git",
-			CredentialHelperURL: credSrv.URL,
+			AuthorName:     "Emacs (Multica)",
+			AuthorEmail:    "1+multica[bot]@users.noreply.github.com",
+			RemoteHTTPSURL: "https://github.com/acme/demo.git",
+			BadgeHelperURL: credSrv.URL,
 		},
 	})
 	if err != nil {
@@ -175,10 +175,10 @@ func TestManagedBotCheckout_GitCredentialInPooledSession(t *testing.T) {
 	}
 
 	envFile := filepath.Join(t.TempDir(), "task env.json")
-	credential := func(staleToken string) string {
+	credential := func(staleTicket string) string {
 		cmd := exec.Command("git", "-C", wt.Path, "credential", "fill")
 		cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0", "GIT_ASKPASS=", "SSH_ASKPASS=",
-			"MULTICA_TOKEN="+staleToken, agent.TaskEnvFileEnv+"="+envFile)
+			"MULTICA_TOKEN="+staleTicket, agent.TaskEnvFileEnv+"="+envFile)
 		cmd.Stdin = strings.NewReader("protocol=https\nhost=github.com\npath=acme/demo.git\n\n")
 		out, _ := cmd.CombinedOutput()
 		return string(out)
@@ -187,9 +187,9 @@ func TestManagedBotCheckout_GitCredentialInPooledSession(t *testing.T) {
 	if err := agent.WriteTaskEnvFile(envFile, map[string]string{"MULTICA_TOKEN": "mat_current", "MULTICA_TASK_ID": "task-2"}); err != nil {
 		t.Fatal(err)
 	}
-	for _, staleToken := range []string{"", "mat_earlier_task"} {
-		if out := credential(staleToken); !strings.Contains(out, "password=ghs_pooled_push") {
-			t.Fatalf("MULTICA_TOKEN=%q: expected the running task's credential, got:\n%s", staleToken, out)
+	for _, staleTicket := range []string{"", "mat_earlier_task"} {
+		if out := credential(staleTicket); !strings.Contains(out, "password=ghs_pooled_push") {
+			t.Fatalf("MULTICA_TOKEN=%q: expected the running task's credential, got:\n%s", staleTicket, out)
 		}
 	}
 
@@ -273,7 +273,7 @@ func TestRepoCheckoutHandler_PassesManagedBotIdentityToWorktree(t *testing.T) {
 		}
 		_ = json.NewEncoder(w).Encode(GitHubRepoTokenResponse{
 			Managed:  true,
-			Token:    "ghs_live_token",
+			Ticket:   "ghs_live_token",
 			BotLogin: "multica[bot]",
 			BotEmail: "123+multica[bot]@users.noreply.github.com",
 			Owner:    "multica-ai",
@@ -323,8 +323,8 @@ func TestRepoCheckoutHandler_PassesManagedBotIdentityToWorktree(t *testing.T) {
 	if gid.CoAuthorTrailer != "Co-authored-by: Alice <42+alice@users.noreply.github.com>" {
 		t.Fatalf("unexpected trailer: %q", gid.CoAuthorTrailer)
 	}
-	if gid.CredentialHelperURL != "http://127.0.0.1:19514/repo/git-credential" {
-		t.Fatalf("unexpected credential helper url: %q", gid.CredentialHelperURL)
+	if gid.BadgeHelperURL != "http://127.0.0.1:19514/repo/git-credential" {
+		t.Fatalf("unexpected credential helper url: %q", gid.BadgeHelperURL)
 	}
 }
 
@@ -383,7 +383,7 @@ func TestResolveTaskManagedGitHubToken_MultiRepoWorkspace(t *testing.T) {
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(GitHubRepoTokenResponse{
 			Managed: true,
-			Token:   "ghs_multi_repo_bot",
+			Ticket:  "ghs_multi_repo_bot",
 		})
 	}))
 	defer server.Close()

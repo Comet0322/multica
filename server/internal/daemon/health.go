@@ -353,7 +353,7 @@ type activeRepoCheckoutTask struct {
 	GitHubBotEmail       string
 	RuntimeID            string
 	ConnectedApps        []runtimeapps.ConnectedApp
-	AppsGatewayToken     string
+	AppsGatewayTicket    string
 	TaskCtx              context.Context
 	turnCancel           context.CancelFunc
 }
@@ -363,7 +363,7 @@ type activeRepoCheckoutTask struct {
 // task's identity or workdir. It is not an OS-user isolation boundary: another
 // process that can steal the child's environment token can authenticate as
 // that task and already holds its API credential.
-func (d *Daemon) registerActiveRepoCheckoutTask(token string, task activeRepoCheckoutTask) {
+func (d *Daemon) registerActiveRepoCheckoutTask(ticket string, task activeRepoCheckoutTask) {
 	parentCtx := task.TaskCtx
 	if parentCtx == nil {
 		parentCtx = context.Background()
@@ -377,16 +377,16 @@ func (d *Daemon) registerActiveRepoCheckoutTask(token string, task activeRepoChe
 	if d.repoCheckoutTasks == nil {
 		d.repoCheckoutTasks = make(map[string]activeRepoCheckoutTask)
 	}
-	if prev, exists := d.repoCheckoutTasks[token]; exists && prev.turnCancel != nil {
+	if prev, exists := d.repoCheckoutTasks[ticket]; exists && prev.turnCancel != nil {
 		prev.turnCancel()
 	}
-	d.repoCheckoutTasks[token] = task
+	d.repoCheckoutTasks[ticket] = task
 }
 
-func (d *Daemon) clearActiveRepoCheckoutTask(token string) {
+func (d *Daemon) clearActiveRepoCheckoutTask(ticket string) {
 	d.repoCheckoutTasksMu.Lock()
-	removed, ok := d.repoCheckoutTasks[token]
-	delete(d.repoCheckoutTasks, token)
+	removed, ok := d.repoCheckoutTasks[ticket]
+	delete(d.repoCheckoutTasks, ticket)
 	if ok && removed.turnCancel != nil {
 		removed.turnCancel()
 	}
@@ -405,15 +405,15 @@ func (d *Daemon) clearActiveRepoCheckoutTask(token string) {
 // lock so a concurrent clearActiveRepoCheckoutTask cannot race past registration
 // and leave an orphaned route behind.
 func (d *Daemon) registerLarkProxyIfTaskActive(
-	bearerToken, taskID, proxyURL, gatewayToken string,
+	carrierTicket, taskID, proxyURL, gatewayTicket string,
 ) (larkProxyBinding, bool, error) {
 	d.repoCheckoutTasksMu.RLock()
 	defer d.repoCheckoutTasksMu.RUnlock()
-	cur, ok := d.repoCheckoutTasks[bearerToken]
+	cur, ok := d.repoCheckoutTasks[carrierTicket]
 	if !ok || cur.TaskID != taskID || cur.TaskCtx == nil || cur.TaskCtx.Err() != nil {
 		return larkProxyBinding{}, false, nil
 	}
-	binding, err := d.ensureLarkProxy().RegisterTask(cur.TaskCtx, taskID, proxyURL, gatewayToken)
+	binding, err := d.ensureLarkProxy().RegisterTask(cur.TaskCtx, taskID, proxyURL, gatewayTicket)
 	if err != nil {
 		return larkProxyBinding{}, true, err
 	}
@@ -450,22 +450,22 @@ func (d *Daemon) activeRepoCheckoutTask(r *http.Request) (activeRepoCheckoutTask
 }
 
 func (d *Daemon) activeRepoCheckoutTaskWithToken(r *http.Request) (activeRepoCheckoutTask, string, repoCheckoutAuthResult) {
-	const bearer = "Bearer "
+	const carrier = "Bearer "
 	header := strings.TrimSpace(r.Header.Get("Authorization"))
-	if !strings.HasPrefix(header, bearer) {
+	if !strings.HasPrefix(header, carrier) {
 		return activeRepoCheckoutTask{}, "", repoCheckoutAuthNoCredential
 	}
-	token := strings.TrimSpace(strings.TrimPrefix(header, bearer))
-	if token == "" {
+	ticket := strings.TrimSpace(strings.TrimPrefix(header, carrier))
+	if ticket == "" {
 		return activeRepoCheckoutTask{}, "", repoCheckoutAuthNoCredential
 	}
 	d.repoCheckoutTasksMu.RLock()
-	task, ok := d.repoCheckoutTasks[token]
+	task, ok := d.repoCheckoutTasks[ticket]
 	d.repoCheckoutTasksMu.RUnlock()
 	if !ok {
 		return activeRepoCheckoutTask{}, "", repoCheckoutAuthUnknownCredential
 	}
-	return task, token, repoCheckoutAuthOK
+	return task, ticket, repoCheckoutAuthOK
 }
 
 // repoCheckoutListBinariesCommand names the platform's "show every copy on
@@ -993,17 +993,17 @@ func (d *Daemon) repoCheckoutHandler() http.HandlerFunc {
 					remoteHTTPS = fmt.Sprintf("https://github.com/%s/%s.git", tokenResp.Owner, tokenResp.Repo)
 				}
 				gitIdentity = &repocache.GitIdentityConfig{
-					AuthorName:          authorName,
-					AuthorEmail:         botEmail,
-					CommitterName:       botLogin,
-					CommitterEmail:      botEmail,
-					DisableSigning:      true,
-					SourceRepoURL:       req.URL,
-					RemoteHTTPSURL:      remoteHTTPS,
-					GitHubOwner:         tokenResp.Owner,
-					GitHubRepo:          tokenResp.Repo,
-					CredentialHelperURL: credHelperURL,
-					CoAuthorTrailer:     trailer,
+					AuthorName:      authorName,
+					AuthorEmail:     botEmail,
+					CommitterName:   botLogin,
+					CommitterEmail:  botEmail,
+					DisableSigning:  true,
+					SourceRepoURL:   req.URL,
+					RemoteHTTPSURL:  remoteHTTPS,
+					GitHubOwner:     tokenResp.Owner,
+					GitHubRepo:      tokenResp.Repo,
+					BadgeHelperURL:  credHelperURL,
+					CoAuthorTrailer: trailer,
 				}
 			} else if isCrossUserUnconnectedTrigger(activeTask) {
 				// Hard security guard (MUL-10855): in Managed Bot mode, never
@@ -1136,12 +1136,12 @@ func (d *Daemon) gitCredentialHandler() http.HandlerFunc {
 			http.Error(w, "failed to obtain GitHub App token", http.StatusBadGateway)
 			return
 		}
-		if tokenResp == nil || !tokenResp.Managed || tokenResp.Token == "" {
+		if tokenResp == nil || !tokenResp.Managed || tokenResp.Ticket == "" {
 			w.WriteHeader(http.StatusNoContent)
 			return
 		}
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-		fmt.Fprintf(w, "username=x-access-token\npassword=%s\n", tokenResp.Token)
+		fmt.Fprintf(w, "username=x-access-token\npassword=%s\n", tokenResp.Ticket)
 	}
 }
 

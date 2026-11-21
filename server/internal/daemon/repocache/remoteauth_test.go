@@ -65,9 +65,9 @@ func isolateRemoteAuthGitConfig(t *testing.T) {
 	t.Setenv("SSH_ASKPASS", "")
 }
 
-func tokenContext(remote, token string) context.Context {
+func tokenContext(remote, ticket string) context.Context {
 	return withRemoteAuthFor(WithRemoteAuth(context.Background(), func(_ context.Context, remoteURL string) (string, string, bool) {
-		return "x-access-token", token, remoteURL == remote
+		return "x-access-token", ticket, remoteURL == remote
 	}), remote)
 }
 
@@ -75,7 +75,7 @@ func tokenContext(remote, token string) context.Context {
 // so a redirect must not carry the token to another repository or host.
 func TestRemoteAuth_TokenDoesNotFollowRedirects(t *testing.T) {
 	isolateRemoteAuthGitConfig(t)
-	const token = "ghs_redirect_secret"
+	const ticket = "ghs_redirect_secret"
 
 	var mu sync.Mutex
 	leaked := map[string]string{}
@@ -108,7 +108,7 @@ func TestRemoteAuth_TokenDoesNotFollowRedirects(t *testing.T) {
 	for _, repo := range []string{"/acme/demo.git", "/acme/cross.git"} {
 		remote := origin.URL + repo
 		dest := filepath.Join(t.TempDir(), "bare.git")
-		if err := gitCloneBareFullContext(tokenContext(remote, token), remote, dest); err == nil {
+		if err := gitCloneBareFullContext(tokenContext(remote, ticket), remote, dest); err == nil {
 			t.Fatalf("clone of redirecting remote %s unexpectedly succeeded", repo)
 		}
 	}
@@ -123,8 +123,8 @@ func TestRemoteAuth_TokenDoesNotFollowRedirects(t *testing.T) {
 // errors and logs must not carry it either.
 func TestRemoteAuth_TokenStaysOutOfTracesAndErrors(t *testing.T) {
 	isolateRemoteAuthGitConfig(t)
-	const token = "ghs_trace_secret"
-	basic := base64.StdEncoding.EncodeToString([]byte("x-access-token:" + token))
+	const ticket = "ghs_trace_secret"
+	basic := base64.StdEncoding.EncodeToString([]byte("x-access-token:" + ticket))
 	traceDir := t.TempDir()
 	t.Setenv("GIT_TRACE", "1")
 	t.Setenv("GIT_TRACE_CURL", "1")
@@ -139,19 +139,19 @@ func TestRemoteAuth_TokenStaysOutOfTracesAndErrors(t *testing.T) {
 	}))
 	defer srv.Close()
 	remote := srv.URL + "/acme/demo.git"
-	err := gitCloneBareFullContext(tokenContext(remote, token), remote, filepath.Join(t.TempDir(), "bare.git"))
+	err := gitCloneBareFullContext(tokenContext(remote, ticket), remote, filepath.Join(t.TempDir(), "bare.git"))
 	if err == nil {
 		t.Fatal("clone unexpectedly succeeded")
 	}
-	for _, secret := range []string{basic, token} {
-		if strings.Contains(err.Error(), secret) {
+	for _, sealed := range []string{basic, ticket} {
+		if strings.Contains(err.Error(), sealed) {
 			t.Fatalf("clone error carries the credential:\n%s", err)
 		}
 	}
 	entries, _ := os.ReadDir(traceDir)
 	for _, e := range entries {
 		raw, _ := os.ReadFile(filepath.Join(traceDir, e.Name()))
-		if strings.Contains(string(raw), basic) || strings.Contains(string(raw), token) {
+		if strings.Contains(string(raw), basic) || strings.Contains(string(raw), ticket) {
 			t.Fatalf("trace file %s carries the credential", e.Name())
 		}
 	}

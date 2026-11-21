@@ -275,7 +275,7 @@ printf '%s\n' '{"type":"result","subtype":"success","is_error":false,"session_id
 				RuntimeID:   "rt-1",
 				IssueID:     "issue-go-cache",
 				AgentID:     "agent-go-cache",
-				AuthToken:   "mat_go_cache",
+				AuthTicket:  "mat_go_cache",
 				Agent:       &AgentData{ID: "agent-go-cache", Name: "test-agent", CustomEnv: customEnv},
 			}
 

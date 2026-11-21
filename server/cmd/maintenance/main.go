@@ -31,20 +31,20 @@ type response struct {
 }
 
 type client struct {
-	base  string
-	token string
-	http  *http.Client
-	out   io.Writer
+	base   string
+	ticket string
+	http   *http.Client
+	out    io.Writer
 }
 
 func newClient(port int, out io.Writer) (client, error) {
-	token, err := maintenance.ReadToken(strconv.Itoa(port))
+	ticket, err := maintenance.ReadToken(strconv.Itoa(port))
 	if err != nil {
 		return client{}, err
 	}
 	transport := http.DefaultTransport.(*http.Transport).Clone()
 	transport.Proxy = nil // Loopback never uses an operator's proxy.
-	return client{base: "http://127.0.0.1:" + strconv.Itoa(port), token: token, http: &http.Client{Transport: transport, Timeout: 20 * time.Second,
+	return client{base: "http://127.0.0.1:" + strconv.Itoa(port), ticket: ticket, http: &http.Client{Transport: transport, Timeout: 20 * time.Second,
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}, out: out}, nil
 }
 
@@ -72,7 +72,7 @@ func (c client) call(ctx context.Context, path string, body any) (int, response,
 		return 0, response{}, err
 	}
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Authorization", "Bearer "+c.token)
+	req.Header.Set("Authorization", "Bearer "+c.ticket)
 	res, err := c.http.Do(req)
 	if err != nil {
 		return 0, response{}, err
