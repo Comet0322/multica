@@ -52,7 +52,7 @@
       "minimatch@5>brace-expansion": "2.1.7",
       "minimatch@9>brace-expansion": "2.1.7",
       "minimatch@10>brace-expansion": "5.0.12",
-      "builder-util-runtime": "9.7.0",
+      "builder-util-runtime@>=9.0.0 <9.7.0": "9.7.0",
       "shell-quote": "1.11.0",
       "node-forge@>=1.0.0 <1.4.3": "1.4.3",
       "@humanfs/node@>=0.16.0 <0.16.8": "0.16.8",
