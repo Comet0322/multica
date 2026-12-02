@@ -1,6 +1,6 @@
 # Upgrade the fork to a new upstream release
 
-Stage 1 of the upgrade flow, run **outside the company** in the fork's clone (`upstream` = upstream remote, `origin` = the fork). Result: `security/$NEW` (upstream tag + fix commits) and `security/$NEW-clean` (one parentless commit, same tree), both scanned and pushed.
+Stage 1 of the upgrade flow, run **outside the company** in the fork's clone (`upstream` = upstream remote, `origin` = the fork). Result: `security/$NEW` (upstream tag + fix commits), scanned and pushed.
 
 ```bash
 OLD=v0.11.0      # the fork's current version
@@ -9,32 +9,28 @@ SCAN=~/.claude/skills/security-scan   # scanner
 FORK=~/.claude/skills/multica-fork    # this skill
 ```
 
-Load the **security-scan** skill before starting: steps 2 and 4 use its scanner and its triage rules.
+Load the **security-scan** skill before starting: step 4 uses its scanner and its triage rules. The company does not run a secret scanner, so Gitleaks and credscan are skipped and credential-looking names and fixtures are not rewritten.
 
 The fix commits carry forward from `security/$OLD`; every finding fixed in an earlier version stays fixed by replaying them. Keep mobile, Helm and every upstream test: fix findings in them instead of deleting them.
 
-## 1. Branch and rename
+## 1. Branch
 
 ```bash
 git fetch upstream --tags
 git switch -c security/$NEW $NEW
-RENAME=$(git log --format=%H -1 --grep='rename credential-named string identifiers' security/$OLD)
-git checkout $RENAME -- scripts/credscan
-git show $RENAME -- Makefile | git apply     # make sqlc also runs credscan; on failure add the two lines by hand
-(cd scripts/credscan && go run . -dir ../../server -rename ./...)
-(cd server && gofmt -w $(git diff --name-only --relative -- '*.go') && go build ./... && go vet ./...)
-git add -A && git commit -C $RENAME
+BASE=$(git merge-base $OLD security/$OLD)     # the upstream tag the old fix commits sit on
 ```
 
-A build failure after the rename is usually a **collision**: one struct with both `token` and `ticket`, the first renamed onto the second. Rename one of them to another neutral word by hand.
-
-Done when: `go build ./...` and `go vet ./...` pass.
+Done when: `security/$NEW` is at the upstream tag.
 
 ## 2. Replay the fix commits
 
 ```bash
-git cherry-pick $(git rev-list --reverse $RENAME..security/$OLD)
+git log --reverse --format='%h %s' $BASE..security/$OLD     # pick the list
+git cherry-pick <the real fixes, oldest first>
 ```
+
+Replay the real fixes: dependency upgrades, hardening, removed default passwords, the offline fonts, the company npm pins. **Skip** the commits whose only purpose was to satisfy a secret scanner: the credential-name rename (`rename credential-named string identifiers`), splitting secret-shaped fixtures, and keeping credential-looking constants or wording out of code, fixtures, mobile and Helm values. Tests and fixtures stay as upstream wrote them.
 
 At each conflict, resolve, `git add`, `git cherry-pick --continue`; git carries on with the rest.
 
@@ -49,13 +45,12 @@ The fix commits also carry what the company's closed network needs, because the 
 Then look for what the replay cannot cover, code that is new in `$NEW`:
 
 ```bash
-(cd scripts/credscan && go run . -dir ../../server ./...)
 git grep -n 'multica:multica@\|:5432/multica' -- '*.go'          # built-in DB URLs in new tests
 ```
 
-Fix new hits with the patterns in the security-scan skill (Triage order); a new test DSN default becomes a skip when `DATABASE_URL` is unset.
+A new test DSN default becomes a skip when `DATABASE_URL` is unset. Other new findings are triaged in step 4.
 
-Done when: every commit applied or skipped with a reason, credscan reports 0 findings, `bash $FORK/scripts/fixlock.sh` ends with `Done`.
+Done when: every commit applied or skipped with a reason, `bash $FORK/scripts/fixlock.sh` ends with `Done`.
 
 ## 3. Test
 
@@ -99,24 +94,23 @@ Then scan the committed branch with the security-scan skill's `scan.sh`, then co
 
 ```bash
 OUT=~/.cache/security-scan/runs/multica-$NEW
-$SCAN/scripts/scan.sh . --branch security/$NEW --out $OUT
+$SCAN/scripts/scan.sh . --branch security/$NEW --out $OUT --skip gitleaks,credscan
 python3 $SCAN/scripts/new-rules.py $OUT $FORK/accepted-rules/multica.txt
 ```
 
-For each **new rule**, read every hit: fix it in code, or, when it is by design, add it to `accepted-rules/multica.txt` with the reason. Dependency advisories follow the security-scan skill (Triage order); the ones that need a major upgrade are reported, not forced. Commit fixes and rescan with ClamAV and YARA included for the final run.
+For each **new rule**, read every hit: fix it in code, or, when it is by design, add it to `accepted-rules/multica.txt` with the reason. Dependency advisories follow the security-scan skill (Triage order); the ones that need a major upgrade are reported, not forced. Commit fixes and rescan with ClamAV and YARA included for the final run (`--skip gitleaks,credscan` only).
 
-Done when, on the final commit: the web image builds with Google Fonts unreachable (rebuild if a scan fix touched the web app or its dependencies), `new-rules.py` exits 0, credscan and Gitleaks (working tree) are clean, and no fixable dependency advisory is left.
+Done when, on the final commit: the web image builds with Google Fonts unreachable (rebuild if a scan fix touched the web app or its dependencies), `new-rules.py` exits 0, and no fixable dependency advisory is left.
 
-## 5. Clean snapshot and push
+## 5. Push
 
 ```bash
-bash $FORK/scripts/clean-snapshot.sh security/$NEW
-git push origin security/$NEW security/$NEW-clean      # branches only, never tags
+git push origin security/$NEW      # the branch only, never tags
 ```
 
 Push only when the user has asked for it in this task.
 
-Done when: `clean-snapshot.sh` prints `gitleaks history: clean` and both branches are on `origin`.
+Done when: `security/$NEW` is on `origin`.
 
 ## Report
 

@@ -1,6 +1,6 @@
 # Upstream green on the company CI (stage 2)
 
-Run **inside the company**, for each new version. The goal is one thing: the imported snapshot `security/$NEW-clean`, with nothing company-specific but the pipeline, passes the company's GitLab CI. Its tests are green and its images build, using only company sources (registry, mirrors). Everything else (guardrails for agents, porting, deployment, CLI release) belongs to later stages.
+Run **inside the company**, for each new version. The goal is one thing: the imported snapshot `security/$NEW`, with nothing company-specific but the pipeline, passes the company's GitLab CI. Its tests are green and its images build, using only company sources (registry, mirrors). Everything else (guardrails for agents, porting, deployment, CLI release) belongs to later stages.
 
 ## What it takes
 
@@ -27,7 +27,7 @@ The template also carries the `cli` job for stage 4, which runs only on tags; on
 
    ```bash
    git fetch origin                         # a local dev can be stale
-   git switch -c baseline/$NEW origin/security/$NEW-clean
+   git switch -c baseline/$NEW origin/security/$NEW
    git checkout origin/dev -- company/ci    # or templates/ the first time
    # replace company/ci/images.yml with the one for this version
    git commit -m "ci: pipeline for the $NEW baseline"

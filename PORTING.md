@@ -4,8 +4,8 @@ Stage 3 of the upgrade flow, run **inside the company** by a person in their own
 
 ```bash
 git fetch origin                         # compare the remote branches, not stale local ones
-OLD_BASE=origin/security/v0.11.0-clean   # fork snapshot the company is on
-NEW_BASE=origin/security/v0.12.0-clean   # new snapshot, already through stages 1 and 2
+OLD_BASE=origin/security/v0.11.0   # fork snapshot the company is on
+NEW_BASE=origin/security/v0.12.0   # new snapshot, already through stages 1 and 2
 COMPANY=origin/dev                       # OLD_BASE plus the customizations; the report records its commit
 NEW=v0.12.0                       # names the report files and branches
 ```

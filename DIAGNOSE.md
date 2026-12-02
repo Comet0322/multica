@@ -14,7 +14,7 @@ FORK=~/.claude/skills/multica-fork
 On the version's snapshot, list what it needs and the substitute rule for each image:
 
 ```bash
-git switch -c probe/env security/$NEW-clean
+git switch -c probe/env security/$NEW
 mkdir -p company/ci
 bash $FORK/templates/required-images.sh .                 # table: ask for what is missing
 bash $FORK/templates/required-images.sh . --yaml > company/ci/images.yml

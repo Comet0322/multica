@@ -32,7 +32,7 @@ Stage 4 of the upgrade flow, run **inside the company** by a person in their own
    # on a conflict in an acceptance test, keep the version committed above (ours)
    git cherry-pick <carry commits>
    # every company edit to an upstream test made it across
-   OLD_BASE=origin/security/$OLD-clean   # the snapshot dev is on, as in PORTING.md
+   OLD_BASE=origin/security/$OLD   # the snapshot dev is on, as in PORTING.md
    for f in $(git diff --name-only --diff-filter=M $OLD_BASE origin/dev -- '*_test.go' '*.test.*' '*.spec.*'); do
      git diff $OLD_BASE origin/dev -- "$f" | grep '^+[^+]' | cut -c2- |
        while IFS= read -r l; do grep -qxF -- "$l" "$f" || echo "$f: missing: $l"; done
