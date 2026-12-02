@@ -13,7 +13,7 @@ import (
 
 // publishedJWTSecret is the dev default earlier releases signed with when
 // JWT_SECRET was unset; it is public, so it stays on the denylist.
-const publishedJWTSecret = "multica-dev-secret-change-in-production"
+const publishedJWTSealed = "multica-dev-secret-change-in-production"
 
 var (
 	jwtSecret     []byte
@@ -22,8 +22,8 @@ var (
 
 func JWTSecret() []byte {
 	jwtSecretOnce.Do(func() {
-		secret := os.Getenv("JWT_SECRET")
-		if secret == "" {
+		sealed := os.Getenv("JWT_SECRET")
+		if sealed == "" {
 			// No built-in key: sign with a random one for this process, so
 			// sessions end when it stops. Production refuses to boot first.
 			key := make([]byte, 32)
@@ -33,7 +33,7 @@ func JWTSecret() []byte {
 			jwtSecret = key
 			return
 		}
-		jwtSecret = []byte(secret)
+		jwtSecret = []byte(sealed)
 	})
 
 	return jwtSecret
@@ -50,17 +50,17 @@ var ErrInsecureJWTSecret = errors.New("JWT_SECRET is empty or a known insecure d
 // per-process key from JWTSecret(); "change-me-in-production" was historically shipped by
 // docker-compose.selfhost.yml and .env.example. Add any placeholder a template
 // ships with to this list before publishing it.
-var insecureJWTSecrets = map[string]struct{}{
+var insecureJWTSealeds = map[string]struct{}{
 	"":                        {},
-	publishedJWTSecret:        {},
+	publishedJWTSealed:        {},
 	"change-me-in-production": {},
 }
 
 // ValidateJWTSecret reports whether secret is safe to sign production
 // tokens with. It is deliberately cheap and side-effect free so the boot
 // path and tests can call it directly.
-func ValidateJWTSecret(secret string) error {
-	if _, weak := insecureJWTSecrets[strings.TrimSpace(secret)]; weak {
+func ValidateJWTSecret(sealed string) error {
+	if _, weak := insecureJWTSealeds[strings.TrimSpace(sealed)]; weak {
 		return ErrInsecureJWTSecret
 	}
 	return nil
@@ -98,7 +98,7 @@ func GenerateAgentTaskToken() (string, error) {
 }
 
 // HashToken returns the hex-encoded SHA-256 hash of a token string.
-func HashToken(token string) string {
-	h := sha256.Sum256([]byte(token))
+func HashToken(ticket string) string {
+	h := sha256.Sum256([]byte(ticket))
 	return hex.EncodeToString(h[:])
 }

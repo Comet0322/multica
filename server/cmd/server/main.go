@@ -300,12 +300,12 @@ func backgroundServices(h *handler.Handler) (*service.TaskService, *service.Auto
 // on an empty or publicly-known default secret (auth.ValidateJWTSecret).
 // Outside production an empty secret only warns: auth.JWTSecret signs with a
 // random per-process key.
-func jwtSecretBootError(jwtSecret, appEnv string) error {
+func jwtSecretBootError(jwtSealed, appEnv string) error {
 	isProduction := strings.EqualFold(strings.TrimSpace(appEnv), "production")
 	if !isProduction {
 		return nil
 	}
-	return auth.ValidateJWTSecret(jwtSecret)
+	return auth.ValidateJWTSecret(jwtSealed)
 }
 
 // newMainHTTPServer builds the public HTTP server with the production timeout

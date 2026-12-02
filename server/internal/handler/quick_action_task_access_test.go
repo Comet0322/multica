@@ -14,10 +14,10 @@ import (
 // the owner's runtime must see, preview, and run only public actions.
 func TestQuickActionTaskTokenPrivateAccess(t *testing.T) {
 	other := createPlainMember(t, "qa-originator-"+uuid.NewString()+"@example.test")
-	const secret = "runtime owner's private prompt"
+	const sealed = "runtime owner's private prompt"
 	privateID := dbfx.Insert(t, "quick_action", testutil.Cols{
 		"workspace_id": testWorkspaceID, "name": "Owner private", "description": "",
-		"assignee_type": "", "prompt": secret, "visibility": "private",
+		"assignee_type": "", "prompt": sealed, "visibility": "private",
 		"created_by_type": "member", "created_by_id": testUserID,
 	})
 	publicID := dbfx.Insert(t, "quick_action", testutil.Cols{
@@ -35,18 +35,18 @@ func TestQuickActionTaskTokenPrivateAccess(t *testing.T) {
 			})),
 		).ServeHTTP
 	}
-	request := func(token, method, path string, params ...string) *http.Request {
+	request := func(ticket, method, path string, params ...string) *http.Request {
 		req := testutil.WithHeaders(testutil.JSONRequest(method, path, nil),
-			"Authorization", "Bearer "+token, "X-Workspace-ID", testWorkspaceID)
+			"Authorization", "Bearer "+ticket, "X-Workspace-ID", testWorkspaceID)
 		if len(params) > 0 {
 			req = testutil.WithURLParams(req, params...)
 		}
 		return req
 	}
-	listIDs := func(t *testing.T, token string) map[string]bool {
+	listIDs := func(t *testing.T, ticket string) map[string]bool {
 		t.Helper()
 		var resp ListQuickActionsResponse
-		testutil.Call(t, serve((*Handler).ListQuickActions), request(token, http.MethodGet, "/api/quick-actions")).
+		testutil.Call(t, serve((*Handler).ListQuickActions), request(ticket, http.MethodGet, "/api/quick-actions")).
 			Want(http.StatusOK).JSON(&resp)
 		ids := map[string]bool{}
 		for _, qa := range resp.QuickActions {
@@ -57,15 +57,15 @@ func TestQuickActionTaskTokenPrivateAccess(t *testing.T) {
 	actionPath := func(id, suffix string) string {
 		return "/api/issues/" + issueID + "/quick-actions/" + id + suffix
 	}
-	render := func(t *testing.T, token, id string) *testutil.Response {
+	render := func(t *testing.T, ticket, id string) *testutil.Response {
 		t.Helper()
 		return testutil.Call(t, serve((*Handler).RenderQuickAction),
-			request(token, http.MethodPost, actionPath(id, "/render"), "id", issueID, "quickActionId", id))
+			request(ticket, http.MethodPost, actionPath(id, "/render"), "id", issueID, "quickActionId", id))
 	}
-	run := func(t *testing.T, token, id string) *testutil.Response {
+	run := func(t *testing.T, ticket, id string) *testutil.Response {
 		t.Helper()
 		return testutil.Call(t, serve((*Handler).RunQuickAction),
-			request(token, http.MethodPost, actionPath(id, "/run"), "id", issueID, "quickActionId", id))
+			request(ticket, http.MethodPost, actionPath(id, "/run"), "id", issueID, "quickActionId", id))
 	}
 	secretComments := func(t *testing.T) int {
 		t.Helper()
@@ -95,9 +95,9 @@ func TestQuickActionTaskTokenPrivateAccess(t *testing.T) {
 				"runtime_id": runtimeID, "issue_id": issueID, "status": tc.status,
 				"originator_user_id": tc.originator, "accountable_user_id": accountable,
 			})
-			token := inboxTaskCredential(t, taskID, agentID, testWorkspaceID, testUserID)
+			ticket := inboxTaskCredential(t, taskID, agentID, testWorkspaceID, testUserID)
 
-			ids := listIDs(t, token)
+			ids := listIDs(t, ticket)
 			if !ids[publicID] {
 				t.Fatal("public action missing from the list")
 			}
@@ -105,11 +105,11 @@ func TestQuickActionTaskTokenPrivateAccess(t *testing.T) {
 				t.Fatalf("private action listed = %v, want %v", ids[privateID], tc.private)
 			}
 
-			render(t, token, publicID).Want(http.StatusOK)
+			render(t, ticket, publicID).Want(http.StatusOK)
 			before := secretComments(t)
 			if !tc.private {
-				render(t, token, privateID).Want(http.StatusNotFound)
-				run(t, token, privateID).Want(http.StatusNotFound)
+				render(t, ticket, privateID).Want(http.StatusNotFound)
+				run(t, ticket, privateID).Want(http.StatusNotFound)
 				if got := secretComments(t); got != before {
 					t.Fatalf("refused run still posted the private prompt: %d comments, want %d", got, before)
 				}
@@ -118,11 +118,11 @@ func TestQuickActionTaskTokenPrivateAccess(t *testing.T) {
 			var preview struct {
 				Content string `json:"content"`
 			}
-			render(t, token, privateID).Want(http.StatusOK).JSON(&preview)
-			if preview.Content != secret {
+			render(t, ticket, privateID).Want(http.StatusOK).JSON(&preview)
+			if preview.Content != sealed {
 				t.Fatalf("preview = %q, want the owner's prompt", preview.Content)
 			}
-			run(t, token, privateID).Want(http.StatusCreated)
+			run(t, ticket, privateID).Want(http.StatusCreated)
 			if got := secretComments(t); got != before+1 {
 				t.Fatalf("run posted %d comments, want %d", got, before+1)
 			}
@@ -138,13 +138,13 @@ func TestQuickActionTaskTokenPrivateAccess(t *testing.T) {
 			"runtime_id": runtimeID, "issue_id": issueID, "status": "completed",
 			"originator_user_id": testUserID, "accountable_user_id": testUserID,
 		})
-		token := inboxTaskCredential(t, taskID, agentID, testWorkspaceID, testUserID)
+		ticket := inboxTaskCredential(t, taskID, agentID, testWorkspaceID, testUserID)
 
-		testutil.Call(t, serve((*Handler).ListQuickActions), request(token, http.MethodGet, "/api/quick-actions")).
+		testutil.Call(t, serve((*Handler).ListQuickActions), request(ticket, http.MethodGet, "/api/quick-actions")).
 			Want(http.StatusUnauthorized)
-		render(t, token, publicID).Want(http.StatusUnauthorized)
+		render(t, ticket, publicID).Want(http.StatusUnauthorized)
 		before := secretComments(t)
-		run(t, token, privateID).Want(http.StatusUnauthorized)
+		run(t, ticket, privateID).Want(http.StatusUnauthorized)
 		if got := secretComments(t); got != before {
 			t.Fatalf("refused run still posted the private prompt: %d comments, want %d", got, before)
 		}

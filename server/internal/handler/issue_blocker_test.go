@@ -152,7 +152,7 @@ func TestIssueBlockerRejectsMissingReferenceAtomically(t *testing.T) {
 func TestIssueBlockerPrivateReferencesStayPrivate(t *testing.T) {
 	f := newPrivateProjectFixture(t)
 	ctx := context.Background()
-	if err := service.AddIssueBlocker(ctx, testHandler.Queries, parseUUID(testWorkspaceID), parseUUID(f.publicIssue), parseUUID(f.secretIssue), "member", parseUUID(testUserID)); err != nil {
+	if err := service.AddIssueBlocker(ctx, testHandler.Queries, parseUUID(testWorkspaceID), parseUUID(f.publicIssue), parseUUID(f.sealedIssue), "member", parseUUID(testUserID)); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
@@ -167,7 +167,7 @@ func TestIssueBlockerPrivateReferencesStayPrivate(t *testing.T) {
 		return issue
 	}
 	owner := get(testUserID)
-	if len(owner.BlockedBy) != 1 || owner.BlockedBy[0].ID != f.secretIssue {
+	if len(owner.BlockedBy) != 1 || owner.BlockedBy[0].ID != f.sealedIssue {
 		t.Fatalf("authorized owner lost the reference: %+v", owner.BlockedBy)
 	}
 	outsider := get(f.outsider)
@@ -180,25 +180,25 @@ func TestIssueBlockerPrivateReferencesStayPrivate(t *testing.T) {
 	publisher.Bus.Subscribe(protocol.EventIssueUpdated, func(e events.Event) { raw, _ := json.Marshal(e.Payload); broadcast = string(raw) })
 	update := withURLParam(newRequest("PUT", "/api/issues/"+f.publicIssue, map[string]any{"title": f.marker + " updated public issue"}), "id", f.publicIssue)
 	testutil.Call(t, publisher.UpdateIssue, update).Want(200)
-	if broadcast == "" || strings.Contains(broadcast, f.secretIssue) || strings.Contains(broadcast, f.marker+" secret issue") {
+	if broadcast == "" || strings.Contains(broadcast, f.sealedIssue) || strings.Contains(broadcast, f.marker+" secret issue") {
 		t.Fatalf("public broadcast leaked or was missing: %s", broadcast)
 	}
-	req := withURLParam(asUser(newRequest("PUT", "/api/issues/"+f.publicIssue, map[string]any{"blocked_by": []string{f.secretIssue}}), f.outsider), "id", f.publicIssue)
+	req := withURLParam(asUser(newRequest("PUT", "/api/issues/"+f.publicIssue, map[string]any{"blocked_by": []string{f.sealedIssue}}), f.outsider), "id", f.publicIssue)
 	testutil.Call(t, testHandler.UpdateIssue, req).Want(400)
 	dbfx.Exec(t, "UPDATE issue SET assignee_type='member',assignee_id=$2 WHERE id=$1", f.publicIssue, f.outsider)
-	dbfx.Exec(t, "UPDATE issue SET status='done' WHERE id=$1", f.secretIssue)
+	dbfx.Exec(t, "UPDATE issue SET status='done' WHERE id=$1", f.sealedIssue)
 	svc := service.IssueWakeupService{Tasks: testHandler.TaskService}
 	if err := svc.TickWorkspaces(ctx, parseUUID(testWorkspaceID)); err != nil {
 		t.Fatal(err)
 	}
 	var details string
 	dbfx.QueryRow(t, "SELECT details::text FROM inbox_item WHERE issue_id=$1 AND type='blockers_done'", f.publicIssue).Scan(&details)
-	if strings.Contains(details, f.secretIssue) || strings.Contains(details, f.marker+" secret issue") {
+	if strings.Contains(details, f.sealedIssue) || strings.Contains(details, f.marker+" secret issue") {
 		t.Fatalf("inbox leaked a private prerequisite: %s", details)
 	}
 	var activity string
 	dbfx.QueryRow(t, "SELECT details::text FROM activity_log WHERE issue_id=$1 AND action='wakeup_triggered' ORDER BY created_at DESC LIMIT 1", f.publicIssue).Scan(&activity)
-	if strings.Contains(activity, f.secretIssue) || strings.Contains(activity, f.marker+" secret issue") {
+	if strings.Contains(activity, f.sealedIssue) || strings.Contains(activity, f.marker+" secret issue") {
 		t.Fatalf("activity leaked a private prerequisite: %s", activity)
 	}
 }
@@ -314,10 +314,10 @@ func TestIssueBlockerDetailListsBlocking(t *testing.T) {
 
 func TestIssueBlockerBlockingHidesPrivateDependents(t *testing.T) {
 	f := newPrivateProjectFixture(t)
-	if err := service.AddIssueBlocker(context.Background(), testHandler.Queries, parseUUID(testWorkspaceID), parseUUID(f.secretIssue), parseUUID(f.publicIssue), "member", parseUUID(testUserID)); err != nil {
+	if err := service.AddIssueBlocker(context.Background(), testHandler.Queries, parseUUID(testWorkspaceID), parseUUID(f.sealedIssue), parseUUID(f.publicIssue), "member", parseUUID(testUserID)); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { dbfx.Exec(t, "DELETE FROM issue_blocker WHERE issue_id=$1", f.secretIssue) })
+	t.Cleanup(func() { dbfx.Exec(t, "DELETE FROM issue_blocker WHERE issue_id=$1", f.sealedIssue) })
 	get := func(user string) []IssueBlockerResponse {
 		t.Helper()
 		var issue IssueResponse
@@ -325,7 +325,7 @@ func TestIssueBlockerBlockingHidesPrivateDependents(t *testing.T) {
 		testutil.Call(t, testHandler.GetIssue, req).Want(200).JSON(&issue)
 		return *issue.Blocking
 	}
-	if got := get(testUserID); len(got) != 1 || got[0].ID != f.secretIssue {
+	if got := get(testUserID); len(got) != 1 || got[0].ID != f.sealedIssue {
 		t.Fatalf("authorized owner lost the dependent: %+v", got)
 	}
 	if got := get(f.outsider); len(got) != 0 {
@@ -480,9 +480,9 @@ func TestIssueBlockerReleaseHidesReferencesFromGuest(t *testing.T) {
 		t.Fatalf("release left no timeline entry: %s", timeline)
 	}
 	for name, got := range map[string]string{"timeline": timeline, "inbox": inbox} {
-		for _, secret := range []string{f.otherIssue, f.looseIssue, f.marker + " other issue", f.marker + " loose issue"} {
-			if strings.Contains(got, secret) {
-				t.Errorf("guest %s names a blocker it can't open (%s): %s", name, secret, got)
+		for _, sealed := range []string{f.otherIssue, f.looseIssue, f.marker + " other issue", f.marker + " loose issue"} {
+			if strings.Contains(got, sealed) {
+				t.Errorf("guest %s names a blocker it can't open (%s): %s", name, sealed, got)
 			}
 		}
 	}
@@ -514,7 +514,7 @@ func TestIssueBlockerRemovalRequiresBlockerVisibility(t *testing.T) {
 			})
 			dbfx.Exec(t, "UPDATE issue SET status='todo',assignee_type='agent',assignee_id=$2 WHERE id=$1", f.publicIssue, agent)
 			edges := func() int {
-				return dbfx.Count(t, "SELECT count(*) FROM issue_blocker WHERE issue_id=$1 AND blocker_issue_id=$2", f.publicIssue, f.secretIssue)
+				return dbfx.Count(t, "SELECT count(*) FROM issue_blocker WHERE issue_id=$1 AND blocker_issue_id=$2", f.publicIssue, f.sealedIssue)
 			}
 			runs := func() int {
 				return dbfx.Count(t, "SELECT count(*) FROM agent_task_queue WHERE issue_id=$1", f.publicIssue)
@@ -525,13 +525,13 @@ func TestIssueBlockerRemovalRequiresBlockerVisibility(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			write(f.insider, f.publicIssue, fmt.Sprintf(`{"blocked_by":[%q]}`, f.secretIssue)).Want(http.StatusOK)
-			remove := fmt.Sprintf(`{"remove_blocked_by":[%q]}`, f.secretIssue)
+			write(f.insider, f.publicIssue, fmt.Sprintf(`{"blocked_by":[%q]}`, f.sealedIssue)).Want(http.StatusOK)
+			remove := fmt.Sprintf(`{"remove_blocked_by":[%q]}`, f.sealedIssue)
 			write(f.outsider, f.publicIssue, remove).Want(http.StatusBadRequest)
 			// A second key that differs only in case must not swap the checked
 			// list for another one before the write.
 			for _, key := range []string{"blocked_by", "remove_blocked_by"} {
-				body := fmt.Sprintf(`{%q:[%q],%q:[]}`, key, f.secretIssue, strings.ToUpper(key))
+				body := fmt.Sprintf(`{%q:[%q],%q:[]}`, key, f.sealedIssue, strings.ToUpper(key))
 				write(f.outsider, f.publicIssue, body).Want(http.StatusBadRequest)
 			}
 			removeProjectMemberRow(t, f.projectID, f.insider)

@@ -47,9 +47,9 @@ func TestRegisterListeners_DuplicateMarkReachesEachMemberAsTheyMayReadIt(t *test
 	// private project to one in the first.
 	fb := publishPrivateAudience(events.Event{Type: protocol.EventIssueUpdated, Payload: map[string]any{
 		"issue": map[string]any{"id": ppPublicIssue, "project_id": ppPublic, "title": "public",
-			"duplicate_of": map[string]any{"id": ppSecretIssue, "identifier": "SECRET-1", "title": "secret title"}},
-		"duplicate_of_issue_id":        ppSecretIssue,
-		"prev_duplicate_of_issue_id":   ppSecretIssue2,
+			"duplicate_of": map[string]any{"id": ppSealedIssue, "identifier": "SECRET-1", "title": "secret title"}},
+		"duplicate_of_issue_id":        ppSealedIssue,
+		"prev_duplicate_of_issue_id":   ppSealedIssue2,
 		"prev_duplicate_of_identifier": "SECRET2-1",
 	}})
 	frames := framesByMember(t, fb)
@@ -66,10 +66,10 @@ func TestRegisterListeners_DuplicateMarkReachesEachMemberAsTheyMayReadIt(t *test
 		if _, leaked := p["prev_duplicate_of_identifier"]; leaked {
 			t.Errorf("%s: prev_duplicate_of_identifier reached the wire", userID)
 		}
-		if got := jsonString(p["duplicate_of_issue_id"]) == ppSecretIssue; got != want.next {
+		if got := jsonString(p["duplicate_of_issue_id"]) == ppSealedIssue; got != want.next {
 			t.Errorf("%s: duplicate_of_issue_id = %s, want visible=%v", userID, p["duplicate_of_issue_id"], want.next)
 		}
-		if got := jsonString(p["prev_duplicate_of_issue_id"]) == ppSecretIssue2; got != want.prev {
+		if got := jsonString(p["prev_duplicate_of_issue_id"]) == ppSealedIssue2; got != want.prev {
 			t.Errorf("%s: prev_duplicate_of_issue_id = %s, want visible=%v", userID, p["prev_duplicate_of_issue_id"], want.prev)
 		}
 		issue := jsonObject(p["issue"])
@@ -101,10 +101,10 @@ func TestRegisterListeners_DuplicateActivityReachesEachMemberAsTheyMayReadIt(t *
 
 	t.Run("original in a private project", func(t *testing.T) {
 		frames := framesByMember(t, activity(ppPublicIssue, "duplicate_marked",
-			map[string]string{"original_id": ppSecretIssue, "original_identifier": "SECRET-1", "to": "cancelled"}))
+			map[string]string{"original_id": ppSealedIssue, "original_identifier": "SECRET-1", "to": "cancelled"}))
 		for userID, visible := range map[string]bool{ppMember: true, ppShared: true, ppOther: false, ppPlain: false} {
 			d := details(frames[userID])
-			if (d["original_identifier"] == "SECRET-1" && d["original_id"] == ppSecretIssue) != visible {
+			if (d["original_identifier"] == "SECRET-1" && d["original_id"] == ppSealedIssue) != visible {
 				t.Errorf("%s: details = %v, want visible=%v", userID, d, visible)
 			}
 			if d["to"] != "cancelled" {
@@ -116,8 +116,8 @@ func TestRegisterListeners_DuplicateActivityReachesEachMemberAsTheyMayReadIt(t *
 	// Both issues in one private project: its whole audience keeps the
 	// reference, so a client appending the entry shows it.
 	t.Run("same private project", func(t *testing.T) {
-		frames := framesByMember(t, activity(ppSecretIssue, "duplicate_added",
-			map[string]string{"duplicate_id": ppSecretSibling, "duplicate_identifier": "SECRET-2"}))
+		frames := framesByMember(t, activity(ppSealedIssue, "duplicate_added",
+			map[string]string{"duplicate_id": ppSealedSibling, "duplicate_identifier": "SECRET-2"}))
 		if len(frames) != 2 {
 			t.Fatalf("delivered to %v, want the project's two members", frames)
 		}
@@ -141,7 +141,7 @@ func TestRegisterListeners_DuplicateActivityReachesEachMemberAsTheyMayReadIt(t *
 
 	// On a private issue the same frame goes only to its project's members.
 	t.Run("deleted original of a private issue", func(t *testing.T) {
-		frames := framesByMember(t, activity(ppSecretIssue, "duplicate_unmarked",
+		frames := framesByMember(t, activity(ppSealedIssue, "duplicate_unmarked",
 			map[string]string{"original_id": ppDeletedIssue, "original_identifier": "GONE-1", "reason": "original_deleted"}))
 		if len(frames) != 2 || frames[ppMember] == nil || frames[ppShared] == nil {
 			t.Fatalf("delivered to %v, want the project's two members", frames)
@@ -161,16 +161,16 @@ func TestRegisterListeners_DuplicateActivityReachesEachMemberAsTheyMayReadIt(t *
 func TestRegisterListeners_UnmovedDuplicateMarkKeepsOneFrame(t *testing.T) {
 	fb := publishPrivateAudience(events.Event{Type: protocol.EventIssueUpdated, Payload: map[string]any{
 		"issue": map[string]any{"id": ppPublicIssue, "project_id": ppPublic, "title": "renamed",
-			"duplicate_of": map[string]any{"id": ppSecretIssue, "identifier": "SECRET-1", "title": "secret title"}},
+			"duplicate_of": map[string]any{"id": ppSealedIssue, "identifier": "SECRET-1", "title": "secret title"}},
 		"title_changed":              true,
-		"duplicate_of_issue_id":      ppSecretIssue,
-		"prev_duplicate_of_issue_id": ppSecretIssue,
+		"duplicate_of_issue_id":      ppSealedIssue,
+		"prev_duplicate_of_issue_id": ppSealedIssue,
 	}})
 	if len(fb.workspaceCalls) != 1 || len(privateAudienceScopes(fb)) != 0 {
 		t.Fatalf("workspace=%d scoped=%v, want one workspace broadcast", len(fb.workspaceCalls), privateAudienceScopes(fb))
 	}
 	msg := fb.workspaceCalls[0].msg
-	if strings.Contains(string(msg), ppSecretIssue) || strings.Contains(string(msg), "SECRET-1") {
+	if strings.Contains(string(msg), ppSealedIssue) || strings.Contains(string(msg), "SECRET-1") {
 		t.Fatalf("frame names the private original: %s", msg)
 	}
 	var frame struct {
