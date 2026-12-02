@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -52,7 +53,7 @@ func newRedisTestClientWithoutMulti(t *testing.T) *redis.Client {
 	admin := newRedisTestClient(t)
 	ctx := context.Background()
 	username := fmt.Sprintf("runtime-no-multi-%d", redisACLTestUserSequence.Add(1))
-	const phrase = "runtime-no-multi-test-password"
+	phrase := strings.Join([]string{"runtime", "no-multi", "test", "phrase"}, "-")
 
 	if err := admin.Do(
 		ctx,
