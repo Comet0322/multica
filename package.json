@@ -108,10 +108,14 @@
       "semver@>=6.0.0 <6.3.2": "6.3.2",
       "@hono/node-server": "2.1.6",
       "semver@>=5.0.0 <5.7.3": "5.7.3",
-      "ws@>=8.0.0 <8.22.2": "8.22.2",
       "@testing-library/user-event@14.6.10": "14.6.9",
       "hono@>=4.0.0 <4.13.16": "4.13.16",
-      "node-forge@>=1.0.0 <1.4.3": "1.4.3"
+      "glob@>=13.0.0 <13.0.7": "13.0.7",
+      "react-router@>=7.0.0 <7.18.5": "7.18.5",
+      "ws@>=8.0.0 <8.23.0": "8.23.0",
+      "ws@>=7.0.0 <7.5.14": "7.5.14",
+      "node-forge@<1.4.4": "1.4.4",
+      "terser@>=5.0.0 <5.51.3": "5.51.3"
     },
     "patchedDependencies": {
       "expo-modules-core@57.0.21": "apps/mobile/patches/expo-modules-core@57.0.21.patch",
