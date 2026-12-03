@@ -509,6 +509,9 @@ cleared_environment_configs AS (
 ),
 cleared_task_context_receipts AS (
     DELETE FROM task_context_receipt WHERE issue_id IN (SELECT target.id FROM target)
+),
+cleared_task_upload_intents AS (
+    DELETE FROM task_upload_intent WHERE issue_id IN (SELECT target.id FROM target)
 )
 DELETE FROM issue WHERE issue.id IN (SELECT target.id FROM target)
 `
