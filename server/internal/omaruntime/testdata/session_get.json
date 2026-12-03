@@ -1,0 +1,59 @@
+{
+  "agent": {
+    "description": null,
+    "execution_identity": {
+      "type": "service_account"
+    },
+    "id": "agent__3EARDp1ZYetuBmnOr4X2",
+    "mcp_servers": [],
+    "model": {
+      "id": "claude-sonnet-5-5"
+    },
+    "multiagent": null,
+    "name": "omaruntime-pr2-pi",
+    "skills": [],
+    "system": "You are a coding agent working on Multica issues. Use your tools; be brief.",
+    "tools": [
+      {
+        "configs": [],
+        "default_config": {
+          "enabled": true,
+          "permission_policy": {
+            "type": "always_allow"
+          }
+        },
+        "type": "agent_toolset_20260401"
+      }
+    ],
+    "type": "agent",
+    "version": 1
+  },
+  "archived_at": null,
+  "budget": null,
+  "created_at": "2026-12-03T19:40:18.554Z",
+  "environment_id": "env_oLklz7NcsNm61FGOJQKCG",
+  "id": "session__cyePP-PxNMfwa8bPcVjD",
+  "metadata": {
+    "multica_fingerprint": "be5fda9db90ed27bae1c13e48331e05770c5ec1c697ba25130ba136fcf10a416",
+    "multica_issue_id": "live-issue",
+    "multica_requester_id": "live-test",
+    "multica_task_id": "0fd8acb7-93c0-453f-bd3c-db3c21a7cb41",
+    "multica_workspace_id": "00000000-0000-4000-8000-00000000f00d"
+  },
+  "outcome_evaluations": [],
+  "resources": [],
+  "stats": {},
+  "status": "idle",
+  "title": "Multica run 0fd8acb7-93c0-453f-bd3c-db3c21a7cb41",
+  "type": "session",
+  "updated_at": "2026-12-03T19:40:25.126Z",
+  "usage": {
+    "cache_creation": {
+      "ephemeral_5m_input_tokens": 422
+    },
+    "cache_read_input_tokens": 8906,
+    "input_tokens": 10,
+    "output_tokens": 61
+  },
+  "vault_ids": []
+}

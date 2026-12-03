@@ -1,0 +1,217 @@
+{
+  "data": [
+    {
+      "id": "sevt_nKXrMIy7zSKcqBDy1fY4x",
+      "processed_at": "2026-12-03T19:40:20.581Z",
+      "type": "session.status_running"
+    },
+    {
+      "id": "sevt-t11qmo9rhd01w9h1",
+      "processed_at": "2026-12-03T19:40:20.591Z",
+      "type": "span.model_request_start"
+    },
+    {
+      "content": [
+        {
+          "text": "pong",
+          "type": "text"
+        }
+      ],
+      "id": "sevt-y9l7195t0ltgks3x",
+      "processed_at": "2026-12-03T19:40:21.884Z",
+      "type": "agent.message"
+    },
+    {
+      "id": "sevt_SJ14Pj4kwNkAEepwhd7fF",
+      "is_error": false,
+      "model_request_start_id": "sevt-t11qmo9rhd01w9h1",
+      "model_usage": {
+        "cache_creation_input_tokens": 173,
+        "cache_read_input_tokens": 2793,
+        "input_tokens": 4,
+        "output_tokens": 4
+      },
+      "processed_at": "2026-12-03T19:40:21.885Z",
+      "type": "span.model_request_end"
+    },
+    {
+      "id": "sevt_S2Fb-CMs6QxDZxIF4F72g",
+      "processed_at": "2026-12-03T19:40:21.886Z",
+      "type": "session.usage",
+      "usage": {
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 173
+        },
+        "cache_read_input_tokens": 2793,
+        "input_tokens": 0,
+        "output_tokens": 0
+      }
+    },
+    {
+      "id": "sevt_XTXKgQvwaSuPzZPU1zahV",
+      "processed_at": "2026-12-03T19:40:21.887Z",
+      "type": "session.usage",
+      "usage": {
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 173
+        },
+        "cache_read_input_tokens": 2793,
+        "input_tokens": 4,
+        "output_tokens": 4
+      }
+    },
+    {
+      "id": "sevt_zjML8j2w26kq5S82bHJyG",
+      "processed_at": "2026-12-03T19:40:21.920Z",
+      "stop_reason": {
+        "type": "end_turn"
+      },
+      "type": "session.status_idle"
+    },
+    {
+      "content": [
+        {
+          "text": "Complete the following Multica issue. Return a final summary including code changes, tests and merge request links when available.\nThis is a follow-up on the same issue. If the earlier conversation is not in your context, rely on the issue and comments below.\n\nRun: ebd1b58e-5467-4800-a216-74f43b647348\nIssue: LIVE-1\n\nSay pong\n\nUse no tools. Reply with exactly the word pong.\n\nTriggering comment by Reviewer:\nNow use your bash tool to run: echo follow-up-ok. Then reply done.\n",
+          "type": "text"
+        }
+      ],
+      "id": "sevt_6y6fX3c3IIBEdjm_O2O73",
+      "processed_at": "2026-12-03T19:40:22.633Z",
+      "type": "user.message"
+    },
+    {
+      "id": "sevt_jG8QXqXqaqgYDLD_bhS_z",
+      "processed_at": "2026-12-03T19:40:22.645Z",
+      "type": "session.status_running"
+    },
+    {
+      "id": "sevt-36wmipqlmn37p8cz",
+      "processed_at": "2026-12-03T19:40:22.662Z",
+      "type": "span.model_request_start"
+    },
+    {
+      "id": "toolu_01EHehcLjzjRjidxWEphMV1A",
+      "input": {
+        "command": "echo follow-up-ok"
+      },
+      "name": "bash",
+      "processed_at": "2026-12-03T19:40:24.329Z",
+      "type": "agent.tool_use"
+    },
+    {
+      "id": "sevt_xWaJiT4edKAiotq23beNq",
+      "is_error": false,
+      "model_request_start_id": "sevt-36wmipqlmn37p8cz",
+      "model_usage": {
+        "cache_creation_input_tokens": 181,
+        "cache_read_input_tokens": 2966,
+        "input_tokens": 4,
+        "output_tokens": 54
+      },
+      "processed_at": "2026-12-03T19:40:24.330Z",
+      "type": "span.model_request_end"
+    },
+    {
+      "id": "sevt_N7E3GF0itxZK7LBUWhuhf",
+      "processed_at": "2026-12-03T19:40:24.331Z",
+      "type": "session.usage",
+      "usage": {
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 354
+        },
+        "cache_read_input_tokens": 5759,
+        "input_tokens": 4,
+        "output_tokens": 4
+      }
+    },
+    {
+      "id": "sevt_bf_NhV0yDJBU27BZ9NISi",
+      "processed_at": "2026-12-03T19:40:24.332Z",
+      "type": "session.usage",
+      "usage": {
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 354
+        },
+        "cache_read_input_tokens": 5759,
+        "input_tokens": 8,
+        "output_tokens": 58
+      }
+    },
+    {
+      "content": [
+        {
+          "text": "follow-up-ok",
+          "type": "text"
+        }
+      ],
+      "id": "sevt_qcvc2bc2k09v_nfNSjXTD",
+      "processed_at": "2026-12-03T19:40:24.357Z",
+      "tool_use_id": "toolu_01EHehcLjzjRjidxWEphMV1A",
+      "type": "agent.tool_result"
+    },
+    {
+      "id": "sevt-r76jrflgzqhok2qj",
+      "processed_at": "2026-12-03T19:40:24.358Z",
+      "type": "span.model_request_start"
+    },
+    {
+      "content": [
+        {
+          "text": "done",
+          "type": "text"
+        }
+      ],
+      "id": "sevt-rxhncjsi5ew9qytw",
+      "processed_at": "2026-12-03T19:40:25.100Z",
+      "type": "agent.message"
+    },
+    {
+      "id": "sevt_gISwQAxBuoVaJq2A8dMDk",
+      "is_error": false,
+      "model_request_start_id": "sevt-r76jrflgzqhok2qj",
+      "model_usage": {
+        "cache_creation_input_tokens": 68,
+        "cache_read_input_tokens": 3147,
+        "input_tokens": 2,
+        "output_tokens": 3
+      },
+      "processed_at": "2026-12-03T19:40:25.101Z",
+      "type": "span.model_request_end"
+    },
+    {
+      "id": "sevt_ryYCjfS2EGG0YpqfWIf19",
+      "processed_at": "2026-12-03T19:40:25.102Z",
+      "type": "session.usage",
+      "usage": {
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 422
+        },
+        "cache_read_input_tokens": 8906,
+        "input_tokens": 8,
+        "output_tokens": 58
+      }
+    },
+    {
+      "id": "sevt_p1rCeNyRHv6mxLBTOMG5I",
+      "processed_at": "2026-12-03T19:40:25.103Z",
+      "type": "session.usage",
+      "usage": {
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 422
+        },
+        "cache_read_input_tokens": 8906,
+        "input_tokens": 10,
+        "output_tokens": 61
+      }
+    },
+    {
+      "id": "sevt_WBzM-Bfpf1MiUNqWgQ2gZ",
+      "processed_at": "2026-12-03T19:40:25.126Z",
+      "stop_reason": {
+        "type": "end_turn"
+      },
+      "type": "session.status_idle"
+    }
+  ],
+  "next_page": null
+}

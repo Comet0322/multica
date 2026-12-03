@@ -1,0 +1,121 @@
+{
+  "data": [
+    {
+      "id": "sevt_GOcy178dbNKfb597gThen",
+      "processed_at": "2026-12-03T19:40:31.808Z",
+      "type": "session.status_running"
+    },
+    {
+      "id": "sevt-s8n5663cjy2n2arz",
+      "processed_at": "2026-12-03T19:40:31.815Z",
+      "type": "span.model_request_start"
+    },
+    {
+      "id": "toolu_01TMD7qnsZy9iULAAbvQsLXk",
+      "input": {
+        "command": "sleep 300",
+        "timeout": 400000
+      },
+      "name": "bash",
+      "processed_at": "2026-12-03T19:40:32.813Z",
+      "type": "agent.tool_use"
+    },
+    {
+      "id": "sevt_W1Vz8T_-IE_muBXxZaiqI",
+      "is_error": false,
+      "model_request_start_id": "sevt-s8n5663cjy2n2arz",
+      "model_usage": {
+        "cache_creation_input_tokens": 175,
+        "cache_read_input_tokens": 2793,
+        "input_tokens": 4,
+        "output_tokens": 74
+      },
+      "processed_at": "2026-12-03T19:40:32.814Z",
+      "type": "span.model_request_end"
+    },
+    {
+      "id": "sevt_lAkLB0Na10YBjinCrLMYb",
+      "processed_at": "2026-12-03T19:40:32.815Z",
+      "type": "session.usage",
+      "usage": {
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 175
+        },
+        "cache_read_input_tokens": 2793,
+        "input_tokens": 0,
+        "output_tokens": 0
+      }
+    },
+    {
+      "id": "sevt_RlhikiCFYgDxqYU70e3b3",
+      "processed_at": "2026-12-03T19:40:32.816Z",
+      "type": "session.usage",
+      "usage": {
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 175
+        },
+        "cache_read_input_tokens": 2793,
+        "input_tokens": 4,
+        "output_tokens": 74
+      }
+    },
+    {
+      "id": "sevt_DOWobmf4CY-PzNdy42Ap2",
+      "processed_at": "2026-12-03T19:40:33.836Z",
+      "type": "user.interrupt"
+    },
+    {
+      "content": [
+        {
+          "text": "Error: sandbox execution was aborted",
+          "type": "text"
+        }
+      ],
+      "id": "sevt_XlEctGVXy58U6g7Fb5856",
+      "is_error": true,
+      "processed_at": "2026-12-03T19:40:33.854Z",
+      "tool_use_id": "toolu_01TMD7qnsZy9iULAAbvQsLXk",
+      "type": "agent.tool_result"
+    },
+    {
+      "id": "sevt-dtjjmbjlrij6wyjp",
+      "processed_at": "2026-12-03T19:40:33.855Z",
+      "type": "span.model_request_start"
+    },
+    {
+      "id": "sevt_6BIybX3pS99t7zCuoXD1K",
+      "is_error": true,
+      "model_request_start_id": "sevt-dtjjmbjlrij6wyjp",
+      "model_usage": {
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 0,
+        "input_tokens": 0,
+        "output_tokens": 0
+      },
+      "processed_at": "2026-12-03T19:40:33.859Z",
+      "type": "span.model_request_end"
+    },
+    {
+      "id": "sevt_je7d_VvgdBarS62frsHBm",
+      "processed_at": "2026-12-03T19:40:33.860Z",
+      "type": "session.usage",
+      "usage": {
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 175
+        },
+        "cache_read_input_tokens": 2793,
+        "input_tokens": 4,
+        "output_tokens": 74
+      }
+    },
+    {
+      "id": "sevt_PSsjv64hxwnvkRY2ypyhu",
+      "processed_at": "2026-12-03T19:40:33.897Z",
+      "stop_reason": {
+        "type": "end_turn"
+      },
+      "type": "session.status_idle"
+    }
+  ],
+  "next_page": null
+}
