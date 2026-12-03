@@ -100,6 +100,12 @@ Two authentication paths in one gateway: git's smart HTTP comes from the sandbox
 
 Lifecycle: resume keeps the sandbox ID and metadata, with a new pod, IP and generation; a paused sandbox has no pod IP and resolves to nothing. Restore from a snapshot is a new sandbox ID, and the adapter sends the session metadata again. Deleted or expired sandboxes resolve to nothing.
 
+Limits of the resolve step (sandbox-service review, `resolve` at `c3ad5fa`), accepted:
+
+- mTLS plus the source address identify the runtime firmly; the exact sandbox is best effort. When a pod dies its IP is freed before the service's watch learns of it, so a new sandbox pod on the same node can resolve to the old sandbox for a few seconds (longer across a watch reconnect). Only a per-pod credential would close this; the exposure is another live task's repositories, for seconds.
+- It holds only while nothing but the sandbox service creates pods in the sandbox namespaces: any pod given the `oma-sandbox` service account carries its mesh identity.
+- A resolver key is scoped to the runtimes it fronts (`resolve_runtimes`, `[oma]` for the git gateway), and an answer carries the owning client and all sandbox metadata, so the key is a sensitive credential of the git gateway.
+
 Limits, accepted with "no credential in the sandbox": any process in the sandbox, the agent's tools included, can push to the task's repositories, so the per-task repository list stays tight; and pod IPs are only as unforgeable as the CNI's anti-spoofing, with the mTLS service account check plus a fresh namespace-and-IP lookup as the floor. The gateway must see the real source IP behind its own sidecar (Envoy has it as the downstream remote address; what the application sees depends on the interception mode), to verify in the company mesh.
 
 The agent clones itself, in the sandbox, with `git`. It uses the repositories' ordinary URLs: the sandbox image's system git configuration rewrites each company Git host to the gateway (`url."https://<git-gateway>/<host>/".insteadOf "https://<host>/"`), so a URL the user pasted or one Multica MCP returned works unchanged. The rewrite is not a credential; the sandbox cannot reach the Git hosts directly anyway. A URL outside the task's project is refused by the gateway.
