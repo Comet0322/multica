@@ -335,6 +335,36 @@ This first version supports issue runs, chat, squad leaders, creating issues wit
 
 For standalone bridge setup and operational limitations, see the [Qoder runtime README](https://github.com/multica-ai/multica/blob/main/server/cmd/qoder-runtime/README.md).
 
+## Open Managed Agents remote runtime
+
+Open Managed Agents (OMA) runs assigned issues on a self-hosted OMA server. The Multica server supervises a bridge that uses the existing daemon task protocol; no user-operated local daemon is needed for this runtime.
+
+### Before you start
+
+- You need to be a workspace administrator to connect and manage it. Each workspace has one OMA connection.
+- Have the OMA server URL, an API key, the ID of an environment, and the agents you want to use in OMA. Models, tools, and skills are configured on the agent in OMA, not in Multica.
+- Self-hosted installations must set `MULTICA_VCS_SECRET_KEY` on the server: a base64-encoded 32-byte key that stays the same across restarts. Without it, the connection cannot be saved.
+
+### Connect OMA
+
+1. On the **Runtimes** page, click **Add** and choose **Open Managed Agents** under **Cloud services**.
+2. Enter a **Name**, the **Server URL**, the **API key**, and the **Environment ID**.
+3. Optional: enter a **Git gateway URL**. Agents clone, push, and open merge requests through it.
+4. Optional: set **Concurrent runs** (default 3, from 1 to 10). Runs beyond the limit wait in the queue.
+5. Click **Test connection** to check the server, key, and environment without saving. Then click **Connect**. Open Managed Agents appears in the cloud section of the Runtimes page and comes online within a few seconds.
+
+When you edit a saved connection, leave **API key** empty to keep the saved key. Saving is refused while runs are active, so pause the runtime and wait for them to finish first.
+
+### Add an agent
+
+Open Open Managed Agents from the Runtimes page and click **Create an agent with it**, or create an agent as usual and choose the Open Managed Agents runtime. In the agent form, select the agent under **OMA agent**. For an existing agent, change the linked agent in the agent's **Open Managed Agents** tab. Several Multica agents can share one connection, each linked to a different agent in OMA.
+
+The API key is encrypted and shared within the workspace. It is never returned to the browser after saving. Administrators manage the connection. Any member who can create or edit an agent can list the OMA agents to pick one.
+
+On the Open Managed Agents page, administrators can edit the connection, **Pause** to stop sending new tasks while keeping the key and agents, **Resume** a paused connection, or **Disconnect** to delete the saved key, remove the runtime, and unbind its agents. If the agents on the runtime change while the disconnect dialog is open, review the list and confirm again.
+
+This version runs assigned issues. Chat and quick create are not available on this runtime.
+
 ## Troubleshooting an offline runtime
 
 Check in this order:

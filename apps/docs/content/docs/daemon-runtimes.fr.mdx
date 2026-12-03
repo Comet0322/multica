@@ -333,6 +333,36 @@ Cette première version prend en charge l'exécution des tickets, le chat, le su
 
 Pour le déploiement du pont autonome et ses limites opérationnelles, consultez le [README du runtime Qoder](https://github.com/multica-ai/multica/blob/main/server/cmd/qoder-runtime/README.md).
 
+## Runtime distant Open Managed Agents
+
+Open Managed Agents (OMA) exécute les tickets assignés sur un serveur OMA auto-hébergé. Le serveur Multica supervise un pont qui utilise le protocole de tâches existant du daemon ; aucun daemon local géré par l'utilisateur n'est nécessaire pour ce runtime.
+
+### Avant de commencer
+
+- Vous devez être administrateur de l'espace de travail pour le connecter et le gérer. Chaque espace de travail a une seule connexion OMA.
+- Munissez-vous de l'URL du serveur OMA, d'une clé d'API, de l'ID d'un environnement et des agents à utiliser dans OMA. Les modèles, outils et skills se configurent sur l'agent dans OMA, pas dans Multica.
+- Les installations auto-hébergées doivent définir `MULTICA_VCS_SECRET_KEY` sur le serveur : une clé de 32 octets encodée en base64, identique d'un redémarrage à l'autre. Sans elle, la connexion ne peut pas être enregistrée.
+
+### Connecter OMA
+
+1. Sur la page **Runtimes**, cliquez sur **Ajouter** et choisissez **Open Managed Agents** sous **Services cloud**.
+2. Saisissez un **Nom**, l'**URL du serveur**, la **Clé d'API** et l'**ID de l'environnement**.
+3. Facultatif : saisissez l'**URL de la passerelle Git**. Les agents clonent, poussent et ouvrent des merge requests par son intermédiaire.
+4. Facultatif : réglez les **Exécutions simultanées** (3 par défaut, de 1 à 10). Les exécutions au-delà de la limite attendent dans la file.
+5. Cliquez sur **Tester la connexion** pour vérifier le serveur, la clé et l'environnement sans enregistrer. Cliquez ensuite sur **Connecter**. Open Managed Agents apparaît dans la section cloud de la page Runtimes et passe en ligne en quelques secondes.
+
+Pour modifier une connexion enregistrée, laissez **Clé d'API** vide afin de conserver la clé enregistrée. L'enregistrement est refusé tant que des exécutions sont actives : mettez le runtime en pause et attendez leur fin.
+
+### Ajouter un agent
+
+Ouvrez Open Managed Agents depuis la page Runtimes et cliquez sur **Créer un agent avec**, ou créez un agent comme d'habitude en choisissant le runtime Open Managed Agents. Dans le formulaire de l'agent, sélectionnez l'agent sous **Agent OMA**. Pour un agent existant, changez l'agent lié dans l'onglet **Open Managed Agents** de l'agent. Plusieurs agents Multica peuvent partager une connexion, chacun lié à un agent différent dans OMA.
+
+La clé d'API est chiffrée et partagée dans l'espace de travail. Elle n'est jamais renvoyée au navigateur après l'enregistrement. Les administrateurs gèrent la connexion. Tout membre qui peut créer ou modifier un agent peut lister les agents OMA pour en choisir un.
+
+Sur la page Open Managed Agents, les administrateurs peuvent modifier la connexion, **Mettre en pause** pour ne plus envoyer de nouvelles tâches en conservant la clé et les agents, **Relancer** une connexion en pause, ou **Déconnecter** pour supprimer la clé enregistrée, retirer le runtime et délier ses agents. Si les agents du runtime changent pendant que la boîte de dialogue de déconnexion est ouverte, relisez la liste et confirmez à nouveau.
+
+Cette version exécute les tickets assignés. Le chat et la création rapide ne sont pas disponibles sur ce runtime.
+
 ## Dépanner un runtime hors ligne
 
 Vérifiez dans cet ordre :
