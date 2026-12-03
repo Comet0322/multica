@@ -96,6 +96,8 @@ The sandbox holds nothing for git. The git gateway authenticates the caller by i
 4. **"Which task"**: OMA's OpenSandbox adapter already sends create metadata `{"oma-session-id": <session id>}` (`opensandbox.ts`, `sessionLabel`); the sandbox service keeps it service-side only, never on the pod. The session leads to `multica_task_id` (session metadata). Key on the sandbox ID, cross-checked against OMA's record of the session's runtime handle (`runtimeId`); use the metadata as the fast path. `sessionLabel` normalises to the Kubernetes label charset, at most 63 characters, which OMA's session IDs fit. No OMA change is needed.
 5. The gateway asks Multica's task context API for the requester, the project and its repositories, then allows: read on those repositories; push only to `refs/heads/multica/<issue>-*`, no tag, no deletion; merge requests on those repositories, as the bot account.
 
+Two authentication paths in one gateway: git's smart HTTP comes from the sandbox and is identified as above; the merge-request MCP is called by OMA's MCP proxy from the OMA server, so its source is not the sandbox, and it is identified by the task token OMA attaches from the session's vault. Both lead to the same task and the same repository rules.
+
 Lifecycle: resume keeps the sandbox ID and metadata, with a new pod, IP and generation; a paused sandbox has no pod IP and resolves to nothing. Restore from a snapshot is a new sandbox ID, and the adapter sends the session metadata again. Deleted or expired sandboxes resolve to nothing.
 
 Limits, accepted with "no credential in the sandbox": any process in the sandbox, the agent's tools included, can push to the task's repositories, so the per-task repository list stays tight; and pod IPs are only as unforgeable as the CNI's anti-spoofing, with the mTLS service account check plus a fresh namespace-and-IP lookup as the floor. The gateway must see the real source IP behind its own sidecar (Envoy has it as the downstream remote address; what the application sees depends on the interception mode), to verify in the company mesh.
@@ -125,8 +127,25 @@ Already compatible (spike): session create with metadata, events, `session.statu
 
 ## Multica side (fork)
 
-- **Task context API**: from a task token, the requester, issue, project and the project's repositories. Used by the git gateway, Multica MCP and possibly the LLM gateway.
-- **Multica MCP**: an MCP endpoint authenticated by the task token, covering what agents do through the `multica` CLI today (`server/internal/service/builtin_skills`): issues (get, list, create, comment, status, properties, batch, wakeup, runs), projects and their resources, squads, inbox, skills, agents, autopilots. Scope is the task token's existing scope.
+- **Task context API**: from a task token, the requester, issue, project and the project's repositories. Used by the git gateway.
+
+### Multica MCP: the `multica` CLI as MCP tools
+
+Agents use the `multica` CLI today with `MULTICA_TOKEN`, the task token. With no credential in the sandbox, the CLI cannot run there; its replacement is an MCP server in the Multica server, which the bridge attaches to each session as a URL MCP server.
+
+- **Where:** a Streamable HTTP endpoint in the Multica server (e.g. `/api/mcp`), its own package (e.g. `server/internal/mcpserver`). The bridge is a client of it, nothing more.
+- **Authentication:** `Authorization: Bearer mat_…`, attached by OMA's MCP proxy from the session's vault, through the existing auth middleware. Authorization and visibility are exactly what the agent has with the CLI today; no new permission logic.
+- **Tools generated from the CLI.** The CLI is a thin HTTP client over `/api/...` (`server/cmd/multica/cmd_*.go`). Each command of its cobra tree becomes one tool (e.g. `issue_comment_add`), its flags the JSON schema, run with the same command code and `--output json`. Parity with the CLI holds by construction and follows future versions. Excluded: commands that make no sense for an agent (`daemon`, `login`, `setup`, `config`, `update`, `auth`).
+- **Commands that touch local files** cannot run server-side, which does not see the sandbox:
+
+| CLI | Replacement |
+|---|---|
+| `repo checkout` | Not a tool. The bridge mounts the project's repositories; for another one the agent runs `git clone` against the git gateway, which checks it. |
+| Attachment download | The tool returns the content (small files), or the bridge places attachments under `/data/attachments` before the run. |
+| Attachment upload, `skill import` from a directory | The tool takes the content (base64, size-limited), or the agent writes to the session's outputs and the bridge moves them to Multica. |
+
+- **Built-in skills** (`server/internal/service/builtin_skills`, e.g. `multica-platform`) describe CLI commands; the bridge's prompt carries them rewritten to the tool names.
+- **Dependency:** the fork has no MCP library today; add one (preferably the official `github.com/modelcontextprotocol/go-sdk`), listed among the fork's changes and covered by the security scan.
 
 ## OMA side (fork)
 
@@ -136,12 +155,23 @@ Already compatible (spike): session create with metadata, events, `session.statu
 
 ## Sandbox image
 
-Built in the spike (`oma-sandbox-claude:spike`): `node:22-slim`, git, `@agentclientprotocol/claude-agent-acp@0.94.0`, the trusted launcher at `/opt/oma-managed/launcher.mjs` and OMA's bundled runner `node-work-item-cli.js`, both root-owned. OMA server: `SANDBOX_PROVIDER=opensandbox`, `OPENSANDBOX_MANAGED_LAUNCHER`, `OPENMA_WORK_RUNNER_COMMAND`, `OPENMA_ACP_HARNESSES`, `PUBLIC_BASE_URL` reachable from the sandbox, `PLATFORM_ROOT_SECRET` set before any model card is created.
+Built in the spike (`oma-sandbox-claude:spike`): `node:22-slim`, git, `@agentclientprotocol/claude-agent-acp@0.94.0`, the trusted launcher at `/opt/oma-managed/launcher.mjs` and OMA's bundled runner `node-work-item-cli.js`, both root-owned; plus, from stage 2, a runner wrapper that sets `PATH` and `/mnt/session/outputs` owned by the pod's user. The OMA agent names the harness by `command`/`args` (as in `OPENMA_ACP_HARNESSES`), not `registry:`. OMA server: `SANDBOX_PROVIDER=opensandbox`, `OPENSANDBOX_MANAGED_LAUNCHER`, `OPENMA_WORK_RUNNER_COMMAND`, `OPENMA_ACP_HARNESSES`, `PUBLIC_BASE_URL` reachable from the sandbox, `PLATFORM_ROOT_SECRET` set before any model card is created.
 
 ## Spike (2026-12-04)
 
 - **Stage 1, done**: Multica (`feat/claude-managed-agents` 12d37b54a) → standalone bridge, unmodified → OMA main-node b51ca89 on Postgres with LiteBox and the Pi harness. An issue went `todo` → `in_review` in about 10 s with the VM's output as the agent's comment; session metadata carried `multica_task_id`.
-- **Stage 2**, Claude Code in the sandbox: blocked at b51ca89 because only E2B implemented managed launch (`node-session-sandbox.ts:603`; upstream issue #582). The fork's `6159358` adds it for OpenSandbox; the end-to-end run on the sandbox service is in progress in another session. Known risk from that session: OMA's reconnect path may accept only E2B, so recovery after an OMA restart may fail on OpenSandbox.
+- **Stage 2, done** (session "sandbox-manager-c6"): Claude Code (`acp-sandbox`) on OMA fork `6159358` through the sandbox service on kind, pods non-root (uid 1000). At b51ca89 this was impossible: only E2B implemented managed launch (`node-session-sandbox.ts:603`; upstream #582).
+  - A direct OMA session ended with `end_turn`; Bash in the pod ran.
+  - A Multica issue through the unmodified standalone bridge went `todo` → `in_review` in 15 s.
+  - A follow-up comment on the same issue completed in 10 s on the same OMA session, and Claude Code remembered the earlier turn: ACP session resume works.
+  - Cancelling the Multica task during a `sleep 300` left the session idle within 6 s, and the sandbox's processes were gone seconds later.
+  - **An OMA restart mid-run loses the run.** Stopping OMA SIGTERMs the runner; after the 90 s lease a new runner starts, exits with "Work finalization failed", and the task fails with `retries_exhausted`. The reconnect path never runs. Defects reported to the OMA fork's owner.
+- Workarounds the stage-2 run needed, to carry into the image and agent configuration until the OMA fork fixes them:
+  1. The runner's environment has no `PATH` (neither the dispatcher's Work spec, `node-environment-work-worker.ts:290`, nor the launcher sets one): `#!/usr/bin/env node` harnesses exit 127 and Claude Code's Bash finds no commands. A wrapper sets `PATH` before loading the runner.
+  2. `/mnt/session/outputs` must exist and be writable by the pod's user, or finalization fails ("Sandbox failed to enumerate Session outputs"). The image creates it, owned by uid 1000.
+  3. The OMA agent names the preinstalled harness by `command`/`args` matching `OPENMA_ACP_HARNESSES`. A `registry:` agent ignores the inventory and runs `npm install`, which the sandbox's NetworkPolicy blocks.
+  4. OMA must listen on a port the sandbox namespace's egress allows, and `PUBLIC_BASE_URL` must be that address.
+- Bridge observation: changing the base URL makes the standalone bridge refuse its state directory ("belongs to a different bridge configuration"); a fresh one registers a new runtime ID, and Multica agents must be rebound. The server-managed provider must keep the runtime ID stable when a connection's base URL changes.
 
 ## Capacity and availability
 
@@ -158,7 +188,7 @@ Three agent sessions, one repository each; the lead session coordinates.
 |---|---|
 | Lead ("評估以 Open Managed Agents 取代 sandbox manager") | This note; the Multica fork (provider, task context API, Multica MCP) |
 | "Agent sandbox runtime 設計與權限" | `../sandbox-service` (`/v1/resolve`, the OMA runtime's service account); the OMA fork (managed launch, inference proxy header) |
-| "sandbox-manager-c6" | The stage-2 end-to-end run, and the kind cluster `sandbox-dev` until it reports it free |
+| "sandbox-manager-c6" | The stage-2 end-to-end run (done 2026-12-04; kind released) |
 
 ## Plan
 
