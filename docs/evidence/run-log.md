@@ -18,6 +18,7 @@ Branches (Multica fork):
 | 7 | `oma/pr7-attachments` | `../multica-oma-pr7` |
 | 8 | `oma/pr8-chat` | `../multica-oma-pr8` |
 | 9 | `oma/pr9-ui` | `../multica-oma-pr9` |
+| 10 | `oma/pr10-skills` | `../multica-oma-pr10` |
 | 4 | `oma/pr4-task-context` | `../multica-oma-pr4` |
 | 5 | `oma/pr5-mcp` | `../multica-oma-pr5` |
 | e2e | `oma/e2e-harness` | `../multica-oma-e2e` |
@@ -48,3 +49,5 @@ Migrations: PR3 685–686, PR5 687–688, PR7 689.
 | 2026-12-04 | PR7 and PR8 started in parallel (Sonnet) | | |
 | 2026-12-04 05:50 | Usage limit hit at ~03:5x stopped PR7, PR8, PR9 agents mid-work; resumed at 05:50 from saved state | sandbox-service `resolve` merged to main (`5416b23`) | Exit 3 met (sandbox-service) |
 | 2026-12-04 05:50 | Session "sandbox-manager-c6" no longer listed; harness at `oma/e2e-harness` `59f44ecdb` (scenario a checks the MCP comment). Lead takes over the kind runs | OMA fork: deleted session releases its sandbox (`1326795`, local); cancel regression in progress | |
+| 2026-12-04 | PR8 done: `ac01462ca` (+ evidence) | Chat (one OMA session per chat, turn 2 recalled turn 1), squad leader (one delegation comment, member triggered in 8 s, evaluations recorded), quick-create; PR3's 422s lifted; leader writes journaled, never replayed; 133 handler tests, race, credscan 0 | PR 7/10 |
+| 2026-12-04 | PR10 started on `oma/pr10-skills` (on PR8) | | |
