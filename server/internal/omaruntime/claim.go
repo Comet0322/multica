@@ -17,6 +17,7 @@ type ClaimedTask struct {
 	PluginHookTools       []json.RawMessage `json:"plugin_hook_tools,omitempty"`
 	Agent                 *ClaimedAgent     `json:"agent,omitempty"`
 	PriorSessionID        string            `json:"prior_session_id,omitempty"`
+	TriggerCommentID      string            `json:"trigger_comment_id,omitempty"`
 	IssueIdentifier       string            `json:"issue_identifier,omitempty"`
 	WorkspaceContext      string            `json:"workspace_context,omitempty"`
 	ProjectTitle          string            `json:"project_title,omitempty"`

@@ -49,6 +49,8 @@ type Bridge struct {
 	// pinned is the session each task last reported to Multica.
 	pinned map[string]string
 	turn   int
+	// files is what the bridge holds for each task's uploads (attachments.go).
+	files map[string]*taskFiles
 }
 
 func NewBridge(cfg BridgeConfig) (*Bridge, error) {
@@ -74,7 +76,7 @@ func NewBridge(cfg BridgeConfig) (*Bridge, error) {
 	if cfg.Sessions.Log == nil {
 		cfg.Sessions.Log = slog.Default()
 	}
-	return &Bridge{cfg: cfg, multica: newClient("Multica", base, cfg.MulticaTicket, cfg.WorkspaceID), log: cfg.Sessions.Log, pinned: map[string]string{}}, nil
+	return &Bridge{cfg: cfg, multica: newClient("Multica", base, cfg.MulticaTicket, cfg.WorkspaceID), log: cfg.Sessions.Log, pinned: map[string]string{}, files: map[string]*taskFiles{}}, nil
 }
 
 // Run registers the runtime and runs until ctx ends or the bridge cannot
@@ -239,6 +241,7 @@ func (b *Bridge) claim(ctx context.Context) (*Run, error) {
 		b.log.WarnContext(ctx, "OMA runtime refused a task", "task_id", t.ID, "error", err)
 		return b.sessions.Refuse(t.ID, err.Error())
 	}
+	b.holdTaskFiles(t)
 	return b.sessions.Start(t.ID, plan)
 }
 
@@ -262,8 +265,9 @@ func (b *Bridge) plan(ctx context.Context, t *ClaimedTask) (SessionPlan, error) 
 	}
 	asTask := newClient("Multica", b.multica.base, t.AuthTicket, b.cfg.WorkspaceID)
 	var issue struct {
-		Title       string `json:"title"`
-		Description string `json:"description"`
+		Title       string              `json:"title"`
+		Description string              `json:"description"`
+		Attachments []multicaAttachment `json:"attachments"`
 	}
 	if err := asTask.call(ctx, http.MethodGet, "/api/issues/"+url.PathEscape(t.IssueID), nil, &issue); err != nil {
 		return SessionPlan{}, fmt.Errorf("read issue: %w", err)
@@ -283,13 +287,19 @@ func (b *Bridge) plan(ctx context.Context, t *ClaimedTask) (SessionPlan, error) 
 	// The first pass refuses what the runtime cannot run before anything is
 	// created in OMA, and names the MCP URLs the vault must hold.
 	plan, err := BuildPlan(*t, b.cfg.Conn, agent, tc)
-	if err != nil || len(plan.MCPServers) == 0 {
+	if err != nil {
 		return plan, err
 	}
-	tc.VaultID, err = b.prepareVault(ctx, t, plan.MCPServers)
+	if len(plan.MCPServers) > 0 {
+		if tc.VaultID, err = b.prepareVault(ctx, t, plan.MCPServers); err != nil {
+			return SessionPlan{}, err
+		}
+	}
+	attached, err := b.inbound(ctx, asTask, t, issue.Attachments)
 	if err != nil {
 		return SessionPlan{}, err
 	}
+	tc.Attachments, tc.UnavailableAttachments = attached.Files, attached.Unavailable
 	return BuildPlan(*t, b.cfg.Conn, agent, tc)
 }
 
@@ -347,6 +357,7 @@ func (b *Bridge) stepRun(ctx context.Context, r *Run) error {
 			return err
 		}
 		delete(b.pinned, r.TaskID)
+		delete(b.files, r.TaskID)
 		if status.Status == "cancelled" {
 			return b.taskCall(ctx, r.TaskID, "/cancel-ack", map[string]any{})
 		}
@@ -389,7 +400,16 @@ func (b *Bridge) deliver(ctx context.Context, r *Run) error {
 	}
 	suffix := "/complete"
 	if r.Completed() {
-		body["output"] = r.Output
+		// The agent's files go to Multica before the task completes: the task
+		// credential that uploads them ends with the task.
+		notes, done, err := b.sendFiles(ctx, r)
+		if err != nil {
+			return err
+		}
+		if !done {
+			return nil
+		}
+		body["output"] = withNotes(r.Output, notes)
 	} else {
 		suffix = "/fail"
 		body["error"] = r.Failure
@@ -399,5 +419,6 @@ func (b *Bridge) deliver(ctx context.Context, r *Run) error {
 		return err
 	}
 	delete(b.pinned, r.TaskID)
+	delete(b.files, r.TaskID)
 	return b.sessions.Done(r)
 }

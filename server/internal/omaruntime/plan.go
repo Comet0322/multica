@@ -77,6 +77,9 @@ type TaskContext struct {
 	// VaultID is the issue's OMA vault, whose bearer is the task token.
 	VaultID     string
 	Attachments []UploadedFile
+	// UnavailableAttachments names the issue's attachments that could not be
+	// carried into OMA, each with its reason; the prompt lists them.
+	UnavailableAttachments []string
 	// MulticaMCPURL is the Multica server's MCP endpoint; empty attaches none.
 	MulticaMCPURL string
 }
@@ -85,6 +88,9 @@ type TaskContext struct {
 type UploadedFile struct {
 	FileID   string
 	Filename string
+	// MountPath is where the file is mounted; empty takes the next free path
+	// under AttachmentsDir for Filename.
+	MountPath string
 }
 
 // SessionPlan is what one run needs from OMA. It holds no credential: the
@@ -175,7 +181,11 @@ func BuildPlan(task ClaimedTask, conn Connection, agent AgentConfig, tc TaskCont
 		if f.FileID == "" {
 			return SessionPlan{}, fmt.Errorf("attachment %q has no OMA file ID", f.Filename)
 		}
-		plan.Attachments = append(plan.Attachments, FileResource{FileID: f.FileID, MountPath: mountPath(f.Filename, mounted)})
+		path := f.MountPath
+		if path == "" {
+			path = mountPath(f.Filename, mounted)
+		}
+		plan.Attachments = append(plan.Attachments, FileResource{FileID: f.FileID, MountPath: path})
 	}
 	plan.Prompt = prompt(task, tc, plan.MCPServers, plan.Attachments)
 	plan.Fingerprint = fingerprint(conn.EnvironmentID, plan)

@@ -1905,6 +1905,10 @@ type TaskUploadIntent struct {
 	TargetType  string             `json:"target_type"`
 	TargetID    pgtype.UUID        `json:"target_id"`
 	CreatedAt   pgtype.Timestamptz `json:"created_at"`
+	SettledAt   pgtype.Timestamptz `json:"settled_at"`
+	Outcome     pgtype.Text        `json:"outcome"`
+	ResultID    pgtype.UUID        `json:"result_id"`
+	Note        pgtype.Text        `json:"note"`
 }
 
 type TaskUsage struct {

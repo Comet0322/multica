@@ -410,6 +410,12 @@ func (s *Sessions) continuable(ctx context.Context, r *Run) (bool, error) {
 	if info.Metadata[MetaFingerprint] != r.Plan.Fingerprint {
 		return false, nil
 	}
+	if err := s.attachToSession(ctx, r.Plan.PriorSession, r.Plan.Attachments); err != nil {
+		if definitelyRejected(err) {
+			return false, nil
+		}
+		return false, err
+	}
 	update := map[string]any{}
 	if !sameMCPServers(sessionMCPServers(info.Agent), r.Plan.MCPServers) {
 		update["agent"] = map[string]any{"mcp_servers": mcpServerBodies(r.Plan.MCPServers)}

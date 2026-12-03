@@ -41,10 +41,13 @@ func prompt(t ClaimedTask, tc TaskContext, servers []MCPServer, attachments []Fi
 	if t.TriggerCommentContent != "" {
 		fmt.Fprintf(&p, "\nTriggering comment by %s:\n%s\n", t.TriggerAuthorName, t.TriggerCommentContent)
 	}
-	if len(attachments) > 0 {
+	if len(attachments) > 0 || len(tc.UnavailableAttachments) > 0 {
 		p.WriteString("\nAttachments:\n")
 		for _, a := range attachments {
 			fmt.Fprintf(&p, "- %s\n", a.MountPath)
+		}
+		for _, name := range tc.UnavailableAttachments {
+			fmt.Fprintf(&p, "- %s: not available in this session\n", name)
 		}
 	}
 	return p.String()
@@ -63,6 +66,7 @@ func environmentNotes(t ClaimedTask, servers []MCPServer) string {
 	n.WriteString("\nHow this environment differs from a developer machine:\n")
 	if has[multicaServer] {
 		n.WriteString("- There is no `multica` command and no Multica login here. The MCP server `" + multicaServer + "` offers every Multica command as a tool, named like the command with underscores: `multica issue comment add` is the tool `issue_comment_add`, `multica issue get` is `issue_get`, `multica project resource list` is `project_resource_list`. Positional arguments go in the tool's `args` list, flags are named arguments. Where an instruction or skill tells you to run a `multica` command, call the tool of that name instead.\n")
+		n.WriteString("- To attach a file to an issue or a comment, write it directly in `/mnt/session/outputs/` and call the tool `attachment_upload` with that path, the target (`issue` or `comment`) and the target's ID; a .zip or .skill archive there can be imported with `skill_import_path`. The file is uploaded when your turn ends, so finish writing it first. Attachments of the issue are mounted under `/data/attachments/`; `attachment_download` reads one inline when it is small.\n")
 	} else {
 		n.WriteString("- There is no `multica` command and no Multica login here, and no Multica tools are attached; report your result in your final message.\n")
 	}

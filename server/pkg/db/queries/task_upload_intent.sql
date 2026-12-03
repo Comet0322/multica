@@ -13,3 +13,16 @@ RETURNING *;
 SELECT * FROM task_upload_intent
 WHERE task_id = $1
 ORDER BY created_at, id;
+
+-- name: SettleTaskUploadIntent :one
+-- Settles an intent once: the first outcome stays, settling it again returns
+-- the row as it is (see GetTaskUploadIntent). No row when the intent is not
+-- the task's or was settled already.
+UPDATE task_upload_intent
+SET settled_at = now(), outcome = @outcome, result_id = sqlc.narg(result_id), note = sqlc.narg(note)
+WHERE id = @id AND task_id = @task_id AND settled_at IS NULL
+RETURNING *;
+
+-- name: GetTaskUploadIntent :one
+SELECT * FROM task_upload_intent
+WHERE id = $1 AND task_id = $2;

@@ -62,7 +62,7 @@ func TestBuildPlan(t *testing.T) {
 		{
 			name: "attachments listed",
 			tc: func(c *TaskContext) {
-				c.Attachments = []UploadedFile{{"file_a", "screen shot.png"}, {"file_b", "screen shot.png"}, {"file_c", "../../etc/passwd"}, {"file_d", ""}}
+				c.Attachments = []UploadedFile{{FileID: "file_a", Filename: "screen shot.png"}, {FileID: "file_b", Filename: "screen shot.png"}, {FileID: "file_c", Filename: "../../etc/passwd"}, {FileID: "file_d"}}
 			},
 			attachments: []FileResource{
 				{"file_a", "/data/attachments/screen shot.png"},
@@ -131,7 +131,7 @@ func TestFingerprint(t *testing.T) {
 	followUp.TriggerCommentContent = "again"
 	same("follow-up with a new task token", followUp, planConn, agent, planContext, true)
 	withFiles := planContext
-	withFiles.Attachments = []UploadedFile{{"file_1", "a.png"}}
+	withFiles.Attachments = []UploadedFile{{FileID: "file_1", Filename: "a.png"}}
 	same("new attachments", issueTask(), planConn, agent, withFiles, true)
 	otherKey := planConn
 	otherKey.APITicket = "rotated"

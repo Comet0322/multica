@@ -1735,6 +1735,8 @@ func NewRouterWithOptions(pool *pgxpool.Pool, hub *realtime.Hub, bus *events.Bus
 
 		r.Post("/runtimes/{runtimeId}/recover-orphans", h.RecoverOrphanedTasks)
 		r.Post("/tasks/{taskId}/session", h.PinTaskSession)
+		r.Get("/tasks/{taskId}/upload-intents", h.ListTaskUploadIntents)
+		r.Post("/tasks/{taskId}/upload-intents/{intentId}/settle", h.SettleTaskUploadIntent)
 	})
 
 	// Task context for external services that act on a running task's behalf

@@ -124,13 +124,14 @@ External dependencies, owned by other sessions: OMA fork `6159358` (managed laun
 
 ### PR7. Attachments through the bridge
 
-- [ ] Depends on: PR6.
-- [ ] Files: `server/internal/omaruntime/attachments.go`.
-- [ ] Change: Multica attachments → OMA Files → `/data/attachments/`; recorded upload intents → collected outputs → Multica attachments.
-- [ ] Result: an issue with an image is visible to the agent; a file the agent writes and records appears on its reply.
-- [ ] Unit: intents without a file, files without an intent, replay after a crash uploads once.
-- [ ] Live: issue with a PNG; agent describes it; agent produces a report file that lands on the comment.
-- [ ] Perf: n/a.
+- [x] Depends on: PR6.
+- [x] Files: `server/internal/omaruntime/attachments.go`.
+- [x] Change: Multica attachments → OMA Files → `/data/attachments/`; recorded upload intents → collected outputs → Multica attachments.
+- [x] Result: an issue with an image is visible to the agent; a file the agent writes and records appears on its reply.
+- [x] Unit: intents without a file, files without an intent, replay after a crash uploads once.
+- [x] Live: issue with a PNG; agent describes it; agent produces a report file that lands on the comment.
+- [x] Perf: n/a.
+- Built (see `docs/evidence/pr7.md`): outputs are flat (no subdirectories), so `skill_import_path` takes a .zip or .skill archive, not a directory; a bridge restart between the end of a turn and the upload loses the task credential, and the intents are then settled as not uploaded and named in the reply.
 
 ### PR8. Chat and squad leader
 

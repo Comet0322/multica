@@ -22,7 +22,7 @@ import (
 // turn ends; only files under it can be uploaded.
 const OutputsDir = "/mnt/session/outputs/"
 
-const uploadTiming = "Nothing is uploaded now: the file is uploaded when this turn ends, so write it completely under " + OutputsDir + " before the turn ends. Recording the same path and target again changes nothing."
+const uploadTiming = "Nothing is uploaded now: the file is uploaded when this turn ends, so write it completely under " + OutputsDir + " before the turn ends. Only files directly in " + OutputsDir + " are collected, not files in subdirectories. If the file is missing then or cannot be attached, the reply of this turn says so. Recording the same path and target again changes nothing."
 
 // UploadTarget is what a recorded upload attaches to.
 type UploadTarget string
@@ -51,7 +51,7 @@ func addIntentTools(srv *mcp.Server, queries *db.Queries) {
 		Description: "Attach a file from this sandbox to an issue, a comment, or the reply of this chat turn. " +
 			"target is issue or comment (target_id is its UUID) or chat_reply (no target_id). " + uploadTiming,
 		InputSchema: objectSchema(map[string]*jsonschema.Schema{
-			"path":      {Type: "string", Description: "Absolute path of the file, under " + OutputsDir},
+			"path":      {Type: "string", Description: "Absolute path of the file, directly in " + OutputsDir},
 			"target":    {Type: "string", Enum: []any{string(TargetIssue), string(TargetComment), string(TargetChatReply)}},
 			"target_id": {Type: "string", Description: "UUID of the issue or comment; omit for chat_reply"},
 		}, "path", "target"),
@@ -80,10 +80,10 @@ func addIntentTools(srv *mcp.Server, queries *db.Queries) {
 
 	srv.AddTool(&mcp.Tool{
 		Name: "skill_import_path",
-		Description: "Import a skill from this sandbox: a directory holding SKILL.md, or a .skill or .zip archive. " +
+		Description: "Import a skill from this sandbox: a .skill or .zip archive holding SKILL.md (pack a directory first). " +
 			"For a URL, use skill_import. " + uploadTiming,
 		InputSchema: objectSchema(map[string]*jsonschema.Schema{
-			"path": {Type: "string", Description: "Absolute path of the directory or archive, under " + OutputsDir},
+			"path": {Type: "string", Description: "Absolute path of the .skill or .zip archive, directly in " + OutputsDir},
 		}, "path"),
 	}, func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		var in skillImportPathArgs

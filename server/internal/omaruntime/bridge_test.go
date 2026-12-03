@@ -69,6 +69,9 @@ func (f *fakeMultica) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		case "status":
 			json.NewEncoder(w).Encode(map[string]string{"status": f.status[id]})
 			return
+		case "upload-intents":
+			w.Write([]byte(`[]`))
+			return
 		case "start":
 			f.status[id] = "running"
 		case "complete":

@@ -11,8 +11,38 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const getTaskUploadIntent = `-- name: GetTaskUploadIntent :one
+SELECT id, task_id, workspace_id, issue_id, path, target_type, target_id, created_at, settled_at, outcome, result_id, note FROM task_upload_intent
+WHERE id = $1 AND task_id = $2
+`
+
+type GetTaskUploadIntentParams struct {
+	ID     pgtype.UUID `json:"id"`
+	TaskID pgtype.UUID `json:"task_id"`
+}
+
+func (q *Queries) GetTaskUploadIntent(ctx context.Context, arg GetTaskUploadIntentParams) (TaskUploadIntent, error) {
+	row := q.db.QueryRow(ctx, getTaskUploadIntent, arg.ID, arg.TaskID)
+	var i TaskUploadIntent
+	err := row.Scan(
+		&i.ID,
+		&i.TaskID,
+		&i.WorkspaceID,
+		&i.IssueID,
+		&i.Path,
+		&i.TargetType,
+		&i.TargetID,
+		&i.CreatedAt,
+		&i.SettledAt,
+		&i.Outcome,
+		&i.ResultID,
+		&i.Note,
+	)
+	return i, err
+}
+
 const listTaskUploadIntents = `-- name: ListTaskUploadIntents :many
-SELECT id, task_id, workspace_id, issue_id, path, target_type, target_id, created_at FROM task_upload_intent
+SELECT id, task_id, workspace_id, issue_id, path, target_type, target_id, created_at, settled_at, outcome, result_id, note FROM task_upload_intent
 WHERE task_id = $1
 ORDER BY created_at, id
 `
@@ -35,6 +65,10 @@ func (q *Queries) ListTaskUploadIntents(ctx context.Context, taskID pgtype.UUID)
 			&i.TargetType,
 			&i.TargetID,
 			&i.CreatedAt,
+			&i.SettledAt,
+			&i.Outcome,
+			&i.ResultID,
+			&i.Note,
 		); err != nil {
 			return nil, err
 		}
@@ -53,7 +87,7 @@ FROM agent_task_queue t
 WHERE t.id = $5
 ON CONFLICT (task_id, path, target_type, target_id) DO UPDATE
 SET path = EXCLUDED.path
-RETURNING id, task_id, workspace_id, issue_id, path, target_type, target_id, created_at
+RETURNING id, task_id, workspace_id, issue_id, path, target_type, target_id, created_at, settled_at, outcome, result_id, note
 `
 
 type RecordTaskUploadIntentParams struct {
@@ -84,6 +118,54 @@ func (q *Queries) RecordTaskUploadIntent(ctx context.Context, arg RecordTaskUplo
 		&i.TargetType,
 		&i.TargetID,
 		&i.CreatedAt,
+		&i.SettledAt,
+		&i.Outcome,
+		&i.ResultID,
+		&i.Note,
+	)
+	return i, err
+}
+
+const settleTaskUploadIntent = `-- name: SettleTaskUploadIntent :one
+UPDATE task_upload_intent
+SET settled_at = now(), outcome = $1, result_id = $2, note = $3
+WHERE id = $4 AND task_id = $5 AND settled_at IS NULL
+RETURNING id, task_id, workspace_id, issue_id, path, target_type, target_id, created_at, settled_at, outcome, result_id, note
+`
+
+type SettleTaskUploadIntentParams struct {
+	Outcome  pgtype.Text `json:"outcome"`
+	ResultID pgtype.UUID `json:"result_id"`
+	Note     pgtype.Text `json:"note"`
+	ID       pgtype.UUID `json:"id"`
+	TaskID   pgtype.UUID `json:"task_id"`
+}
+
+// Settles an intent once: the first outcome stays, settling it again returns
+// the row as it is (see GetTaskUploadIntent). No row when the intent is not
+// the task's or was settled already.
+func (q *Queries) SettleTaskUploadIntent(ctx context.Context, arg SettleTaskUploadIntentParams) (TaskUploadIntent, error) {
+	row := q.db.QueryRow(ctx, settleTaskUploadIntent,
+		arg.Outcome,
+		arg.ResultID,
+		arg.Note,
+		arg.ID,
+		arg.TaskID,
+	)
+	var i TaskUploadIntent
+	err := row.Scan(
+		&i.ID,
+		&i.TaskID,
+		&i.WorkspaceID,
+		&i.IssueID,
+		&i.Path,
+		&i.TargetType,
+		&i.TargetID,
+		&i.CreatedAt,
+		&i.SettledAt,
+		&i.Outcome,
+		&i.ResultID,
+		&i.Note,
 	)
 	return i, err
 }
