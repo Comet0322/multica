@@ -174,7 +174,7 @@ export function OMAConnectForm({
         </p>
       </div>
       <div className="space-y-1.5">
-        <label htmlFor={ids.concurrency} className="text-caption font-medium">
+        <label htmlFor={ids.concurrency} className="block text-caption font-medium">
           {t(($) => $.oma.concurrency)}
         </label>
         <Input
