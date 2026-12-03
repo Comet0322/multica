@@ -165,7 +165,7 @@ Agents use the `multica` CLI today with `MULTICA_TOKEN`, the task token. With no
 
 ## Sandbox image
 
-Built in the spike (`oma-sandbox-claude:spike`): `node:22-slim`, git, `@agentclientprotocol/claude-agent-acp@0.94.0`, the trusted launcher at `/opt/oma-managed/launcher.mjs` and OMA's bundled runner `node-work-item-cli.js`, both root-owned; plus, from stage 2, a runner wrapper that sets `PATH` and `/mnt/session/outputs` owned by the pod's user. The OMA agent names the harness by `command`/`args` (as in `OPENMA_ACP_HARNESSES`), not `registry:`. OMA server: `SANDBOX_PROVIDER=opensandbox`, `OPENSANDBOX_MANAGED_LAUNCHER`, `OPENMA_WORK_RUNNER_COMMAND`, `OPENMA_ACP_HARNESSES`, `PUBLIC_BASE_URL` reachable from the sandbox, `PLATFORM_ROOT_SECRET` set before any model card is created.
+Built in the spike (`oma-sandbox-claude:spike`): `node:22-slim`, git, `@agentclientprotocol/claude-agent-acp@0.94.0`, the trusted launcher at `/opt/oma-managed/launcher.mjs` and OMA's bundled runner `node-work-item-cli.js`, both root-owned; plus, from stage 2, a runner wrapper that sets `PATH` and `/mnt/session/outputs` owned by the pod's user. The OMA agent may use `registry: "claude-acp@0.94.0"` once the image's `OPENMA_ACP_HARNESSES` pins the same id and version (OMA fork `6779975`); nothing is installed at run time. OMA server: `SANDBOX_PROVIDER=opensandbox`, `OPENSANDBOX_MANAGED_LAUNCHER`, `OPENMA_WORK_RUNNER_COMMAND`, `OPENMA_ACP_HARNESSES`, `PUBLIC_BASE_URL` reachable from the sandbox, `PLATFORM_ROOT_SECRET` set before any model card is created.
 
 ## Spike (2026-12-04)
 
