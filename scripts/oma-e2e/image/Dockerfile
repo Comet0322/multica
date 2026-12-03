@@ -4,7 +4,9 @@
 # up.sh copies managed-launcher.mjs and node-work-item-cli.js from the OMA
 # checkout into the build context.
 FROM node:22-slim
-RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates \
+# procps: Claude Code stops a running Bash tool by walking its process tree
+# with ps (a user.interrupt during a tool would leave the tool running).
+RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates procps \
  && rm -rf /var/lib/apt/lists/* \
  && npm install -g @agentclientprotocol/claude-agent-acp@0.94.0 && npm cache clean --force
 COPY --chown=0:0 managed-launcher.mjs /opt/oma-managed/launcher.mjs
