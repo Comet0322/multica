@@ -224,6 +224,23 @@ if [ -z "$MULTICA_PROJECT_ID" ]; then
 		"{\"resource_type\":\"github_repo\",\"resource_ref\":{\"url\":\"$REPO_ALLOWED_URL\"},\"label\":\"$REPO_ALLOWED\"}" >/dev/null
 fi
 
+# ── connect the workspace to OMA (PR3) ────────────────────────────────────
+# Placeholder until PR3 defines the connection API: set OMA_E2E_CONNECT_ROUTE
+# (e.g. "PUT /api/workspaces/{ws}/oma") and OMA_E2E_CONNECT_BODY (JSON, with
+# {base_url}, {api_key}, {environment_id} substituted) to call it.
+if [ -n "${OMA_E2E_CONNECT_ROUTE:-}" ]; then
+	read -r cm cp <<<"$OMA_E2E_CONNECT_ROUTE"
+	cp=${cp//\{ws\}/$MULTICA_WORKSPACE_ID}
+	cb=${OMA_E2E_CONNECT_BODY//\{base_url\}/http://127.0.0.1:$OMA_PORT/v1}
+	cb=${cb//\{environment_id\}/$OMA_ENV_ID}
+	cb=${cb//\{api_key\}/$(cat "$ST/secrets/oma-api-key")}
+	code=$(curl -s -o "$ST/logs/oma-connect.json" -w '%{http_code}' -X "$cm" "$M$cp" -H "authorization: Bearer $(cat "$ST/secrets/multica-jwt")" \
+		-H "X-Workspace-ID: $MULTICA_WORKSPACE_ID" -H 'content-type: application/json' --data-binary "$cb")
+	log "OMA connection $cm $cp: HTTP $code"
+else
+	log "OMA connection: skipped (PR3 API not defined yet; set OMA_E2E_CONNECT_ROUTE/OMA_E2E_CONNECT_BODY)"
+fi
+
 # ── git gateway in the cluster ────────────────────────────────────────────
 kubectl create namespace "$E2E_NS" --dry-run=client -o yaml | kubectl apply -f - >/dev/null
 kubectl -n "$E2E_NS" create secret generic git-gateway-secrets \
