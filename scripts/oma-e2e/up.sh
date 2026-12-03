@@ -166,14 +166,14 @@ if [ ! -s "$ST/secrets/oma-api-key" ]; then
 	(umask 077; printf '%s' "$key" >"$ST/secrets/oma-api-key"); rm -f "$jar"
 fi
 MODEL=${OMA_E2E_MODEL:-claude-sonnet-5-5}
-if ! oma GET /v1/oma/model_cards | jq -e --arg m "$MODEL" '(.data // .)[] | select(.model_id==$m and .archived_at==null)' >/dev/null; then
+if ! oma GET /v1/oma/model_cards | jq -e --arg m "$MODEL" '(if type=="array" then . else (.data // .items // .projects // .agents // .runtimes // .workspaces // []) end)[] | select(.model_id==$m and .archived_at==null)' >/dev/null; then
 	card=$(jq -n --arg m "$MODEL" --arg b "http://127.0.0.1:$LLM_GW_PORT" \
 		'{model_id:$m,provider:"ant",api_key:"key-is-held-by-the-llm-gateway",base_url:$b,display_name:"e2e via LLM gateway",
 		  custom_headers:{"x-oma-multica-task-id":"{{session.metadata.multica_task_id}}"}}')
 	r=$(oma POST /v1/oma/model_cards "$card"); echo "$r" | jq -e '.probe.ok == true' >/dev/null || die "model card probe failed: $(echo "$r" | jq -c '{error,probe}')"
 	log "OMA model card $MODEL -> LLM gateway"
 fi
-. "$ST/env" 2>/dev/null || true
+OMA_ENV_ID=$(state_get OMA_ENV_ID); OMA_AGENT_ID=$(state_get OMA_AGENT_ID)   # only these two survive a rerun
 if [ -z "${OMA_ENV_ID:-}" ] || [ "$(oma GET "/v1/environments/$OMA_ENV_ID" | jq -r .id)" != "$OMA_ENV_ID" ]; then
 	OMA_ENV_ID=$(oma POST /v1/environments '{"name":"oma-e2e","config":{"type":"cloud","networking":{"type":"unrestricted"}}}' | jq -r .id)
 fi
@@ -213,11 +213,11 @@ M=http://127.0.0.1:$MULTICA_PORT
 curl -fsS -X POST "$M/auth/send-code" -H 'content-type: application/json' -d '{"email":"e2e@example.test"}' >/dev/null
 jwt=$(curl -fsS -X POST "$M/auth/verify-code" -H 'content-type: application/json' -d '{"email":"e2e@example.test","code":"888888"}' | jq -r .token)
 (umask 077; printf '%s' "$jwt" >"$ST/secrets/multica-jwt")
-MULTICA_WORKSPACE_ID=$(multica GET /api/workspaces | jq -r '(.data // .)[] | select(.slug=="oma-e2e") | .id' | head -1)
+MULTICA_WORKSPACE_ID=$(multica GET /api/workspaces | jq -r '(if type=="array" then . else (.data // .items // .projects // .agents // .runtimes // .workspaces // []) end)[] | select(.slug=="oma-e2e") | .id' | head -1)
 [ -n "$MULTICA_WORKSPACE_ID" ] || MULTICA_WORKSPACE_ID=$(multica POST /api/workspaces '{"name":"OMA e2e","slug":"oma-e2e"}' | jq -r .id)
 REPO_ALLOWED_URL=http://$GIT_HOST/$GITLAB_GROUP/$REPO_ALLOWED.git
 REPO_DENIED_URL=http://$GIT_HOST/$GITLAB_GROUP/$REPO_DENIED.git
-MULTICA_PROJECT_ID=$(multica GET /api/projects | jq -r '(.data // .projects // .)[]? | select(.title=="OMA e2e") | .id' | head -1)
+MULTICA_PROJECT_ID=$(multica GET /api/projects | jq -r '(if type=="array" then . else (.data // .items // .projects // .agents // .runtimes // .workspaces // []) end)[] | select(.title=="OMA e2e") | .id' | head -1)
 if [ -z "$MULTICA_PROJECT_ID" ]; then
 	MULTICA_PROJECT_ID=$(multica POST /api/projects '{"title":"OMA e2e","status":"in_progress","priority":"medium"}' | jq -r .id)
 	multica POST "/api/projects/$MULTICA_PROJECT_ID/resources" \
@@ -225,9 +225,11 @@ if [ -z "$MULTICA_PROJECT_ID" ]; then
 fi
 
 # ── connect the workspace to OMA (PR3) ────────────────────────────────────
-# Placeholder until PR3 defines the connection API: set OMA_E2E_CONNECT_ROUTE
-# (e.g. "PUT /api/workspaces/{ws}/oma") and OMA_E2E_CONNECT_BODY (JSON, with
-# {base_url}, {api_key}, {environment_id} substituted) to call it.
+# PR3's connection API (admin-only). Overridable; {ws}, {base_url}, {api_key}
+# and {environment_id} are substituted. A Multica without PR3 answers 404,
+# which is logged and leaves scenarios to --direct.
+OMA_E2E_CONNECT_ROUTE=${OMA_E2E_CONNECT_ROUTE-PUT /api/workspaces/{ws}/open-managed-agents}
+OMA_E2E_CONNECT_BODY=${OMA_E2E_CONNECT_BODY-'{"name":"OMA e2e","base_url":"{base_url}","api_key":"{api_key}","environment_id":"{environment_id}","max_concurrency":4}'}
 if [ -n "${OMA_E2E_CONNECT_ROUTE:-}" ]; then
 	read -r cm cp <<<"$OMA_E2E_CONNECT_ROUTE"
 	cp=${cp//\{ws\}/$MULTICA_WORKSPACE_ID}
@@ -236,7 +238,7 @@ if [ -n "${OMA_E2E_CONNECT_ROUTE:-}" ]; then
 	cb=${cb//\{api_key\}/$(cat "$ST/secrets/oma-api-key")}
 	code=$(curl -s -o "$ST/logs/oma-connect.json" -w '%{http_code}' -X "$cm" "$M$cp" -H "authorization: Bearer $(cat "$ST/secrets/multica-jwt")" \
 		-H "X-Workspace-ID: $MULTICA_WORKSPACE_ID" -H 'content-type: application/json' --data-binary "$cb")
-	log "OMA connection $cm $cp: HTTP $code"
+	log "OMA connection $cm $cp: HTTP $code $(jq -c '{runtime_id, error}' "$ST/logs/oma-connect.json" 2>/dev/null)"
 else
 	log "OMA connection: skipped (PR3 API not defined yet; set OMA_E2E_CONNECT_ROUTE/OMA_E2E_CONNECT_BODY)"
 fi
@@ -264,7 +266,8 @@ for kv in "GW=$GW" "NODE=$NODE" "IMG=$IMG" "OMA_REF=$OMA_REF" "OMA_SHA=$OMA_SHA"
 	"MULTICA_WORKSPACE_ID=$MULTICA_WORKSPACE_ID" "MULTICA_PROJECT_ID=$MULTICA_PROJECT_ID" \
 	"REPO_ALLOWED_URL=$REPO_ALLOWED_URL" "REPO_DENIED_URL=$REPO_DENIED_URL"; do state_set "${kv%%=*}" "${kv#*=}"; done
 
-oma_runtime=$(multica GET /api/runtimes 2>/dev/null | jq -r '(.data // .runtimes // .)[]? | select(.provider=="open_managed_agents") | .id' 2>/dev/null | head -1 || true)
+oma_runtime=$(multica GET "/api/workspaces/$MULTICA_WORKSPACE_ID/open-managed-agents" 2>/dev/null | jq -r '.runtime_id // empty' 2>/dev/null)
+[ -n "$oma_runtime" ] || oma_runtime=$(multica GET /api/runtimes 2>/dev/null | jq -r '(if type=="array" then . else (.data // .items // .projects // .agents // .runtimes // .workspaces // []) end)[] | select(.provider=="open_managed_agents") | .id' 2>/dev/null | head -1 || true)
 cat <<EOF
 
 OMA e2e is up.

@@ -28,12 +28,23 @@ finish() { # finish PASS|FAIL REASON
 fail() { finish FAIL "$*"; exit 1; }
 uuid() { cat /proc/sys/kernel/random/uuid; }
 RUN_START=$(date -u +%Y-%m-%dT%H:%M:%S)
+# Sessions this run created are deleted on exit: an idle session keeps its
+# sandbox, and the oma runtime has few (max 4 on dev).
+CREATED=$(mktemp)
+cleanup() {
+	set +eu
+	while read -r s; do oma DELETE "/v1/sessions/$s" >/dev/null 2>&1 || true; done <"$CREATED"
+	[ -s "$CREATED" ] && release_sandboxes $(cat "$CREATED") >/dev/null 2>&1 || true
+	rm -f "$CREATED"
+}
+trap cleanup EXIT
 
 # ── OMA helpers ───────────────────────────────────────────────────────────
 new_session() { # new_session METADATA_JSON -> session id
 	local body; body=$(jq -n --arg a "$OMA_AGENT_ID" --arg e "$OMA_ENV_ID" --arg t "e2e-$SCEN" --argjson m "$1" \
 		'{agent:$a,environment_id:$e,title:$t,metadata:$m}')
-	oma POST /v1/sessions "$body" | jq -r '.id // empty'
+	local id; id=$(oma POST /v1/sessions "$body" | jq -r '.id // empty')
+	[ -n "$id" ] && echo "$id" >>"$CREATED" && echo "$id"
 }
 events() { oma GET "/v1/sessions/$1/events?limit=200&order=asc"; }
 idle_count() { events "$1" | jq '[.data[] | select(.type=="session.status_idle" or .type=="session.status_terminated")] | length'; }
@@ -67,9 +78,10 @@ procs() { pod_exec "$1" 'for d in /proc/[0-9]*; do tr "\0" " " < $d/cmdline 2>/d
 pg_multica() { docker exec "$MULTICA_PG" psql -U multica -tAc "$1"; }
 multica_agent() {
 	[ -n "${MULTICA_AGENT_ID:-}" ] && { echo "$MULTICA_AGENT_ID"; return; }
-	local rt; rt=$(multica GET /api/runtimes | jq -r '(.data // .runtimes // .)[]? | select(.provider=="open_managed_agents") | .id' | head -1)
+	local rt; rt=$(multica GET "/api/workspaces/$MULTICA_WORKSPACE_ID/open-managed-agents" | jq -r '.runtime_id // empty' 2>/dev/null)
+	[ -n "$rt" ] || rt=$(multica GET /api/runtimes | jq -r '(if type=="array" then . else (.data // .items // .projects // .agents // .runtimes // .workspaces // []) end)[] | select(.provider=="open_managed_agents") | .id' | head -1)
 	[ -n "$rt" ] || return 1
-	local id; id=$(multica GET /api/agents | jq -r --arg r "$rt" '(.data // .agents // .)[]? | select(.runtime_id==$r) | .id' | head -1)
+	local id; id=$(multica GET /api/agents | jq -r --arg r "$rt" '(if type=="array" then . else (.data // .items // .projects // .agents // .runtimes // .workspaces // []) end)[] | select(.runtime_id==$r) | .id' | head -1)
 	if [ -z "$id" ]; then
 		local cfg=${OMA_E2E_AGENT_CONFIG:-$(jq -cn --arg a "$OMA_AGENT_ID" '{oma_agent_id:$a}')}
 		id=$(multica POST /api/agents "$(jq -n --arg r "$rt" --argjson c "$cfg" '{name:"OMA e2e",description:"",instructions:"",runtime_id:$r,runtime_config:$c,visibility:"workspace",max_concurrent_tasks:2}')" | jq -r '.id // empty')
@@ -105,8 +117,9 @@ fi
 run_task() {
 	local prompt=$1 t0=$SECONDS
 	if [ $DIRECT = 1 ]; then
-		TASK_ID=$(uuid)
-		SID=$(new_session "${META:-$(jq -cn --arg t "$TASK_ID" '{multica_task_id:$t}')}") ; [ -n "$SID" ] || fail "OMA session create failed"
+		if [ -n "${META:-}" ]; then TASK_ID=$(echo "$META" | jq -r .multica_task_id)
+		else TASK_ID=$(uuid); META=$(jq -cn --arg t "$TASK_ID" '{multica_task_id:$t}'); fi
+		SID=$(new_session "$META"); [ -n "$SID" ] || fail "OMA session create failed"
 		STOP=$(turn "$SID" "$prompt" "${2:-240}")
 	else
 		ISSUE_ID=$(new_issue "$AGENT" "e2e $SCEN $(date +%T)" "$prompt"); [ -n "$ISSUE_ID" ] || fail "issue create failed"
@@ -158,7 +171,8 @@ c)
 	[ -n "$pod" ] || fail "sleep 300 never started in a sandbox"
 	ev "sleep 300 running in pod $pod"
 	if [ $DIRECT = 1 ]; then
-		oma POST "/v1/sessions/$SID/events" '{"events":[{"type":"user.interrupt"}]}' >/dev/null; ev "sent user.interrupt to $SID"
+		ir=$(oma POST "/v1/sessions/$SID/events" '{"events":[{"type":"user.interrupt"}]}' | jq -c '{type:(.data[0].type // .type), error:(.error.message // null)}')
+		ev "sent user.interrupt to $SID: $ir"
 	else
 		TASK_ID=$(latest_task "$ISSUE_ID" | cut -d'|' -f1)
 		code=$(curl -s -o /dev/null -w '%{http_code}' -X POST "http://127.0.0.1:$MULTICA_PORT/api/issues/$ISSUE_ID/tasks/$TASK_ID/cancel" \
@@ -168,6 +182,7 @@ c)
 	t0=$SECONDS; gone=0
 	for _ in $(seq 1 30); do procs "$pod" | grep -q '^sleep 300' || { gone=1; break; }; sleep 2; done
 	ev "sleep gone after $((SECONDS - t0))s: $([ $gone = 1 ] && echo yes || echo no)"
+	[ -n "${SID:-}" ] && ev "session $SID status $(oma GET "/v1/sessions/$SID" | jq -r .status), last stop $(last_stop "$SID")"
 	[ $DIRECT = 0 ] && ev "task status $(latest_task "$ISSUE_ID" | cut -d'|' -f2)"
 	[ $gone = 1 ] || fail "sandbox process survived the cancel"
 	finish PASS "cancel stopped the sandbox's processes" ;;

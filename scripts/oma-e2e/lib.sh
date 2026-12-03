@@ -93,14 +93,20 @@ kind_node_ip() { docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddr
 start_bg() {
 	local name=$1; shift
 	mkdir -p "$ST/run" "$ST/logs"
-	setsid nohup "$@" >>"$ST/logs/$name.log" 2>&1 </dev/null &
+	# OMA_E2E_OWNER marks the process as this harness's; stop_bg checks it, so a
+	# stale pid file can never signal someone else's process.
+	OMA_E2E_OWNER="$ST:$name" setsid nohup "$@" >>"$ST/logs/$name.log" 2>&1 </dev/null &
 	echo $! >"$ST/run/$name.pid"
 }
-running_bg() { [ -f "$ST/run/$1.pid" ] && kill -0 "$(cat "$ST/run/$1.pid")" 2>/dev/null; }
+owned_bg() { # owned_bg NAME PID: PID carries this harness's owner marker for NAME
+	tr '\0' '\n' <"/proc/$2/environ" 2>/dev/null | grep -qxF "OMA_E2E_OWNER=$ST:$1"
+}
+running_bg() { [ -f "$ST/run/$1.pid" ] && owned_bg "$1" "$(cat "$ST/run/$1.pid")"; }
 stop_bg() {
 	local f=$ST/run/$1.pid
 	[ -f "$f" ] || return 0
 	local pid; pid=$(cat "$f")
+	if ! owned_bg "$1" "$pid"; then rm -f "$f"; return 0; fi   # gone, or not ours
 	if kill -0 -- "-$pid" 2>/dev/null; then
 		kill -TERM -- "-$pid" 2>/dev/null || true
 		for _ in $(seq 1 15); do kill -0 -- "-$pid" 2>/dev/null || break; sleep 1; done
@@ -111,6 +117,7 @@ stop_bg() {
 
 # State written by up.sh: ids and URLs, no secret values.
 state_env() { [ -f "$ST/env" ] || die "no $ST/env: run up.sh first"; . "$ST/env"; }
+state_get() { [ -f "$ST/env" ] && (. "$ST/env"; eval "printf %s \"\${$1:-}\"") || true; }
 state_set() {
 	mkdir -p "$ST"; touch "$ST/env"
 	grep -v "^$1=" "$ST/env" >"$ST/env.tmp" || true
@@ -118,6 +125,21 @@ state_set() {
 	mv "$ST/env.tmp" "$ST/env"
 }
 
+sbx() { # sbx METHOD PATH: sandbox-service API as the oma client (deploy/dev key)
+	curl -sS -X "$1" "http://${NODE:-$(kind_node_ip)}:30890$2" -H "OPEN-SANDBOX-API-KEY: $(cat "$ST/src/sandbox-service/deploy/dev/.state/client-oma")"
+}
+# OMA does not delete a session's sandbox when the session is deleted, and the
+# oma runtime has few sandboxes: free the ones whose session is gone.
+release_sandboxes() { # release_sandboxes [SESSION_ID...]: all e2e ones when none given
+	local live; live=$(oma GET "/v1/sessions?limit=100" | jq -r '.data[].id')
+	sbx GET "/v1/sandboxes?limit=100" | jq -r '(.items // .data // [])[] | [.id, (.metadata["oma-session-id"] // "")] | @tsv' |
+	while IFS=$'\t' read -r id sid; do
+		[ -n "$sid" ] || continue
+		if [ $# -gt 0 ]; then printf '%s\n' "$@" | grep -qxF "$sid" || continue
+		else printf '%s\n' $live | grep -qxF "$sid" && continue; fi
+		sbx DELETE "/v1/sandboxes/$id" >/dev/null 2>&1 && echo "$id"
+	done
+}
 oma() { # oma METHOD PATH [JSON]
 	local m=$1 p=$2; shift 2
 	curl -sS -X "$m" "http://127.0.0.1:$OMA_PORT$p" -H "authorization: Bearer $(cat "$ST/secrets/oma-api-key")" \
