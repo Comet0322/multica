@@ -23,6 +23,8 @@ The bridge between Multica and OMA lives on the Multica side, as a runtime provi
 
 ## Architecture
 
+The same diagram with Chinese labels and a legend, for a browser: [`oma-runtime-architecture.html`](oma-runtime-architecture.html).
+
 ```mermaid
 flowchart LR
   subgraph M["Multica (fork, v0.11.0)"]
