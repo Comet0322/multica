@@ -41,6 +41,7 @@ import (
 	"github.com/multica-ai/multica/server/internal/integrations/telegram"
 	"github.com/multica-ai/multica/server/internal/integrations/wecom"
 	"github.com/multica-ai/multica/server/internal/integrations/weixin"
+	"github.com/multica-ai/multica/server/internal/mcpserver"
 	obsmetrics "github.com/multica-ai/multica/server/internal/metrics"
 	"github.com/multica-ai/multica/server/internal/middleware"
 	"github.com/multica-ai/multica/server/internal/realtime"
@@ -1769,6 +1770,14 @@ func NewRouterWithOptions(pool *pgxpool.Pool, hub *realtime.Hub, bus *events.Bus
 			// bus; `agent` arrives over MCP rather than this HTTP endpoint.
 			r.Post("/hooks/{key}", h.InvokePluginHook)
 		})
+	})
+
+	// Multica MCP: the multica CLI as MCP tools, for agents whose sandbox holds
+	// no credential. Task tokens only; the caller's proxy attaches it.
+	r.Group(func(r chi.Router) {
+		r.Use(mcpserver.RequireTaskTicket)
+		r.Use(middleware.Auth(queries, patCache, cloudPATVerifier, cfSigner))
+		r.Handle("/api/mcp", mcpserver.New(queries))
 	})
 
 	r.Group(func(r chi.Router) {
