@@ -1,0 +1,171 @@
+package omaruntime
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// Client speaks the Managed Agents API of one OMA connection.
+type Client struct {
+	base, ticket string
+	http         *http.Client
+}
+
+// APIError is a non-2xx answer from OMA. It never carries the response body
+// or URL, which may echo credentials or task content.
+type APIError struct {
+	Status int
+	// RetryAfter is the server's Retry-After hint; zero when absent or unparsable.
+	RetryAfter time.Duration
+}
+
+func (e *APIError) Error() string { return fmt.Sprintf("OMA API returned HTTP %d", e.Status) }
+
+// NewClient builds a client for an OMA base URL such as http://oma:8787/v1.
+// Plain http is accepted on any host: in-cluster traffic is protected by the mesh.
+func NewClient(baseURL, apiTicket string) (*Client, error) {
+	base, err := apiBase(baseURL)
+	if err != nil {
+		return nil, err
+	}
+	if strings.TrimSpace(apiTicket) == "" {
+		return nil, fmt.Errorf("OMA API key is required")
+	}
+	return &Client{base: base, ticket: apiTicket, http: &http.Client{
+		Timeout:       30 * time.Second,
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	}}, nil
+}
+
+func apiBase(raw string) (string, error) {
+	u, err := url.Parse(raw)
+	if err != nil || u.Host == "" || (u.Scheme != "https" && u.Scheme != "http") || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
+		return "", fmt.Errorf("OMA base URL must be an http(s) URL without credentials, query or fragment")
+	}
+	return strings.TrimRight(raw, "/"), nil
+}
+
+const maxResponseBytes = 8 << 20
+
+func (c *Client) call(ctx context.Context, method, path string, in, out any) error {
+	var body io.Reader
+	if in != nil {
+		b, err := json.Marshal(in)
+		if err != nil {
+			return err
+		}
+		body = bytes.NewReader(b)
+	}
+	req, err := http.NewRequestWithContext(ctx, method, c.base+path, body)
+	if err != nil {
+		return fmt.Errorf("build OMA request: %w", err)
+	}
+	req.Header.Set("Authorization", "Bearer "+c.ticket)
+	req.Header.Set("Accept", "application/json")
+	if in != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	resp, err := c.http.Do(req)
+	if err != nil {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		return fmt.Errorf("OMA API transport failed")
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return &APIError{Status: resp.StatusCode, RetryAfter: parseRetryAfter(resp.Header.Get("Retry-After"), time.Now())}
+	}
+	b, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseBytes+1))
+	if err != nil {
+		return fmt.Errorf("read OMA response failed")
+	}
+	if len(b) > maxResponseBytes {
+		return fmt.Errorf("OMA response exceeds 8 MiB")
+	}
+	if out != nil {
+		if err := json.Unmarshal(b, out); err != nil {
+			return fmt.Errorf("invalid OMA JSON response")
+		}
+	}
+	return nil
+}
+
+const defaultRetryDelay = 30 * time.Second
+
+// retryDelay honours a Retry-After hint and otherwise backs off by a fixed delay.
+func retryDelay(err error) time.Duration {
+	var ae *APIError
+	if errors.As(err, &ae) && ae.RetryAfter > 0 {
+		return ae.RetryAfter
+	}
+	return defaultRetryDelay
+}
+
+func parseRetryAfter(value string, now time.Time) time.Duration {
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return 0
+	}
+	if seconds, err := strconv.Atoi(value); err == nil {
+		if seconds > 0 {
+			return time.Duration(seconds) * time.Second
+		}
+		return 0
+	}
+	if at, err := http.ParseTime(value); err == nil && at.After(now) {
+		return at.Sub(now)
+	}
+	return 0
+}
+
+func rateLimited(err error) bool {
+	var ae *APIError
+	return errors.As(err, &ae) && ae.Status == http.StatusTooManyRequests
+}
+
+// definitelyRejected means OMA refused the request, so it had no effect.
+func definitelyRejected(err error) bool {
+	var ae *APIError
+	return errors.As(err, &ae) && ae.Status >= 400 && ae.Status < 500 && ae.Status != http.StatusRequestTimeout && ae.Status != http.StatusTooManyRequests
+}
+
+func notFound(err error) bool {
+	var ae *APIError
+	return errors.As(err, &ae) && ae.Status == http.StatusNotFound
+}
+
+// CheckEnvironment confirms the key can read the environment.
+func (c *Client) CheckEnvironment(ctx context.Context, id string) error {
+	return c.checkIdentity(ctx, "/environments/", id, "OMA environment")
+}
+
+// CheckAgent confirms the key can read the agent a Multica agent is bound to.
+func (c *Client) CheckAgent(ctx context.Context, id string) error {
+	return c.checkIdentity(ctx, "/agents/", id, "OMA agent")
+}
+
+func (c *Client) checkIdentity(ctx context.Context, prefix, id, name string) error {
+	if strings.TrimSpace(id) == "" {
+		return fmt.Errorf("%s ID is required", name)
+	}
+	var res struct {
+		ID string `json:"id"`
+	}
+	if err := c.call(ctx, http.MethodGet, prefix+url.PathEscape(id), nil, &res); err != nil {
+		return fmt.Errorf("validate %s: %w", name, err)
+	}
+	if res.ID != id {
+		return fmt.Errorf("validate %s: unexpected resource identity", name)
+	}
+	return nil
+}

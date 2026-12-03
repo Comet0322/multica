@@ -1,0 +1,210 @@
+package omaruntime
+
+import (
+	"encoding/json"
+	"reflect"
+	"strings"
+	"testing"
+)
+
+var planConn = Connection{BaseURL: "http://oma.oma.svc:8787/v1", APITicket: "k", EnvironmentID: "env_1", GitGatewayURL: "http://git-gw.internal/mcp", MaxConcurrency: 2}
+
+var planContext = TaskContext{
+	IssueTitle: "Login fails", IssueDescription: "Users see a 500 on /login.",
+	RequesterID: "user-7", VaultID: "vlt_issue_1", MulticaMCPURL: "http://multica.internal/api/mcp",
+}
+
+func issueTask() ClaimedTask {
+	return ClaimedTask{
+		ID: "task-1", WorkspaceID: "ws-1", IssueID: "issue-1", IssueIdentifier: "MUL-42",
+		AuthTicket: "mat_first", Agent: &ClaimedAgent{Instructions: "Write tests first."},
+		WorkspaceContext: "Payments team", ProjectTitle: "Checkout", ProjectDescription: "The checkout service.",
+	}
+}
+
+func TestBuildPlan(t *testing.T) {
+	agent := AgentConfig{OMAAgentID: "agent_1"}
+	servers := []MCPServer{{"multica", "http://multica.internal/api/mcp"}, {"git", "http://git-gw.internal/mcp"}}
+	for _, tc := range []struct {
+		name        string
+		task        func(*ClaimedTask)
+		tc          func(*TaskContext)
+		prior       string
+		attachments []FileResource
+		in, out     []string // prompt must / must not contain
+	}{
+		{
+			name: "issue run",
+			in: []string{"Run: task-1\nIssue: MUL-42", "Login fails", "Users see a 500 on /login.", "Agent instructions:\nWrite tests first.",
+				"Workspace context:\nPayments team", "Project:\nCheckout\nThe checkout service."},
+			out: []string{"follow-up", "Triggering comment", "Attachments:", "mat_"},
+		},
+		{
+			name: "comment follow-up",
+			task: func(t *ClaimedTask) {
+				t.ID, t.PriorSessionID, t.AuthTicket = "task-2", "sess_earlier", "mat_second"
+				t.CoalescedComments = []ClaimedComment{{AuthorName: "Ann", Content: "Also check the logout page."}}
+				t.TriggerAuthorName, t.TriggerCommentContent = "Bob", "Please retry with the fix."
+			},
+			prior: "sess_earlier",
+			in: []string{"This is a follow-up on the same issue", "Run: task-2", "Comment by Ann:\nAlso check the logout page.",
+				"Triggering comment by Bob:\nPlease retry with the fix."},
+			out: []string{"mat_"},
+		},
+		{
+			name: "chat-less issue without comments or project",
+			task: func(t *ClaimedTask) {
+				t.Agent, t.WorkspaceContext, t.ProjectTitle, t.ProjectDescription = nil, "", "", ""
+			},
+			in:  []string{"Run: task-1", "Login fails"},
+			out: []string{"Agent instructions", "Workspace context", "Project:", "Comment by", "Attachments:"},
+		},
+		{
+			name: "attachments listed",
+			tc: func(c *TaskContext) {
+				c.Attachments = []UploadedFile{{"file_a", "screen shot.png"}, {"file_b", "screen shot.png"}, {"file_c", "../../etc/passwd"}, {"file_d", ""}}
+			},
+			attachments: []FileResource{
+				{"file_a", "/data/attachments/screen shot.png"},
+				{"file_b", "/data/attachments/screen shot-2.png"},
+				{"file_c", "/data/attachments/.._.._etc_passwd"},
+				{"file_d", "/data/attachments/attachment"},
+			},
+			in: []string{"Attachments:\n- /data/attachments/screen shot.png\n- /data/attachments/screen shot-2.png\n- /data/attachments/.._.._etc_passwd\n- /data/attachments/attachment\n"},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			task, ctx := issueTask(), planContext
+			if tc.task != nil {
+				tc.task(&task)
+			}
+			if tc.tc != nil {
+				tc.tc(&ctx)
+			}
+			plan, err := BuildPlan(task, planConn, agent, ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if plan.Agent != "agent_1" || plan.VaultID != "vlt_issue_1" || plan.PriorSession != tc.prior || !reflect.DeepEqual(plan.MCPServers, servers) || !reflect.DeepEqual(plan.Attachments, tc.attachments) {
+				t.Fatalf("plan = %+v", plan)
+			}
+			wantMeta := map[string]string{MetaTaskID: task.ID, MetaWorkspaceID: "ws-1", MetaIssueID: "issue-1", MetaRequesterID: "user-7", MetaFingerprint: plan.Fingerprint}
+			if !reflect.DeepEqual(plan.Metadata, wantMeta) || len(plan.Fingerprint) != 64 {
+				t.Fatalf("metadata = %v", plan.Metadata)
+			}
+			for _, s := range tc.in {
+				if !strings.Contains(plan.Prompt, s) {
+					t.Errorf("prompt lacks %q:\n%s", s, plan.Prompt)
+				}
+			}
+			for _, s := range tc.out {
+				if strings.Contains(plan.Prompt, s) {
+					t.Errorf("prompt has %q:\n%s", s, plan.Prompt)
+				}
+			}
+			raw, _ := json.Marshal(plan)
+			if strings.Contains(string(raw), task.AuthTicket) {
+				t.Fatalf("plan carries the task token: %s", raw)
+			}
+		})
+	}
+}
+
+func TestFingerprint(t *testing.T) {
+	agent := AgentConfig{OMAAgentID: "agent_1"}
+	base, err := BuildPlan(issueTask(), planConn, agent, planContext)
+	if err != nil {
+		t.Fatal(err)
+	}
+	same := func(name string, task ClaimedTask, conn Connection, agent AgentConfig, ctx TaskContext, want bool) {
+		t.Helper()
+		plan, err := BuildPlan(task, conn, agent, ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if (plan.Fingerprint == base.Fingerprint) != want {
+			t.Errorf("%s: fingerprint kept = %v, want %v", name, !want, want)
+		}
+	}
+	followUp := issueTask()
+	followUp.ID, followUp.AuthTicket, followUp.PriorSessionID = "task-2", "mat_rotated", "sess_1"
+	followUp.TriggerCommentContent = "again"
+	same("follow-up with a new task token", followUp, planConn, agent, planContext, true)
+	withFiles := planContext
+	withFiles.Attachments = []UploadedFile{{"file_1", "a.png"}}
+	same("new attachments", issueTask(), planConn, agent, withFiles, true)
+	otherKey := planConn
+	otherKey.APITicket = "rotated"
+	same("rotated OMA key", issueTask(), otherKey, agent, planContext, true)
+
+	same("other OMA agent", issueTask(), planConn, AgentConfig{OMAAgentID: "agent_2"}, planContext, false)
+	otherVault := planContext
+	otherVault.VaultID = "vlt_other"
+	same("other vault", issueTask(), planConn, agent, otherVault, false)
+	otherEnv := planConn
+	otherEnv.EnvironmentID = "env_2"
+	same("other environment", issueTask(), otherEnv, agent, planContext, false)
+	noGit := planConn
+	noGit.GitGatewayURL = ""
+	same("git MCP removed", issueTask(), noGit, agent, planContext, false)
+}
+
+func TestBuildPlanRefusals(t *testing.T) {
+	agent := AgentConfig{OMAAgentID: "agent_1"}
+	for name, mutate := range map[string]func(*ClaimedTask, *AgentConfig, *TaskContext){
+		"chat task":   func(t *ClaimedTask, _ *AgentConfig, _ *TaskContext) { t.ChatSessionID = "chat-1"; t.IssueID = "" },
+		"leader task": func(t *ClaimedTask, _ *AgentConfig, _ *TaskContext) { t.IsLeaderTask = true },
+		"connected apps": func(t *ClaimedTask, _ *AgentConfig, _ *TaskContext) {
+			t.ConnectedApps = []json.RawMessage{[]byte(`{}`)}
+		},
+		"model override":  func(t *ClaimedTask, _ *AgentConfig, _ *TaskContext) { t.Agent.Model = "opus" },
+		"custom skill":    func(t *ClaimedTask, _ *AgentConfig, _ *TaskContext) { t.Agent.Skills = []ClaimedSkill{{ID: "s1"}} },
+		"custom env":      func(t *ClaimedTask, _ *AgentConfig, _ *TaskContext) { t.Agent.CustomEnv = map[string]string{"A": "b"} },
+		"no OMA agent":    func(_ *ClaimedTask, a *AgentConfig, _ *TaskContext) { a.OMAAgentID = "" },
+		"bad MCP URL":     func(_ *ClaimedTask, _ *AgentConfig, c *TaskContext) { c.MulticaMCPURL = "http://u:p@multica/mcp" },
+		"file without ID": func(_ *ClaimedTask, _ *AgentConfig, c *TaskContext) { c.Attachments = []UploadedFile{{Filename: "a"}} },
+	} {
+		task, a, ctx := issueTask(), agent, planContext
+		mutate(&task, &a, &ctx)
+		if _, err := BuildPlan(task, planConn, a, ctx); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+	task := issueTask()
+	task.Agent.Skills = []ClaimedSkill{{}} // built-in platform skill
+	if _, err := BuildPlan(task, planConn, agent, planContext); err != nil {
+		t.Errorf("built-in skill refused: %v", err)
+	}
+}
+
+func TestParseAgentConfig(t *testing.T) {
+	cfg, err := ParseAgentConfig(json.RawMessage(`{"oma_agent_id":"agent__3EAR"}`))
+	if err != nil || cfg.OMAAgentID != "agent__3EAR" {
+		t.Fatalf("cfg = %+v, err = %v", cfg, err)
+	}
+	for _, raw := range []string{`{}`, `{"oma_agent_id":" "}`, `{"claude_agent_id":"agent_1"}`, `null`, `[`} {
+		if _, err := ParseAgentConfig(json.RawMessage(raw)); err == nil {
+			t.Errorf("%s accepted", raw)
+		}
+	}
+}
+
+func TestConnectionValidate(t *testing.T) {
+	if err := planConn.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	for name, mutate := range map[string]func(*Connection){
+		"no key":            func(c *Connection) { c.APITicket = "" },
+		"no environment":    func(c *Connection) { c.EnvironmentID = "" },
+		"bad base URL":      func(c *Connection) { c.BaseURL = "oma:8787" },
+		"bad git gateway":   func(c *Connection) { c.GitGatewayURL = "git-gw" },
+		"zero concurrency":  func(c *Connection) { c.MaxConcurrency = 0 },
+		"above concurrency": func(c *Connection) { c.MaxConcurrency = MaxConcurrencyLimit + 1 },
+	} {
+		c := planConn
+		mutate(&c)
+		if err := c.Validate(); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+}
