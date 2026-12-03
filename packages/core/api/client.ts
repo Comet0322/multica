@@ -8,6 +8,7 @@ import { WorkspaceWakeupPageSchema, IssueWakeupSchema, IssueWakeupSummaryRowSche
 import { archivedInboxQuery, type ArchivedInboxFilters } from "../inbox/filters";
 import type { ArchivedInboxPage, ArchivedInboxFacets } from "../types/inbox";
 import { parseQoderConnection, parseQoderCatalog, type QoderInput } from "../runtimes/qoder-schema";
+import { parseOMAConnection, parseOMAAgents, type OMAInput } from "../runtimes/oma-schema";
 import { configStore } from "../config";
 import type {
   Issue,
@@ -2263,6 +2264,31 @@ export class ApiClient {
   }
   async checkQoderConnection(wsId: string, input: QoderInput): Promise<void> {
     await this.fetch(`/api/workspaces/${wsId}/qoder/check`, { method: "POST", body: JSON.stringify({ name: input.name, base_url: input.baseUrl, environment_id: input.environmentId, qoder_token: input.qoderToken, github_tokens: input.githubTokens, max_concurrency: input.maxConcurrency, run_timeout_minutes: input.runTimeoutMinutes }) });
+  }
+
+  async getOMAConnection(wsId: string) {
+    return parseOMAConnection(await this.fetch(`/api/workspaces/${wsId}/open-managed-agents`));
+  }
+  // Saving keeps a paused connection paused; use resumeOMAConnection to run again.
+  async saveOMAConnection(wsId: string, input: OMAInput) {
+    return parseOMAConnection(await this.fetch(`/api/workspaces/${wsId}/open-managed-agents`, { method: "PUT", body: JSON.stringify(omaInputBody(input)) }));
+  }
+  async checkOMAConnection(wsId: string, input: OMAInput): Promise<void> {
+    await this.fetch(`/api/workspaces/${wsId}/open-managed-agents/check`, { method: "POST", readOnly: true, body: JSON.stringify(omaInputBody(input)) });
+  }
+  async stopOMAConnection(wsId: string) {
+    return parseOMAConnection(await this.fetch(`/api/workspaces/${wsId}/open-managed-agents/stop`, { method: "POST" }));
+  }
+  async resumeOMAConnection(wsId: string) {
+    return parseOMAConnection(await this.fetch(`/api/workspaces/${wsId}/open-managed-agents/resume`, { method: "POST" }));
+  }
+  // Refuses with 409 `runtime_delete_plan_changed` and the current
+  // `active_agents` when the confirmed list no longer matches.
+  async disconnectOMAConnection(wsId: string, expectedActiveAgentIds: string[]) {
+    return parseOMAConnection(await this.fetch(`/api/workspaces/${wsId}/open-managed-agents`, { method: "DELETE", body: JSON.stringify({ expected_active_agent_ids: expectedActiveAgentIds }) }));
+  }
+  async listOMAAgents(wsId: string) {
+    return parseOMAAgents(await this.fetch(`/api/workspaces/${wsId}/open-managed-agents/agents`));
   }
 
   async listRuntimes(
@@ -6228,4 +6254,15 @@ export class ApiClient {
       { endpoint: "POST /api/telegram/binding/redeem" },
     );
   }
+}
+
+function omaInputBody(input: OMAInput) {
+  return {
+    name: input.name,
+    base_url: input.baseUrl,
+    api_key: input.apiKey,
+    environment_id: input.environmentId,
+    git_gateway_url: input.gitGatewayUrl,
+    max_concurrency: input.maxConcurrency,
+  };
 }

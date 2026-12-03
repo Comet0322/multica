@@ -88,6 +88,13 @@ describe("runtimeDisplayLabel", () => {
     ).toBe("box (Qoder CN)");
     expect(
       runtimeDisplayLabel({
+        name: "Open Managed Agents",
+        custom_name: "box",
+        provider: "open_managed_agents",
+      }),
+    ).toBe("box (Open Managed Agents)");
+    expect(
+      runtimeDisplayLabel({
         name: "Trae (host)",
         custom_name: "box",
         provider: "traecli",

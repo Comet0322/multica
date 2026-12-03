@@ -3612,3 +3612,71 @@ describe("ApiClient request observer", () => {
     expect(events[1]).toMatchObject({ phase: "end", status: null, error: "TypeError: Failed to fetch" });
   });
 });
+
+describe("ApiClient Open Managed Agents connection", () => {
+  const json = (body: unknown) =>
+    new Response(JSON.stringify(body), {
+      status: 200,
+      headers: { "Content-Type": "application/json" },
+    });
+  const input = {
+    name: "OMA",
+    baseUrl: "http://oma.test/v1",
+    apiKey: "",
+    environmentId: "env_1",
+    gitGatewayUrl: "",
+    maxConcurrency: 4,
+  };
+  const body = {
+    name: "OMA",
+    base_url: "http://oma.test/v1",
+    api_key: "",
+    environment_id: "env_1",
+    git_gateway_url: "",
+    max_concurrency: 4,
+  };
+
+  it("sends the settings under the server's field names", async () => {
+    const fetchMock = vi.fn().mockImplementation(async () => json({ ok: true }));
+    vi.stubGlobal("fetch", fetchMock);
+    const client = new ApiClient("https://api.example.test");
+
+    await client.saveOMAConnection("ws-1", input);
+    await client.checkOMAConnection("ws-1", input);
+
+    const [save, check] = fetchMock.mock.calls;
+    expect(save![0]).toBe("https://api.example.test/api/workspaces/ws-1/open-managed-agents");
+    expect(save![1]).toMatchObject({ method: "PUT", body: JSON.stringify(body) });
+    expect(check![0]).toBe("https://api.example.test/api/workspaces/ws-1/open-managed-agents/check");
+    expect(check![1]).toMatchObject({ method: "POST", body: JSON.stringify(body) });
+  });
+
+  it("stops, resumes and disconnects on their own routes", async () => {
+    const fetchMock = vi.fn().mockImplementation(async () => json({ available: true }));
+    vi.stubGlobal("fetch", fetchMock);
+    const client = new ApiClient("https://api.example.test");
+
+    await client.stopOMAConnection("ws-1");
+    await client.resumeOMAConnection("ws-1");
+    await client.disconnectOMAConnection("ws-1", ["agent-1"]);
+
+    const [stop, resume, disconnect] = fetchMock.mock.calls;
+    expect(stop![0]).toBe("https://api.example.test/api/workspaces/ws-1/open-managed-agents/stop");
+    expect(resume![0]).toBe("https://api.example.test/api/workspaces/ws-1/open-managed-agents/resume");
+    expect(disconnect![0]).toBe("https://api.example.test/api/workspaces/ws-1/open-managed-agents");
+    expect(disconnect![1]).toMatchObject({
+      method: "DELETE",
+      body: JSON.stringify({ expected_active_agent_ids: ["agent-1"] }),
+    });
+  });
+
+  it("lists agents as id and name", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockImplementation(async () => json({ items: [{ id: "agent_a", name: "Pi" }] })),
+    );
+    await expect(new ApiClient("https://api.example.test").listOMAAgents("ws-1")).resolves.toEqual([
+      { id: "agent_a", name: "Pi" },
+    ]);
+  });
+});

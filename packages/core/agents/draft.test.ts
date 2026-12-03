@@ -13,6 +13,7 @@ import {
 
 const draft = (): AgentDraft => ({
   qoderAgentId: "",
+  omaAgentId: "",
   name: "Old name",
   description: "Old description",
   instructions: "Old instructions",
@@ -320,6 +321,37 @@ it("persists a per-agent QCA binding and clears it on runtime change", () => {
   const current = { ...draft(), qoderAgentId: "agent_qca" };
   expect(buildCreateAgentRequest({ draft: current, runtimeId: current.runtimeId }).runtime_config).toEqual({ qoder_agent_id: "agent_qca" });
   expect(applyDraftRuntimeChange(current, "another-runtime").qoderAgentId).toBe("");
+});
+
+it("binds an Open Managed Agents runtime to its OMA agent only", () => {
+  const current: AgentDraft = {
+    ...draft(),
+    qoderAgentId: "agent_qca",
+    omaAgentId: "agent_oma",
+    thinkingLevel: "high",
+    skillIds: new Set(["skill-1"]),
+  };
+  const request = buildCreateAgentRequest({
+    draft: current,
+    runtimeId: "rt-oma",
+    runtimeProvider: "open_managed_agents",
+    duplicateSource: sourceAgent(),
+  });
+  expect(request.runtime_config).toEqual({ oma_agent_id: "agent_oma" });
+  expect(request.thinking_level).toBeUndefined();
+  expect(request.skill_ids).toEqual([]);
+  expect(request).not.toHaveProperty("custom_args");
+  expect(applyDraftRuntimeChange(current, "another-runtime").omaAgentId).toBe("");
+});
+
+it("keeps no OMA binding on another provider's runtime", () => {
+  const current: AgentDraft = { ...draft(), omaAgentId: "agent_oma" };
+  const request = buildCreateAgentRequest({
+    draft: current,
+    runtimeId: "rt-codex",
+    runtimeProvider: "codex",
+  });
+  expect(request.runtime_config).toBeUndefined();
 });
 
 it("drops settings a Qoder runtime cannot run from a draft started elsewhere", () => {

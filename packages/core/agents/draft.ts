@@ -1,5 +1,11 @@
 import { qoderAgentId } from "./qoder-runtime-config";
+import { omaAgentId } from "./oma-runtime-config";
 import { isRuntimeUsableForUser } from "../runtimes/access";
+import {
+  OMA_PROVIDER,
+  QODER_PROVIDER,
+  isCloudAgentProvider,
+} from "../runtimes/cloud-agent";
 import type {
   Agent,
   AgentInvocationTargetInput,
@@ -18,7 +24,6 @@ import {
 // without types/ having to import from agents/.
 export type { AgentPermissionScope };
 
-const QODER_PROVIDER = "qoder_cloud";
 
 /**
  * The in-progress configuration of an agent being created. Shared by every
@@ -33,6 +38,7 @@ export interface AgentDraft {
   avatarUrl: string | null;
   runtimeId: string;
   qoderAgentId: string;
+  omaAgentId: string;
   model: string;
   /** Runtime-native reasoning/effort token, scoped to `model`. */
   thinkingLevel: string;
@@ -53,6 +59,7 @@ export const EMPTY_AGENT_DRAFT: AgentDraft = {
   avatarUrl: null,
   runtimeId: "",
   qoderAgentId: "",
+  omaAgentId: "",
   model: "",
   thinkingLevel: "",
   serviceTier: "",
@@ -79,6 +86,7 @@ export function applyDraftRuntimeChange(
     ...draft,
     runtimeId,
     qoderAgentId: "",
+    omaAgentId: "",
     model: "",
     thinkingLevel: "",
     serviceTier: "",
@@ -201,6 +209,7 @@ export function buildDuplicateDraft(
       ? (source.runtime_id as string)
       : options.fallbackRuntimeId,
     qoderAgentId: keepsRuntime ? qoderAgentId(source.runtime_config) : "",
+    omaAgentId: keepsRuntime ? omaAgentId(source.runtime_config) : "",
     model: keepsRuntime ? source.model ?? "" : "",
     thinkingLevel: keepsRuntime ? source.thinking_level ?? "" : "",
     serviceTier: keepsRuntime ? source.service_tier ?? "" : "",
@@ -226,18 +235,21 @@ export function buildCreateAgentRequest(options: {
 }): CreateAgentRequest {
   const { runtimeId, runtimeProvider, template, duplicateSource } = options;
   const qoder = runtimeProvider === QODER_PROVIDER;
-  // The Qoder bridge refuses skills and execution overrides, and the form
-  // hides them once Qoder is chosen.
-  const draft: AgentDraft = qoder
+  const oma = runtimeProvider === OMA_PROVIDER;
+  // Cloud agent bridges refuse skills and execution overrides, and the form
+  // hides them once one is chosen. Each keeps only its own remote agent.
+  const draft: AgentDraft = isCloudAgentProvider(runtimeProvider)
     ? {
         ...options.draft,
         model: "",
         thinkingLevel: "",
         serviceTier: "",
         skillIds: new Set(),
+        qoderAgentId: qoder ? options.draft.qoderAgentId : "",
+        omaAgentId: oma ? options.draft.omaAgentId : "",
       }
     : runtimeProvider
-      ? { ...options.draft, qoderAgentId: "" }
+      ? { ...options.draft, qoderAgentId: "", omaAgentId: "" }
       : options.draft;
   const request: CreateAgentRequest = {
     name: draft.name.trim(),
@@ -254,6 +266,7 @@ export function buildCreateAgentRequest(options: {
     avatar_url: draft.avatarUrl ?? undefined,
     runtime_id: runtimeId,
     ...(draft.qoderAgentId ? { runtime_config: { qoder_agent_id: draft.qoderAgentId } } : {}),
+    ...(draft.omaAgentId ? { runtime_config: { oma_agent_id: draft.omaAgentId } } : {}),
     model: draft.model.trim() || undefined,
     thinking_level: draft.thinkingLevel.trim() || undefined,
     service_tier: draft.serviceTier.trim() || undefined,
@@ -264,7 +277,7 @@ export function buildCreateAgentRequest(options: {
     template,
   };
   if (duplicateSource) {
-    if (!qoder && duplicateSource.custom_args.length > 0) {
+    if (!isCloudAgentProvider(runtimeProvider) && duplicateSource.custom_args.length > 0) {
       request.custom_args = duplicateSource.custom_args;
     }
     const sourceConcurrency = duplicateSource.max_concurrent_tasks;
