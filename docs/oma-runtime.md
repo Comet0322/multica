@@ -127,7 +127,7 @@ Already compatible (spike): session create with metadata, events, `session.statu
 
 ## Multica side (fork)
 
-- **Task context API**: from a task token, the requester, issue, project and the project's repositories. Used by the git gateway.
+- **Task context API** (`GET /api/task-context`): the requester, issue or chat session, project and the project's repositories, for one task. Two callers: with the task token and no parameter (Multica MCP, the git gateway's MR MCP, both reached through OMA's MCP proxy); and with a service key plus `?task_id=` (the git gateway's smart-HTTP path, which knows the task from the sandbox's session metadata but holds no token). Service keys are configured on the server as hashes (`MULTICA_TASK_CONTEXT_SERVICE_KEYS`), grant this endpoint only, and answer only for a claimed or running task.
 
 ### Multica MCP: the `multica` CLI as MCP tools
 
