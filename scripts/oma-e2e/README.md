@@ -65,7 +65,7 @@ With `--direct`, `run.sh` creates OMA sessions itself, with a generated `multica
   1. resolves the source IP through sandbox-service;
   2. finds the task through the OMA session's metadata;
   3. reads the task's repositories from Multica (or, in fake mode, from session metadata);
-  4. allows only those repositories while the task is running or claimed. Pushes are allowed only to `refs/heads/multica/*`, with no tags and no deletions.
+  4. allows only those repositories (Multica answers 200 only for a live task, `dispatched` or `running`). Pushes are allowed only to `refs/heads/multica/*`, with no tags and no deletions.
 
   It then proxies to GitLab with the bot token through a host relay (`gateways/tcp-relay.mjs`), because GitLab listens on 127.0.0.1 only. One JSON line per decision goes to `kubectl -n oma-e2e logs deploy/git-gateway`. Kind has no Istio, so the mTLS service-account check is skipped; every line says so.
 - **LLM gateway** (`gateways/llm-gateway.mjs`): host, 127.0.0.1:18795. It is the model card's `base_url`, and the model card's `custom_headers` template is `x-oma-multica-task-id: {{session.metadata.multica_task_id}}`. It logs the header, replaces the credentials with the key from the key file, and forwards to Anthropic. Its log is `$OMA_E2E_STATE/logs/llm-gateway.log`.

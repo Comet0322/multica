@@ -67,9 +67,13 @@ async function taskFor(sandbox) {
 }
 
 const norm = s => s.toLowerCase().replace(/\.git$/, "").replace(/\/+$/, "");
+// Multica's task context answers 200 only for a live task (dispatched or
+// running) and 404 otherwise, so a 200 plus a matching repository allows.
+// The status is checked only to catch a fake context written as ended.
+const LIVE = new Set(["dispatched", "running", "claimed"]);
 function repoAllowed(ctx, host, path) {
   const st = ctx?.task?.status;
-  if (st !== "running" && st !== "claimed") return `task status ${st ?? "unknown"}`;
+  if (st !== undefined && !LIVE.has(st)) return `task status ${st}`;
   for (const r of ctx.repositories ?? []) {
     try {
       const u = new URL(r.url);
