@@ -1,0 +1,25 @@
+# Run log: Open Managed Agents provider (overnight, 2026-12-04)
+
+Exit condition:
+
+1. Multica fork: PR1–PR10 of `docs/oma-runtime-plan.md` as a local branch stack; `make test` and the frontend checks green; credscan clean; security scan triaged; PR6's live scenarios green on kind; evidence per PR in this folder.
+2. OMA fork (`Comet0322/open-managed-agents`): managed launch, inference header, fixes (d) restart, (e) EPIPE, (a) drain, (c) logging, (b) registry; tested, (d) and (e) run on kind; pushed.
+3. sandbox-service: `resolve` scanned, reviewed, merged to main.
+
+Owners: lead session (this log, Multica fork); "Agent sandbox runtime 設計與權限" (OMA fork, sandbox-service); "sandbox-manager-c6" (end-to-end harness, `scripts/oma-e2e/`).
+
+Branches (Multica fork):
+
+| PR | Branch | Worktree |
+|---|---|---|
+| base | `feat/oma-runtime-v0.11.0` | `../multica-oma-runtime` |
+| 1–3 | `oma/pr1-plumbing`, `oma/pr2-omaruntime`, `oma/pr3-provider` | `../multica-oma-pr123` |
+| 4 | `oma/pr4-task-context` | `../multica-oma-pr4` |
+| 5 | `oma/pr5-mcp` | `../multica-oma-pr5` |
+| e2e | `oma/e2e-harness` | `../multica-oma-e2e` |
+
+Migrations: PR3 685–686, PR5 687, PR7 688.
+
+| Time | Step | Result | Predicate moved |
+|---|---|---|---|
+| 2026-12-04 | Plan committed; owners assigned; PR1, PR4, PR5 started | | |
