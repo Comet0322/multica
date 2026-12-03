@@ -146,6 +146,7 @@ var concurrentIndexCleanups = map[string]string{
 	"680_entitlement_limit_overage_scope_idx":                   "uq_entitlement_limit_overage_scope",
 	"682_project_folder_name_idx":                               "uq_project_folder_workspace_name",
 	"684_entitlement_feature_attempt_scope_idx":                 "uq_entitlement_feature_attempt_scope",
+	"686_cloud_agent_supervisor_lease_provider_index":           "cloud_agent_supervisor_lease_provider_index",
 	"671_weixin_account_state_unique_index":                     "weixin_account_state_pkey",
 	"669_weixin_login_session_unique_index":                     "weixin_login_session_pkey",
 	"666_weixin_login_expiry_idx":                               "weixin_login_expiry_idx",

@@ -1944,6 +1944,15 @@ func NewRouterWithOptions(pool *pgxpool.Pool, hub *realtime.Hub, bus *events.Bus
 					r.Post("/qoder/stop", h.StopQoderConnection)
 					r.Post("/qoder/resume", h.ResumeQoderConnection)
 					r.Delete("/qoder", h.DisconnectQoderConnection)
+					// Open Managed Agents: the whole connection API is admin-only,
+					// reads included.
+					r.Get("/open-managed-agents", h.GetOMAConnection)
+					r.Put("/open-managed-agents", h.SaveOMAConnection)
+					r.Post("/open-managed-agents/check", h.CheckOMAConnection)
+					r.Get("/open-managed-agents/agents", h.ListOMAAgents)
+					r.Post("/open-managed-agents/stop", h.StopOMAConnection)
+					r.Post("/open-managed-agents/resume", h.ResumeOMAConnection)
+					r.Delete("/open-managed-agents", h.DisconnectOMAConnection)
 					r.Post("/vcs/connections/{connectionId}/rotate-webhook", h.RotateVCSConnectionWebhook)
 					r.Delete("/vcs/connections/{connectionId}", h.DeleteVCSConnection)
 				})

@@ -14,12 +14,15 @@ func TestQoderIssueLifecycle(t *testing.T) {
 		t.Skip("database not available")
 	}
 	ctx := context.Background()
-	for _, scenario := range []string{"success", "claim replay", "edit", "status roundtrip", "reassign", "newer task", "already reviewing", "custom status", "local runtime", "failed", "cancelled"} {
+	for _, scenario := range []string{"success", "claim replay", "edit", "status roundtrip", "reassign", "newer task", "already reviewing", "custom status", "local runtime", "failed", "cancelled", "oma success"} {
 		t.Run(scenario, func(t *testing.T) {
 			provider := "qoder_cloud"
 			initial := "todo"
 			if scenario == "local runtime" {
 				provider = "claude"
+			}
+			if scenario == "oma success" {
+				provider = "open_managed_agents"
 			}
 			if scenario == "already reviewing" {
 				initial = "in_review"
@@ -83,16 +86,16 @@ func TestQoderIssueLifecycle(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if scenario == "success" || scenario == "claim replay" {
+			if scenario == "success" || scenario == "claim replay" || scenario == "oma success" {
 				want = "in_review"
 			}
 			if issue.Status != want {
 				t.Fatalf("completion status = %s, want %s", issue.Status, want)
 			}
 			var changes int
-			dbfx.QueryRow(t, `SELECT count(*) FROM activity_log WHERE issue_id=$1 AND action='status_changed' AND details->>'source'='qoder_cloud'`, issueID).Scan(&changes)
+			dbfx.QueryRow(t, `SELECT count(*) FROM activity_log WHERE issue_id=$1 AND action='status_changed' AND details->>'source'=$2`, issueID, provider).Scan(&changes)
 			expected := 1
-			if scenario == "success" || scenario == "claim replay" {
+			if scenario == "success" || scenario == "claim replay" || scenario == "oma success" {
 				expected = 2
 			}
 			if scenario == "local runtime" || scenario == "already reviewing" || scenario == "custom status" {

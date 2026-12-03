@@ -737,6 +737,12 @@ type CloudAgentConnection struct {
 	UpdatedAt        pgtype.Timestamptz `json:"updated_at"`
 }
 
+type CloudAgentSupervisorLease struct {
+	Provider   string             `json:"provider"`
+	OwnerID    string             `json:"owner_id"`
+	LeaseUntil pgtype.Timestamptz `json:"lease_until"`
+}
+
 type Comment struct {
 	ID                 pgtype.UUID        `json:"id"`
 	IssueID            pgtype.UUID        `json:"issue_id"`

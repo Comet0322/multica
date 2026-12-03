@@ -18,6 +18,7 @@ import (
 	"github.com/multica-ai/multica/server/internal/logger"
 	obsmetrics "github.com/multica-ai/multica/server/internal/metrics"
 	"github.com/multica-ai/multica/server/internal/middleware"
+	"github.com/multica-ai/multica/server/internal/omaruntime"
 	"github.com/multica-ai/multica/server/internal/service"
 	"github.com/multica-ai/multica/server/internal/util"
 	db "github.com/multica-ai/multica/server/pkg/db/generated"
@@ -946,6 +947,11 @@ func (h *Handler) SendChatMessage(w http.ResponseWriter, r *http.Request) {
 	// checked at all — chat messages queue for it, as they always have.
 	if verdict, err := service.AgentReadiness(r.Context(), h.runtimeLookup(obsmetrics.RuntimeLookupSourceChat), agent); err == nil && verdict.Blocked() {
 		h.writeDispatchBlocked(w, http.StatusConflict, verdict.Reason)
+		return
+	}
+	// The Open Managed Agents runtime runs issue tasks only, for now.
+	if provider, ok := h.resolveAgentProvider(r, agent.WorkspaceID, agent.RuntimeID); ok && provider == omaruntime.Provider {
+		writeError(w, http.StatusUnprocessableEntity, "Open Managed Agents does not support chat yet; assign an issue to this agent instead")
 		return
 	}
 

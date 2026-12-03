@@ -1552,14 +1552,14 @@ func (h *Handler) CreateAgent(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	if runtime.Provider == "qoder_cloud" {
+	if isCloudAgentProvider(runtime.Provider) {
 		raw, _ := json.Marshal(req.RuntimeConfig)
-		if err := validateQoderAgentConfig(raw); err != nil {
+		if err := h.validateCloudAgentConfig(r.Context(), runtime.Provider, wsUUID, raw); err != nil {
 			writeError(w, 400, err.Error())
 			return
 		}
 		overrides := qoderOverrides{skills: len(req.SkillIDs), customEnv: len(req.CustomEnv), customArgs: len(req.CustomArgs), mcpConfig: req.McpConfig, model: req.Model, thinkingLevel: req.ThinkingLevel, serviceTier: req.ServiceTier}
-		if err := overrides.validate(); err != nil {
+		if err := overrides.validate(runtime.Provider); err != nil {
 			writeError(w, 400, err.Error())
 			return
 		}
@@ -2164,13 +2164,13 @@ func (h *Handler) UpdateAgent(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
-		if provider == "qoder_cloud" {
+		if isCloudAgentProvider(provider) {
 			if runtimeChange {
 				raw := existing.RuntimeConfig
 				if req.RuntimeConfig != nil {
 					raw, _ = json.Marshal(req.RuntimeConfig)
 				}
-				if err := validateQoderAgentConfig(raw); err != nil {
+				if err := h.validateCloudAgentConfig(r.Context(), provider, existing.WorkspaceID, raw); err != nil {
 					writeError(w, 400, err.Error())
 					return
 				}
@@ -2199,7 +2199,7 @@ func (h *Handler) UpdateAgent(w http.ResponseWriter, r *http.Request) {
 			if req.ServiceTier != nil {
 				overrides.serviceTier = *req.ServiceTier
 			}
-			if err := overrides.validate(); err != nil {
+			if err := overrides.validate(provider); err != nil {
 				writeError(w, 400, err.Error())
 				return
 			}
