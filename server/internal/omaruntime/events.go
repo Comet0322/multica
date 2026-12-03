@@ -73,7 +73,16 @@ func (e event) message() (Message, bool) {
 	return m, true
 }
 
+// interruptedMessage is the session.error OMA records when the turn's Work
+// run failed because its host restarted or the harness exited.
+const interruptedMessage = "Work run failed"
+
+// ContinuationPrompt is the one message sent after an interrupted turn. The
+// turn may have had effects, so the original prompt is never replayed.
+const ContinuationPrompt = "The previous turn was interrupted before it finished. Check the workspace state and continue the task."
+
 // apply moves the run by one of its own events and reports whether it ended it.
+// A first interruption does not end it: the run waits to send its continuation.
 func (r *Run) apply(e event) bool {
 	switch e.Type {
 	case "agent.message":
@@ -81,10 +90,20 @@ func (r *Run) apply(e event) bool {
 	case "session.error":
 		if e.Error.RetryStatus.Type != "retrying" {
 			r.Failure = e.Error.Message
+			r.Interrupted = e.Error.Message == interruptedMessage && e.Error.RetryStatus.Type == "exhausted"
 		}
 	case "session.status_idle":
+		interrupted := r.Interrupted
+		r.Interrupted = false
+		if e.StopReason.Type == "retries_exhausted" && interrupted && !r.Resumed {
+			r.Failure, r.Resumed, r.State = "", true, RunInterrupted
+			return false
+		}
 		if e.StopReason.Type != "end_turn" && r.Failure == "" {
 			r.Failure = "OMA stopped: " + e.StopReason.Type
+			if e.StopReason.Type == "requires_action" {
+				r.Failure += " (OMA waits on a tool call: either the OMA agent asks for confirmation, so set its permission policy to always_allow, or OMA restarted during the call)"
+			}
 		}
 		return true
 	case "session.status_terminated", "session.deleted":
@@ -159,15 +178,28 @@ func (s *Sessions) poll(ctx context.Context, r *Run, report func(context.Context
 			r.State = RunSubmitted
 		}
 		ended := false
-		if r.Started {
-			if m, ok := e.message(); ok {
-				m.Seq = r.Seq + 1
-				if err := report(ctx, m); err != nil {
-					return err
-				}
-				r.Seq++
+		switch {
+		case r.State == RunContinuing:
+			// Events before the continuation message belong to the
+			// interrupted turn, which was reported and decided already.
+			if e.Type == "user.message" && e.text() == ContinuationPrompt {
+				r.State = RunSubmitted
 			}
-			ended = r.apply(e)
+		default:
+			if !r.Started && e.Type == "user.message" && e.text() == r.Plan.Prompt {
+				r.Started = true
+				r.State = RunSubmitted
+			}
+			if r.Started {
+				if m, ok := e.message(); ok {
+					m.Seq = r.Seq + 1
+					if err := report(ctx, m); err != nil {
+						return err
+					}
+					r.Seq++
+				}
+				ended = r.apply(e)
+			}
 		}
 		r.Cursor, r.CursorAt = e.ID, e.ProcessedAt
 		r.Page, r.PageFrom = "", ""
@@ -177,7 +209,7 @@ func (s *Sessions) poll(ctx context.Context, r *Run, report func(context.Context
 		if err := s.persist(); err != nil {
 			return err
 		}
-		if ended {
+		if ended || r.State == RunInterrupted {
 			return nil
 		}
 	}
@@ -193,6 +225,9 @@ func (s *Sessions) poll(ctx context.Context, r *Run, report func(context.Context
 	}
 	if r.State == RunSubmitting {
 		return fmt.Errorf("submission not yet confirmed; inspect OMA session %s before any manual resubmission", r.SessionID)
+	}
+	if r.State == RunContinuing {
+		return fmt.Errorf("continuation not yet confirmed; inspect OMA session %s before any manual resend", r.SessionID)
 	}
 	return nil
 }

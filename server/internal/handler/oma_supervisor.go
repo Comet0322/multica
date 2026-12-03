@@ -237,9 +237,13 @@ func (h *Handler) startOMABridge(ctx context.Context, serverURL, owner, ws strin
 	if err != nil {
 		return omaBridgeRun{}, err
 	}
+	mcpURL := omaMulticaMCPURL(os.Getenv("MULTICA_PUBLIC_URL"))
+	if mcpURL == "" {
+		slog.WarnContext(ctx, "MULTICA_PUBLIC_URL is not set: OMA sessions get no Multica MCP tools", "workspace_id", ws)
+	}
 	bridge, err := omaruntime.NewBridge(omaruntime.BridgeConfig{
 		WorkspaceID: ws, DaemonID: omaDaemonID(ws), Name: cfg.Name,
-		MulticaURL: serverURL, MulticaTicket: cfg.MulticaTicket, Conn: cfg.Connection,
+		MulticaURL: serverURL, MulticaTicket: cfg.MulticaTicket, Conn: cfg.Connection, MulticaMCPURL: mcpURL,
 		LoadJournal: func(ctx context.Context) ([]byte, error) { return h.loadOMAJournal(ctx, ws) },
 		SaveJournal: func(ctx context.Context, raw []byte) error { return h.saveOMAJournal(ctx, ws, rev, owner, raw) },
 		OnReady:     func(ctx context.Context, runtimeID string) error { return h.omaReady(ctx, ws, rev, runtimeID) },
@@ -253,6 +257,16 @@ func (h *Handler) startOMABridge(ctx context.Context, serverURL, owner, ws strin
 	slog.InfoContext(ctx, "OMA bridge started", "workspace_id", ws, "revision", rev, "owner_id", owner)
 	go func() { done <- bridge.Run(runCtx) }()
 	return omaBridgeRun{revision: rev, cancel: cancel, done: done}, nil
+}
+
+// omaMulticaMCPURL is the Multica MCP endpoint as OMA reaches it, from the
+// server's public URL. The bridge itself talks to the server over loopback.
+func omaMulticaMCPURL(publicURL string) string {
+	publicURL = normalizePublicURL(publicURL)
+	if publicURL == "" {
+		return ""
+	}
+	return publicURL + "/api/mcp"
 }
 
 func (h *Handler) loadOMAJournal(ctx context.Context, ws string) ([]byte, error) {

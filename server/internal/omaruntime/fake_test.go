@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -40,6 +41,13 @@ type fakeOMA struct {
 	eventQueries []url.Values
 	paths        []string
 
+	vaults       map[string]*fakeVault
+	vaultCreates int
+	updates      []map[string]any // session updates, as sent
+	vaultBodies  []string         // every body sent to the vault endpoints
+	staleList    bool             // the next credential listing is empty
+	vaultStatus  int              // answers every vault request with this status
+
 	createStatus    int // answers every create with this status
 	loseCreates     int // creates that make a session but answer 502
 	listStatus      int
@@ -47,8 +55,23 @@ type fakeOMA struct {
 	interruptStatus int
 }
 
+// fakeVault holds credentials by the MCP server URL they serve; tokens are
+// what the fake was last given, so tests can see what OMA would attach.
+type fakeVault struct {
+	id          string
+	archived    bool
+	credentials []*fakeCredential
+}
+
+type fakeCredential struct {
+	id, url, ticket string
+	updates         int
+}
+
 type fakeSession struct {
 	id, agent, env string
+	vaultIDs       []string
+	mcpServers     []any
 	metadata       map[string]string
 	statuses       []string // successive GET statuses; the last one repeats
 	events         []map[string]any
@@ -56,7 +79,7 @@ type fakeSession struct {
 
 func newFakeOMA(t *testing.T) (*fakeOMA, *httptest.Server) {
 	t.Helper()
-	f := &fakeOMA{t: t, sessions: map[string]*fakeSession{}, pageSize: 100, issued: map[string]string{}}
+	f := &fakeOMA{t: t, sessions: map[string]*fakeSession{}, pageSize: 100, issued: map[string]string{}, vaults: map[string]*fakeVault{}}
 	s := httptest.NewServer(f)
 	t.Cleanup(s.Close)
 	return f, s
@@ -121,6 +144,8 @@ func (f *fakeOMA) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		f.create(w, r)
 	case r.Method == http.MethodGet && r.URL.Path == "/sessions":
 		f.list(w, r)
+	case len(parts) >= 1 && parts[0] == "vaults":
+		f.vaultAPI(w, r, parts)
 	case len(parts) >= 2 && parts[0] == "sessions":
 		s := f.sessions[parts[1]]
 		if s == nil {
@@ -133,7 +158,24 @@ func (f *fakeOMA) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			if len(s.statuses) > 1 {
 				s.statuses = s.statuses[1:]
 			}
-			json.NewEncoder(w).Encode(map[string]any{"id": s.id, "status": status, "environment_id": s.env, "metadata": s.metadata, "agent": map[string]any{"id": s.agent, "type": "agent"}})
+			json.NewEncoder(w).Encode(map[string]any{"id": s.id, "status": status, "environment_id": s.env, "metadata": s.metadata, "vault_ids": append([]string{}, s.vaultIDs...), "agent": map[string]any{"id": s.agent, "type": "agent", "mcp_servers": append([]any{}, s.mcpServers...)}})
+		case len(parts) == 2 && r.Method == http.MethodPost:
+			var body map[string]any
+			json.NewDecoder(r.Body).Decode(&body)
+			f.updates = append(f.updates, body)
+			if agent, ok := body["agent"].(map[string]any); ok {
+				s.mcpServers, _ = agent["mcp_servers"].([]any)
+			}
+			if patch, ok := body["metadata"].(map[string]any); ok {
+				for k, v := range patch {
+					if v == nil {
+						delete(s.metadata, k)
+					} else {
+						s.metadata[k] = v.(string)
+					}
+				}
+			}
+			json.NewEncoder(w).Encode(map[string]any{"id": s.id})
 		case len(parts) == 3 && parts[2] == "events" && r.Method == http.MethodPost:
 			f.send(w, r, s)
 		case len(parts) == 3 && parts[2] == "events" && r.Method == http.MethodGet:
@@ -159,6 +201,9 @@ func (f *fakeOMA) create(w http.ResponseWriter, r *http.Request) {
 	}
 	id := fmt.Sprintf("sess_%d", len(f.sessions)+1)
 	metadata := map[string]string{}
+	if _, ok := body["vault_ids"]; !ok {
+		body["vault_ids"] = []any{}
+	}
 	for k, v := range body["metadata"].(map[string]any) {
 		metadata[k] = v.(string)
 	}
@@ -166,7 +211,14 @@ func (f *fakeOMA) create(w http.ResponseWriter, r *http.Request) {
 	if obj, ok := body["agent"].(map[string]any); ok {
 		agent = obj["id"].(string)
 	}
-	f.sessions[id] = &fakeSession{id: id, agent: agent, env: body["environment_id"].(string), metadata: metadata, statuses: []string{"running"}}
+	session := &fakeSession{id: id, agent: agent, env: body["environment_id"].(string), metadata: metadata, statuses: []string{"running"}}
+	if obj, ok := body["agent"].(map[string]any); ok {
+		session.mcpServers, _ = obj["mcp_servers"].([]any)
+	}
+	for _, v := range body["vault_ids"].([]any) {
+		session.vaultIDs = append(session.vaultIDs, v.(string))
+	}
+	f.sessions[id] = session
 	if f.loseCreates > 0 {
 		f.loseCreates--
 		w.WriteHeader(http.StatusBadGateway)
@@ -381,4 +433,89 @@ func fixture(t testing.TB, name string) map[string]any {
 		t.Fatalf("%s: %v", name, err)
 	}
 	return v
+}
+
+// vaultAPI serves the vault endpoints the runtime uses. One credential per
+// MCP server URL, as OMA enforces.
+func (f *fakeOMA) vaultAPI(w http.ResponseWriter, r *http.Request, parts []string) {
+	var body map[string]any
+	if r.Method == http.MethodPost {
+		raw, _ := io.ReadAll(r.Body)
+		f.vaultBodies = append(f.vaultBodies, string(raw))
+		json.Unmarshal(raw, &body)
+	}
+	if f.vaultStatus != 0 {
+		w.WriteHeader(f.vaultStatus)
+		return
+	}
+	switch {
+	case len(parts) == 1 && r.Method == http.MethodPost:
+		f.vaultCreates++
+		v := &fakeVault{id: fmt.Sprintf("vlt_%d", len(f.vaults)+1)}
+		f.vaults[v.id] = v
+		w.WriteHeader(http.StatusCreated)
+		json.NewEncoder(w).Encode(map[string]any{"id": v.id, "archived_at": nil, "display_name": body["display_name"]})
+		return
+	case len(parts) < 2 || f.vaults[parts[1]] == nil:
+		http.Error(w, `{"type":"error"}`, http.StatusNotFound)
+		return
+	}
+	v := f.vaults[parts[1]]
+	switch {
+	case len(parts) == 2 && r.Method == http.MethodGet:
+		var archived any
+		if v.archived {
+			archived = "2026-01-01T00:00:00Z"
+		}
+		json.NewEncoder(w).Encode(map[string]any{"id": v.id, "archived_at": archived})
+	case len(parts) == 3 && parts[2] == "credentials" && r.Method == http.MethodGet:
+		data := []map[string]any{}
+		stale := f.staleList
+		f.staleList = false
+		for _, c := range v.credentials {
+			if stale {
+				break
+			}
+			data = append(data, map[string]any{"id": c.id, "auth": map[string]any{"type": "static_bearer", "mcp_server_url": c.url}})
+		}
+		json.NewEncoder(w).Encode(map[string]any{"data": data, "next_page": nil})
+	case len(parts) == 3 && parts[2] == "credentials" && r.Method == http.MethodPost:
+		auth := body["auth"].(map[string]any)
+		url, _ := auth["mcp_server_url"].(string)
+		for _, c := range v.credentials {
+			if c.url == url {
+				w.WriteHeader(http.StatusBadRequest)
+				return
+			}
+		}
+		c := &fakeCredential{id: fmt.Sprintf("cred_%s_%d", v.id, len(v.credentials)+1), url: url, ticket: auth["token"].(string)}
+		v.credentials = append(v.credentials, c)
+		w.WriteHeader(http.StatusCreated)
+		json.NewEncoder(w).Encode(map[string]any{"id": c.id})
+	case len(parts) == 4 && parts[2] == "credentials" && r.Method == http.MethodPost:
+		for _, c := range v.credentials {
+			if c.id == parts[3] {
+				c.ticket = body["auth"].(map[string]any)["token"].(string)
+				c.updates++
+				json.NewEncoder(w).Encode(map[string]any{"id": c.id})
+				return
+			}
+		}
+		http.NotFound(w, r)
+	default:
+		http.NotFound(w, r)
+	}
+}
+
+// bearers maps each MCP server URL of a vault to the token OMA would attach.
+func (f *fakeOMA) bearers(vaultID string) map[string]string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	out := map[string]string{}
+	if v := f.vaults[vaultID]; v != nil {
+		for _, c := range v.credentials {
+			out[c.url] = c.ticket
+		}
+	}
+	return out
 }

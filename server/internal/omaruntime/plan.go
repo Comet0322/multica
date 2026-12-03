@@ -11,7 +11,6 @@ import (
 	"fmt"
 	"net/url"
 	"path"
-	"slices"
 	"strings"
 )
 
@@ -178,23 +177,18 @@ func BuildPlan(task ClaimedTask, conn Connection, agent AgentConfig, tc TaskCont
 		}
 		plan.Attachments = append(plan.Attachments, FileResource{FileID: f.FileID, MountPath: mountPath(f.Filename, mounted)})
 	}
-	plan.Prompt = prompt(task, tc, plan.Attachments)
+	plan.Prompt = prompt(task, tc, plan.MCPServers, plan.Attachments)
 	plan.Fingerprint = fingerprint(conn.EnvironmentID, plan)
 	plan.Metadata[MetaFingerprint] = plan.Fingerprint
 	return plan, nil
 }
 
 // fingerprint covers what cannot change on a live session: its environment,
-// agent and vaults, plus its MCP servers. The task, its token, the prompt and
-// attachments (added to a live session) stay out, so a follow-up keeps it.
+// agent and vault. The MCP servers (updated on a continued session), the task,
+// its token, the prompt and attachments stay out, so a follow-up keeps it.
 func fingerprint(environmentID string, p SessionPlan) string {
 	h := sha256.New()
-	fmt.Fprintf(h, "multica-oma-session-v1\x00%s\x00%s\x00%s\n", environmentID, p.Agent, p.VaultID)
-	servers := slices.Clone(p.MCPServers)
-	slices.SortFunc(servers, func(a, b MCPServer) int { return strings.Compare(a.Name+"\x00"+a.URL, b.Name+"\x00"+b.URL) })
-	for _, s := range servers {
-		fmt.Fprintf(h, "mcp\x00%s\x00%s\n", s.Name, s.URL)
-	}
+	fmt.Fprintf(h, "multica-oma-session-v2\x00%s\x00%s\x00%s\n", environmentID, p.Agent, p.VaultID)
 	return hex.EncodeToString(h.Sum(nil))
 }
 
@@ -225,40 +219,4 @@ func mountPath(filename string, used map[string]bool) string {
 	}
 	used[candidate] = true
 	return AttachmentsDir + "/" + candidate
-}
-
-func prompt(t ClaimedTask, tc TaskContext, attachments []FileResource) string {
-	var p strings.Builder
-	p.WriteString("Complete the following Multica issue. Return a final summary including code changes, tests and merge request links when available.\n")
-	if t.PriorSessionID != "" {
-		p.WriteString("This is a follow-up on the same issue. If the earlier conversation is not in your context, rely on the issue and comments below.\n")
-	}
-	// The run ID makes every run's prompt unique, which is how a continued
-	// session's history tells this run's events from earlier ones.
-	fmt.Fprintf(&p, "\nRun: %s\nIssue: %s\n\n%s\n\n%s\n", t.ID, t.IssueIdentifier, tc.IssueTitle, tc.IssueDescription)
-	if t.Agent != nil && t.Agent.Instructions != "" {
-		fmt.Fprintf(&p, "\nAgent instructions:\n%s\n", t.Agent.Instructions)
-	}
-	if t.WorkspaceContext != "" {
-		fmt.Fprintf(&p, "\nWorkspace context:\n%s\n", t.WorkspaceContext)
-	}
-	if t.ProjectTitle != "" || t.ProjectDescription != "" {
-		fmt.Fprintf(&p, "\nProject:\n%s\n%s\n", t.ProjectTitle, t.ProjectDescription)
-	}
-	if t.HandoffNote != "" {
-		fmt.Fprintf(&p, "\nHandoff:\n%s\n", t.HandoffNote)
-	}
-	for _, c := range t.CoalescedComments {
-		fmt.Fprintf(&p, "\nComment by %s:\n%s\n", c.AuthorName, c.Content)
-	}
-	if t.TriggerCommentContent != "" {
-		fmt.Fprintf(&p, "\nTriggering comment by %s:\n%s\n", t.TriggerAuthorName, t.TriggerCommentContent)
-	}
-	if len(attachments) > 0 {
-		p.WriteString("\nAttachments:\n")
-		for _, a := range attachments {
-			fmt.Fprintf(&p, "- %s\n", a.MountPath)
-		}
-	}
-	return p.String()
 }

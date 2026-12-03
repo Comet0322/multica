@@ -8,6 +8,8 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"slices"
+	"strings"
 	"time"
 )
 
@@ -135,7 +137,7 @@ func (s *Sessions) Advance(ctx context.Context, r *Run, report func(context.Cont
 		return nil
 	}
 	now := time.Now()
-	if now.After(r.Deadline) || (!r.SubmissionDeadline.IsZero() && !r.Started && now.After(r.SubmissionDeadline)) {
+	if now.After(r.Deadline) || (!r.SubmissionDeadline.IsZero() && (!r.Started || r.State == RunContinuing) && now.After(r.SubmissionDeadline)) {
 		if err := s.stopRemote(ctx, r); err != nil {
 			return err
 		}
@@ -146,6 +148,11 @@ func (s *Sessions) Advance(ctx context.Context, r *Run, report func(context.Cont
 	}
 	if r.State == RunCreating {
 		if err := s.reattach(ctx, r); err != nil || r.State == RunFinished {
+			return err
+		}
+	}
+	if r.State == RunInterrupted {
+		if err := s.resume(ctx, r); err != nil || r.State != RunSubmitted {
 			return err
 		}
 	}
@@ -171,7 +178,10 @@ func (s *Sessions) Advance(ctx context.Context, r *Run, report func(context.Cont
 			return err
 		}
 	}
-	return s.poll(ctx, r, report)
+	if err := s.poll(ctx, r, report); err != nil || r.State != RunInterrupted {
+		return err
+	}
+	return s.resume(ctx, r)
 }
 
 // Cancel stops a run's remote session and drops the run. A session that does
@@ -201,11 +211,7 @@ func (s *Sessions) finish(r *Run, failure string) error {
 func (s *Sessions) createRequest(r *Run) map[string]any {
 	var agent any = r.Plan.Agent
 	if len(r.Plan.MCPServers) > 0 {
-		servers := make([]map[string]string, 0, len(r.Plan.MCPServers))
-		for _, m := range r.Plan.MCPServers {
-			servers = append(servers, map[string]string{"type": "url", "name": m.Name, "url": m.URL})
-		}
-		agent = map[string]any{"type": "agent_with_overrides", "id": r.Plan.Agent, "mcp_servers": servers}
+		agent = map[string]any{"type": "agent_with_overrides", "id": r.Plan.Agent, "mcp_servers": mcpServerBodies(r.Plan.MCPServers)}
 	}
 	resources := make([]map[string]string, 0, len(r.Plan.Attachments))
 	for _, a := range r.Plan.Attachments {
@@ -336,11 +342,55 @@ type sessionInfo struct {
 	Agent         json.RawMessage   `json:"agent"`
 	EnvironmentID string            `json:"environment_id"`
 	Metadata      map[string]string `json:"metadata"`
+	VaultIDs      []string          `json:"vault_ids"`
+}
+
+// mcpServerBodies is the wire form of URL MCP servers: a session's agent
+// override at create, and its agent update on a continued session.
+func mcpServerBodies(servers []MCPServer) []map[string]string {
+	bodies := make([]map[string]string, 0, len(servers))
+	for _, m := range servers {
+		bodies = append(bodies, map[string]string{"type": "url", "name": m.Name, "url": m.URL})
+	}
+	return bodies
+}
+
+// sessionMCPServers reads the URL MCP servers a session's agent carries.
+func sessionMCPServers(raw json.RawMessage) []MCPServer {
+	var agent struct {
+		MCPServers []struct {
+			Type string `json:"type"`
+			Name string `json:"name"`
+			URL  string `json:"url"`
+		} `json:"mcp_servers"`
+	}
+	_ = json.Unmarshal(raw, &agent)
+	servers := []MCPServer{}
+	for _, m := range agent.MCPServers {
+		if m.Type == "url" {
+			servers = append(servers, MCPServer{Name: m.Name, URL: m.URL})
+		}
+	}
+	return servers
+}
+
+func sameMCPServers(a, b []MCPServer) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	a, b = slices.Clone(a), slices.Clone(b)
+	order := func(x, y MCPServer) int { return strings.Compare(x.Name+"\x00"+x.URL, y.Name+"\x00"+y.URL) }
+	slices.SortFunc(a, order)
+	slices.SortFunc(b, order)
+	return slices.Equal(a, b)
 }
 
 // continuable reports whether the prior session can take the follow-up: it
 // is idle, no other run uses it, and it was created with the same agent,
-// environment and fingerprint. Anything else starts a new session.
+// environment and fingerprint. Anything else starts a new session. Its MCP
+// servers and task metadata are brought up to the plan's first, which OMA
+// allows on an idle session; the comparison makes that harmless to repeat
+// after a crash.
 func (s *Sessions) continuable(ctx context.Context, r *Run) (bool, error) {
 	for _, other := range s.j.Runs {
 		if other != r && other.SessionID == r.Plan.PriorSession {
@@ -357,7 +407,45 @@ func (s *Sessions) continuable(ctx context.Context, r *Run) (bool, error) {
 	if info.Status != "idle" || sessionAgentID(info.Agent) != r.Plan.Agent || info.EnvironmentID != s.conn.EnvironmentID {
 		return false, nil
 	}
-	return info.Metadata[MetaFingerprint] == r.Plan.Fingerprint, nil
+	if info.Metadata[MetaFingerprint] != r.Plan.Fingerprint {
+		return false, nil
+	}
+	update := map[string]any{}
+	if !sameMCPServers(sessionMCPServers(info.Agent), r.Plan.MCPServers) {
+		update["agent"] = map[string]any{"mcp_servers": mcpServerBodies(r.Plan.MCPServers)}
+	}
+	if patch := metadataPatch(info.Metadata, r.Plan.Metadata); len(patch) > 0 {
+		update["metadata"] = patch
+	}
+	if len(update) == 0 {
+		return true, nil
+	}
+	if err := s.client.call(ctx, http.MethodPost, "/sessions/"+url.PathEscape(r.Plan.PriorSession), update, nil); err != nil {
+		if definitelyRejected(err) {
+			return false, nil
+		}
+		return false, err
+	}
+	return true, nil
+}
+
+// metadataPatch is what turns a session's multica_* metadata into the plan's.
+// The session keeps the task ID it was created for, and OMA's inference proxy
+// and the git gateway resolve the requester and task from it, so a follow-up
+// must set its own. The fingerprint stays: it names how the session was made.
+func metadataPatch(current, want map[string]string) map[string]any {
+	patch := map[string]any{}
+	for k, v := range want {
+		if k != MetaFingerprint && current[k] != v {
+			patch[k] = v
+		}
+	}
+	for k := range current {
+		if _, ok := want[k]; !ok && strings.HasPrefix(k, "multica_") && k != MetaFingerprint {
+			patch[k] = nil
+		}
+	}
+	return patch
 }
 
 // sessionAgentID reads the agent as a bare ID or as an object with an id.
@@ -394,6 +482,29 @@ func (s *Sessions) submit(ctx context.Context, r *Run) error {
 		r.Plan.PriorSession = ""
 	case definitelyRejected(err):
 		return s.finish(r, "OMA rejected the task message: "+err.Error())
+	default:
+		return err
+	}
+	return s.persist()
+}
+
+// resume sends the run's one continuation message after an interrupted turn,
+// in the same session. The intent is persisted first; after an unconfirmed
+// send the message is never resent, so a crash cannot send two.
+func (s *Sessions) resume(ctx context.Context, r *Run) error {
+	r.State = RunContinuing
+	r.SubmissionDeadline = time.Now().Add(s.opts.SubmissionTimeout)
+	if err := s.persist(); err != nil {
+		return err
+	}
+	err := s.client.call(ctx, http.MethodPost, "/sessions/"+url.PathEscape(r.SessionID)+"/events", map[string]any{"events": userMessage(ContinuationPrompt)}, nil)
+	switch {
+	case err == nil:
+		r.State = RunSubmitted
+	case rateLimited(err):
+		r.State, r.SubmissionDeadline, r.RetryAt = RunInterrupted, time.Time{}, time.Now().Add(retryDelay(err))
+	case definitelyRejected(err):
+		return s.finish(r, "OMA rejected the continuation after an interrupted turn: "+err.Error())
 	default:
 		return err
 	}

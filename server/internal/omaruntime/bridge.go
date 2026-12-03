@@ -27,6 +27,9 @@ type BridgeConfig struct {
 	MulticaURL    string
 	MulticaTicket string
 	Conn          Connection
+	// MulticaMCPURL is the Multica server's MCP endpoint as OMA reaches it
+	// (<public URL>/api/mcp); empty attaches no Multica tools to the session.
+	MulticaMCPURL string
 	LoadJournal   func(context.Context) ([]byte, error)
 	SaveJournal   func(context.Context, []byte) error
 	// OnReady runs once the runtime is registered.
@@ -250,22 +253,83 @@ func (b *Bridge) plan(ctx context.Context, t *ClaimedTask) (SessionPlan, error) 
 	if err != nil {
 		return SessionPlan{}, err
 	}
-	var tc TaskContext
-	if t.IssueID != "" {
-		if t.AuthTicket == "" {
-			return SessionPlan{}, fmt.Errorf("claim is missing a task-scoped credential")
-		}
-		var issue struct {
-			Title       string `json:"title"`
-			Description string `json:"description"`
-		}
-		asTask := newClient("Multica", b.multica.base, t.AuthTicket, b.cfg.WorkspaceID)
-		if err := asTask.call(ctx, http.MethodGet, "/api/issues/"+url.PathEscape(t.IssueID), nil, &issue); err != nil {
-			return SessionPlan{}, fmt.Errorf("read issue: %w", err)
-		}
-		tc.IssueTitle, tc.IssueDescription = issue.Title, issue.Description
+	tc := TaskContext{MulticaMCPURL: b.cfg.MulticaMCPURL}
+	if t.IssueID == "" {
+		return BuildPlan(*t, b.cfg.Conn, agent, tc)
+	}
+	if t.AuthTicket == "" {
+		return SessionPlan{}, fmt.Errorf("claim is missing a task-scoped credential")
+	}
+	asTask := newClient("Multica", b.multica.base, t.AuthTicket, b.cfg.WorkspaceID)
+	var issue struct {
+		Title       string `json:"title"`
+		Description string `json:"description"`
+	}
+	if err := asTask.call(ctx, http.MethodGet, "/api/issues/"+url.PathEscape(t.IssueID), nil, &issue); err != nil {
+		return SessionPlan{}, fmt.Errorf("read issue: %w", err)
+	}
+	tc.IssueTitle, tc.IssueDescription = issue.Title, issue.Description
+	var taskContext struct {
+		Requester *struct {
+			ID string `json:"id"`
+		} `json:"requester"`
+	}
+	if err := asTask.call(ctx, http.MethodGet, "/api/task-context", nil, &taskContext); err != nil {
+		return SessionPlan{}, fmt.Errorf("read task context: %w", err)
+	}
+	if taskContext.Requester != nil {
+		tc.RequesterID = taskContext.Requester.ID
+	}
+	// The first pass refuses what the runtime cannot run before anything is
+	// created in OMA, and names the MCP URLs the vault must hold.
+	plan, err := BuildPlan(*t, b.cfg.Conn, agent, tc)
+	if err != nil || len(plan.MCPServers) == 0 {
+		return plan, err
+	}
+	tc.VaultID, err = b.prepareVault(ctx, t, plan.MCPServers)
+	if err != nil {
+		return SessionPlan{}, err
 	}
 	return BuildPlan(*t, b.cfg.Conn, agent, tc)
+}
+
+// prepareVault returns the issue's vault holding the task's token as the
+// bearer of every MCP server. The issue's earlier session names the vault, so
+// a follow-up reuses it; the first run creates it. The bearer is replaced on
+// every run, before anything is submitted, and OMA reads vaults live, so a
+// continued session picks the new token up.
+func (b *Bridge) prepareVault(ctx context.Context, t *ClaimedTask, servers []MCPServer) (string, error) {
+	client := b.sessions.Client()
+	spec := VaultSpec{
+		DisplayName: "Multica " + firstNonEmpty(t.IssueIdentifier, t.IssueID),
+		Metadata:    map[string]string{MetaWorkspaceID: t.WorkspaceID, MetaIssueID: t.IssueID},
+		Ticket:      t.AuthTicket,
+	}
+	for _, s := range servers {
+		spec.URLs = append(spec.URLs, s.URL)
+	}
+	if t.PriorSessionID != "" {
+		id, err := client.SessionVault(ctx, t.PriorSessionID)
+		if err != nil {
+			return "", err
+		}
+		spec.VaultID = id
+	}
+	id, err := client.PrepareVault(ctx, spec)
+	if err != nil {
+		return "", err
+	}
+	b.log.InfoContext(ctx, "OMA vault prepared", "task_id", t.ID, "vault_id", id, "reused", id == spec.VaultID)
+	return id, nil
+}
+
+func firstNonEmpty(values ...string) string {
+	for _, v := range values {
+		if v != "" {
+			return v
+		}
+	}
+	return ""
 }
 
 // stepRun follows the task's Multica status, advances its run and reports

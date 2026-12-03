@@ -23,6 +23,13 @@ const (
 	RunSubmitting RunState = "submitting"
 	// RunSubmitted: OMA has the prompt; events are being read.
 	RunSubmitted RunState = "submitted"
+	// RunInterrupted: the turn ended because OMA's host restarted or the
+	// harness exited (retries_exhausted after "Work run failed"). The one
+	// continuation message is decided and not yet attempted.
+	RunInterrupted RunState = "interrupted"
+	// RunContinuing: the continuation send was not confirmed. It is never
+	// resent; the session's history settles whether it arrived.
+	RunContinuing RunState = "continuing"
 	// RunFinished: the outcome is known and waits for the bridge to report it.
 	RunFinished RunState = "finished"
 )
@@ -59,6 +66,12 @@ type Run struct {
 	// Continued means SessionID is Plan.PriorSession, whose history holds
 	// earlier runs.
 	Continued bool `json:"continued,omitempty"`
+	// Interrupted means this turn's session.error said "Work run failed" with
+	// its retries exhausted; the turn's idle event then decides.
+	Interrupted bool `json:"interrupted,omitempty"`
+	// Resumed means the run's one continuation was decided. A second
+	// interruption fails the run.
+	Resumed bool `json:"resumed,omitempty"`
 	// Started means this run's prompt is in the session's history, so the
 	// events read from here on belong to it.
 	Started bool `json:"started,omitempty"`
@@ -110,7 +123,7 @@ func DecodeJournal(b []byte) (*Journal, error) {
 		seen[r.TaskID] = true
 		switch r.State {
 		case RunPlanned, RunCreating, RunFinished:
-		case RunSessionReady, RunSubmitting, RunSubmitted:
+		case RunSessionReady, RunSubmitting, RunSubmitted, RunInterrupted, RunContinuing:
 			if r.SessionID == "" {
 				return nil, fmt.Errorf("OMA runtime journal has a run without a session ID")
 			}

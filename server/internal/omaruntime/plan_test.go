@@ -146,7 +146,11 @@ func TestFingerprint(t *testing.T) {
 	same("other environment", issueTask(), otherEnv, agent, planContext, false)
 	noGit := planConn
 	noGit.GitGatewayURL = ""
-	same("git MCP removed", issueTask(), noGit, agent, planContext, false)
+	// MCP servers are brought up to date on a continued session, not a reason for a new one.
+	same("git MCP removed", issueTask(), noGit, agent, planContext, true)
+	otherURL := planContext
+	otherURL.MulticaMCPURL = "http://multica.example/api/mcp"
+	same("other Multica MCP URL", issueTask(), planConn, agent, otherURL, true)
 }
 
 func TestBuildPlanRefusals(t *testing.T) {

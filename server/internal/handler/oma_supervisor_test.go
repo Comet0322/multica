@@ -240,3 +240,16 @@ func TestOMAJournalWritesAreFencedByRevisionAndLease(t *testing.T) {
 		}
 	}
 }
+
+func TestOMAMulticaMCPURL(t *testing.T) {
+	for in, want := range map[string]string{
+		"":                            "",
+		"  ":                          "",
+		"https://multica.example.com": "https://multica.example.com/api/mcp",
+		"http://10.0.0.5:8080/":       "http://10.0.0.5:8080/api/mcp",
+	} {
+		if got := omaMulticaMCPURL(in); got != want {
+			t.Errorf("omaMulticaMCPURL(%q) = %q, want %q", in, got, want)
+		}
+	}
+}

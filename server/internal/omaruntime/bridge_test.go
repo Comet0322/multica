@@ -51,8 +51,14 @@ func (f *fakeMultica) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			f.status[task.ID] = "dispatched"
 		}
 		json.NewEncoder(w).Encode(map[string]any{"task": task})
+	case r.URL.Path == "/api/task-context":
+		if !f.authorized(r) {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		json.NewEncoder(w).Encode(map[string]any{"requester": map[string]string{"id": "user-7"}})
 	case len(parts) == 3 && parts[1] == "issues":
-		if r.Header.Get("Authorization") != "Bearer "+f.issueKey {
+		if !f.authorized(r) {
 			w.WriteHeader(http.StatusUnauthorized)
 			return
 		}
@@ -74,6 +80,15 @@ func (f *fakeMultica) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	default:
 		http.NotFound(w, r)
 	}
+}
+
+// authorized accepts the one key a test names, or any task token when none.
+func (f *fakeMultica) authorized(r *http.Request) bool {
+	got := r.Header.Get("Authorization")
+	if f.issueKey == "" {
+		return strings.HasPrefix(got, "Bearer mat_")
+	}
+	return got == "Bearer "+f.issueKey
 }
 
 func (f *fakeMultica) called(call string) []map[string]any {
@@ -101,15 +116,9 @@ func bridgeTask(id string, runtimeConfig string) ClaimedTask {
 	return t
 }
 
-func startBridge(t *testing.T, multicaURL, omaURL string, journal *memJournal) {
+func startBridge(t *testing.T, multicaURL, omaURL string, journal *memJournal, mutate ...func(*BridgeConfig)) {
 	t.Helper()
-	b, err := NewBridge(BridgeConfig{
-		WorkspaceID: testWorkspace, DaemonID: "oma-managed-" + testWorkspace, MulticaURL: multicaURL, MulticaTicket: "mdt_bridge",
-		Conn: testConnection(omaURL), LoadJournal: journal.load, SaveJournal: journal.store, PollInterval: 5 * time.Millisecond,
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
+	b := newTestBridge(t, multicaURL, omaURL, journal, mutate...)
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	go func() { done <- b.Run(ctx) }()
@@ -119,6 +128,22 @@ func startBridge(t *testing.T, multicaURL, omaURL string, journal *memJournal) {
 			t.Errorf("bridge stopped with %v", err)
 		}
 	})
+}
+
+func newTestBridge(t *testing.T, multicaURL, omaURL string, journal *memJournal, mutate ...func(*BridgeConfig)) *Bridge {
+	t.Helper()
+	cfg := BridgeConfig{
+		WorkspaceID: testWorkspace, DaemonID: "oma-managed-" + testWorkspace, MulticaURL: multicaURL, MulticaTicket: "mdt_bridge",
+		Conn: testConnection(omaURL), LoadJournal: journal.load, SaveJournal: journal.store, PollInterval: 5 * time.Millisecond,
+	}
+	for _, m := range mutate {
+		m(&cfg)
+	}
+	b, err := NewBridge(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
 }
 
 func eventually(t *testing.T, what string, cond func() bool) {
