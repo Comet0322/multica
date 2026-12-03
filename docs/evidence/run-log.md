@@ -18,7 +18,7 @@ Branches (Multica fork):
 | 5 | `oma/pr5-mcp` | `../multica-oma-pr5` |
 | e2e | `oma/e2e-harness` | `../multica-oma-e2e` |
 
-Migrations: PR3 685–686, PR5 687, PR7 688.
+Migrations: PR3 685–686, PR5 687–688, PR7 689.
 
 | Time | Step | Result | Predicate moved |
 |---|---|---|---|
@@ -30,3 +30,4 @@ Migrations: PR3 685–686, PR5 687, PR7 688.
 | 2026-12-04 | OMA fork (d) baseline green on kind (`3df05d0`) | OMA SIGTERM mid-turn: new host reconnects via connectReadonly, publishes; turn ends `retries_exhausted` + `session.error` "Work run failed" (retry exhausted); the next message in the same session completes. Launcher PATH default removes the wrapper. Bridge signal for resubmit: that error + stop reason | OMA fork 3/5 (c, e, d-baseline) |
 | 2026-12-04 | OMA fork (d)(2) run survival tried with a keep-runners flag on kind | Runner exits 3 s after OMA stops: Work inputs transport ECONNREFUSED is fatal in the harness runtime (finalization drain-turn). Flag dropped; survival out of scope, recorded as a known limit | Scope settled |
 | 2026-12-04 | PR4 done: `3a6f640cc` (+ evidence), rebased (docs conflict resolved to base) | `GET /api/task-context`, task token or service key + task_id; live run with a real daemon claim; 15 refusal cases tested; credscan 0. Requester = accountable user; repositories = project's `github_repo` resources | PR 2/10 |
+| 2026-12-04 | PR5 done: `b1f4eb93e`..`058fde33a`, rebased | `/api/mcp`, 188 tools from the CLI via subprocess per call; local-input flags never offered; upload intents table (687–688); live: Go SDK client listed tools, commented, set status, token 401 after task end; credscan 0 | PR 3/10 |
