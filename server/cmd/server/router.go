@@ -1869,6 +1869,11 @@ func NewRouterWithOptions(pool *pgxpool.Pool, hub *realtime.Hub, bus *events.Bus
 					r.Get("/vcs/connections", h.ListVCSConnections)
 					r.Get("/qoder", h.GetQoderConnection)
 					r.Get("/qoder/agents", h.ListQoderAgents)
+					// Any member who may create an agent picks the OMA agent to
+					// bind, so the agent list is member-visible like Qoder's.
+					// It returns ids and names only; the connection and its
+					// settings stay admin-only below.
+					r.Get("/open-managed-agents/agents", h.ListOMAAgents)
 					// Custom runtime profiles — listing/reading is member-visible
 					// (the Runtime page renders for everyone; create/edit/delete
 					// are admin-gated below).
@@ -1962,12 +1967,11 @@ func NewRouterWithOptions(pool *pgxpool.Pool, hub *realtime.Hub, bus *events.Bus
 					r.Post("/qoder/stop", h.StopQoderConnection)
 					r.Post("/qoder/resume", h.ResumeQoderConnection)
 					r.Delete("/qoder", h.DisconnectQoderConnection)
-					// Open Managed Agents: the whole connection API is admin-only,
-					// reads included.
+					// Open Managed Agents: the connection API is admin-only,
+					// reads included; only the agent list is member-visible.
 					r.Get("/open-managed-agents", h.GetOMAConnection)
 					r.Put("/open-managed-agents", h.SaveOMAConnection)
 					r.Post("/open-managed-agents/check", h.CheckOMAConnection)
-					r.Get("/open-managed-agents/agents", h.ListOMAAgents)
 					r.Post("/open-managed-agents/stop", h.StopOMAConnection)
 					r.Post("/open-managed-agents/resume", h.ResumeOMAConnection)
 					r.Delete("/open-managed-agents", h.DisconnectOMAConnection)

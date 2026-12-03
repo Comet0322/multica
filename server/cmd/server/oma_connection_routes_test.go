@@ -8,7 +8,8 @@ import (
 )
 
 // Every Open Managed Agents connection route, reads included, is for workspace
-// owners and admins only.
+// owners and admins only, except the list of OMA agents: any member who may
+// create an agent picks the one to bind.
 func TestOMAConnectionRoutesRefuseMembers(t *testing.T) {
 	ctx := context.Background()
 	const slug = "integration-tests-oma-member"
@@ -22,16 +23,8 @@ func TestOMAConnectionRoutesRefuseMembers(t *testing.T) {
 		t.Fatal(err)
 	}
 	base := "/api/workspaces/" + wsID + "/open-managed-agents"
-	for _, route := range []struct{ method, path, body string }{
-		{"GET", base, ""},
-		{"PUT", base, `{"base_url":"http://oma.test/v1","api_key":"k","environment_id":"env_1"}`},
-		{"POST", base + "/check", `{"base_url":"http://oma.test/v1","api_key":"k","environment_id":"env_1"}`},
-		{"GET", base + "/agents", ""},
-		{"POST", base + "/stop", ""},
-		{"POST", base + "/resume", ""},
-		{"DELETE", base, `{}`},
-	} {
-		req, err := http.NewRequest(route.method, testServer.URL+route.path, strings.NewReader(route.body))
+	call := func(method, path, body string) int {
+		req, err := http.NewRequest(method, testServer.URL+path, strings.NewReader(body))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -43,8 +36,23 @@ func TestOMAConnectionRoutesRefuseMembers(t *testing.T) {
 			t.Fatal(err)
 		}
 		resp.Body.Close()
-		if resp.StatusCode != http.StatusForbidden {
-			t.Errorf("%s %s as a member = %d, want 403", route.method, route.path, resp.StatusCode)
+		return resp.StatusCode
+	}
+	// Not connected: the handler answers 409, which a router refusal (403)
+	// would have preempted.
+	if got := call("GET", base+"/agents", ""); got != http.StatusConflict {
+		t.Errorf("GET %s/agents as a member = %d, want 409", base, got)
+	}
+	for _, route := range []struct{ method, path, body string }{
+		{"GET", base, ""},
+		{"PUT", base, `{"base_url":"http://oma.test/v1","api_key":"k","environment_id":"env_1"}`},
+		{"POST", base + "/check", `{"base_url":"http://oma.test/v1","api_key":"k","environment_id":"env_1"}`},
+		{"POST", base + "/stop", ""},
+		{"POST", base + "/resume", ""},
+		{"DELETE", base, `{}`},
+	} {
+		if got := call(route.method, route.path, route.body); got != http.StatusForbidden {
+			t.Errorf("%s %s as a member = %d, want 403", route.method, route.path, got)
 		}
 	}
 	var n int
