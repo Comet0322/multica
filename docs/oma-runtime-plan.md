@@ -9,7 +9,7 @@ The Multica server gains a provider that claims tasks for agents bound to it, ru
 ## Settled before planning
 
 - **The bridge code ports to v0.11.0 by renames only.** Trial on a scratch worktree, 2026-12-04: the server part of `feat/claude-managed-agents` applied onto `security/v0.11.0` with two conflicts (`handler/daemon.go`, `handler/qoder_connection.go`), both the fork's credential-name renames (`token…` → `ticket…`). After four one-identifier fixes `go build ./...` passed; the package's tests failed to compile on the same kind of rename (`daemon.Task.AuthToken`). Measured.
-- **OMA clones repository resources inside the sandbox.** `NodeManagedSessionInputPreparer.prepare` runs the clone through `input.sandbox.exec` (`packages/control-plane-node/src/lib/node-managed-session-inputs.ts:341`), so git traffic leaves from the sandbox pod and the git gateway's sandbox identity applies. Read from code; PR 6's live box confirms it.
+- **Repositories are not mounted.** The agent clones with `git` through the git gateway, from a URL the user gave or one it finds with Multica MCP (`project resource` tools). The sandbox image's system git configuration rewrites each company Git host to the gateway (`insteadOf`), so ordinary URLs work. Decided by the operator, 2026-12-04.
 - **MCP servers can change on a live session.** OMA's session update accepts `agent.mcp_servers` (`packages/managed-agents-api/src/contracts/sessions.ts`, update body). Read from code.
 
 ## Data shapes (first, everything else follows)
@@ -28,7 +28,6 @@ type AgentConfig struct{ OMAAgentID string }
 // What one run needs from OMA, computed purely from the claimed task.
 type SessionPlan struct {
     Agent       string            // OMA agent ID
-    Repos       []Repo            // every repository of the issue's project
     MCPServers  []MCPServer       // multica, git (URL servers only)
     VaultID     string            // the issue's vault; bearer = task token
     Attachments []FileResource    // Multica attachments → OMA files, /data/attachments/...
@@ -36,7 +35,6 @@ type SessionPlan struct {
     Prompt      string
     Fingerprint string            // decides session reuse; excludes the task token
 }
-type Repo struct{ GatewayURL, Branch, MountPath string }
 
 // Journal entry per run, in cloud_agent_connection.journal_encrypted (existing table).
 type Run struct {
@@ -78,9 +76,9 @@ External dependencies, owned by other sessions: OMA fork `6159358` (managed laun
 
 - [ ] Depends on: PR1.
 - [ ] Files: new `server/internal/omaruntime/` (from `claudemanagedruntime`: `http.go`, `events.go`, `state.go`, `claim.go`; new `plan.go`).
-- [ ] Change: the types above; `BuildPlan` as a pure function; Managed Agents client with base URL per connection, in-cluster `http://` allowed; events, reattach after a lost create, interrupt-based cancel, cleanup queue. Dropped: GitHub token files, `github.com`-only, one-repository limit.
+- [ ] Change: the types above; `BuildPlan` as a pure function; Managed Agents client with base URL per connection, in-cluster `http://` allowed; events, reattach after a lost create, interrupt-based cancel, cleanup queue. Dropped: repository resources, GitHub token files, `github.com`-only, one-repository limit.
 - [ ] Result: the package runs a session against a fixture OMA.
-- [ ] Unit: table tests for `BuildPlan` (no repo, several repos, GitLab and Azure DevOps URLs, follow-up keeps fingerprint when only the token changes); client tests on fixtures recorded from the spike's OMA.
+- [ ] Unit: table tests for `BuildPlan` (issue, comment follow-up, attachments; follow-up keeps the fingerprint when only the token changes); client tests on fixtures recorded from the spike's OMA.
 - [ ] Live: against a local OMA (fork `6159358`), create, submit, read to `end_turn`.
 - [ ] Perf: n/a.
 
@@ -118,10 +116,10 @@ External dependencies, owned by other sessions: OMA fork `6159358` (managed laun
 
 - [ ] Depends on: PR3, PR4, PR5; OMA fork; sandbox service on kind.
 - [ ] Files: `server/internal/omaruntime/bridge.go`, `vault.go`, `prompt.go`.
-- [ ] Change: per-issue vault with the task token as bearer for both MCP URLs, replaced at each run; MCP servers on the session; metadata; prompt naming repositories, branches and tools.
+- [ ] Change: per-issue vault with the task token as bearer for both MCP URLs, replaced at each run; MCP servers on the session; metadata; prompt telling the agent to find repositories through Multica MCP and clone with `git`, its branch names and tools.
 - [ ] Result: assigning an issue runs Claude Code in a sandbox pod and moves the issue to `in_review` with the agent's comment.
 - [ ] Unit: vault rotation is idempotent; a crash between vault update and submit replays to one submission.
-- [ ] Live, on kind with sandbox-service and OMA fork: (a) issue → `in_review`, comment posted by the agent through Multica MCP; (b) follow-up comment reuses the session; (c) cancel stops the sandbox's processes; (d) `env` inside the agent's Bash shows no `mat_` token and no provider key; (e) the clone ran in the sandbox (git gateway stand-in logs the sandbox pod's IP); (f) the inference upstream received `x-oma-multica-task-id` (header-echo stand-in for the LLM gateway).
+- [ ] Live, on kind with sandbox-service and OMA fork: (a) issue → `in_review`, comment posted by the agent through Multica MCP; (b) follow-up comment reuses the session; (c) cancel stops the sandbox's processes; (d) `env` inside the agent's Bash shows no `mat_` token and no provider key; (e) the agent lists the project's repositories through Multica MCP, clones one by its ordinary GitLab URL, and the git gateway stand-in logs the sandbox pod's IP; a URL outside the project is refused; (f) the inference upstream received `x-oma-multica-task-id` (header-echo stand-in for the LLM gateway).
 - [ ] Perf: time from assignment to `in_review` for a one-command issue. Baseline: 15 s, the unmodified bridge in stage 2. Fails above 30 s.
 
 ### PR7. Attachments through the bridge

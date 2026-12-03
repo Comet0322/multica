@@ -18,7 +18,7 @@ The bridge between Multica and OMA lives on the Multica side, as a runtime provi
 | OMA changes | Made on the fork `Comet0322/open-managed-agents` (branch `feat/582-opensandbox-managed-launch`, managed launch for the OpenSandbox adapter at `6159358`), not upstream first. |
 | LLM keys | The company LLM gateway keeps each person's key in its own database and picks it from the Multica task ID. OMA's inference proxy adds that ID as a header. |
 | Git | One central git gateway (GitLab and Azure DevOps, both supported) does clone, push and merge requests with a bot account. It identifies the sandbox by where the request comes from, not by a credential (option A below). |
-| Repositories | Every repository bound to the issue's project, all of them, mounted per run. |
+| Repositories | Nothing is mounted. The agent clones with `git` through the git gateway, from a URL the user gave, or one it finds by asking Multica MCP for the current project's repositories (e.g. from a keyword the user gave). The gateway allows only the task's project's repositories. |
 | Multica features | All of them: issue runs, chat, squad leader, attachments, skills, and what agents do today through the `multica` CLI. |
 
 ## Architecture
@@ -62,7 +62,7 @@ flowchart LR
 ```
 
 1. The bridge claims a task: payload, task token (`mat_…`, bound to person, agent, task and workspace; deleted when the task ends), initiator.
-2. It creates an OMA session: the project's repositories (URLs pointing at the git gateway), the issue's vault, MCP servers, metadata `multica_task_id`.
+2. It creates an OMA session: the issue's vault, MCP servers, metadata `multica_task_id`. No repository resources.
 3. OMA allocates a sandbox through the sandbox service; the trusted launcher starts OMA's runner, which starts Claude Code.
 4. Model calls go to OMA's inference proxy with OMA's session token; the proxy forwards to the LLM gateway with the task ID header; the gateway uses the requester's key.
 5. MCP calls go to OMA's MCP proxy, which attaches the vault's bearer (the task token) outside the sandbox: Multica MCP for Multica operations, the git gateway's MCP for merge requests.
@@ -102,7 +102,7 @@ Lifecycle: resume keeps the sandbox ID and metadata, with a new pod, IP and gene
 
 Limits, accepted with "no credential in the sandbox": any process in the sandbox, the agent's tools included, can push to the task's repositories, so the per-task repository list stays tight; and pod IPs are only as unforgeable as the CNI's anti-spoofing, with the mTLS service account check plus a fresh namespace-and-IP lookup as the floor. The gateway must see the real source IP behind its own sidecar (Envoy has it as the downstream remote address; what the application sees depends on the interception mode), to verify in the company mesh.
 
-Clone happens in the sandbox (the URL is the gateway's), so OMA's resource clone needs no credential either: the session's repository resources carry no `authorization_token`, or the bridge clones through a startup step instead (to settle in the implementation).
+The agent clones itself, in the sandbox, with `git`. It uses the repositories' ordinary URLs: the sandbox image's system git configuration rewrites each company Git host to the gateway (`url."https://<git-gateway>/<host>/".insteadOf "https://<host>/"`), so a URL the user pasted or one Multica MCP returned works unchanged. The rewrite is not a credential; the sandbox cannot reach the Git hosts directly anyway. A URL outside the task's project is refused by the gateway.
 
 Why not OMA's own egress: the OpenSandbox adapter does not offer credential egress (`packages/sandbox-adapter-opensandbox/README.md:163`), Node's egress is advisory (`packages/sandbox-egress/src/install.ts:36`), and the managed launch replaces the runner's environment, so its proxy variables would likely not reach git (inference). OMA's placeholder design keeps the token out of the sandbox too, but would need adapter work and still not confine traffic.
 
@@ -116,12 +116,12 @@ Changes against that branch:
 |---|---|
 | Provider | New provider `open_managed_agents`, its connection, Runtimes page and agent picker, beside `claude_managed`. |
 | Connection | Base URL per connection. Accept an in-cluster `http://` OMA (refused today except on loopback, `http.go:101`); allowed by security. |
-| Repositories | All of the project's repositories, each mounted at its own path; remove "one project repository per run" (`prompt.go:88`). GitLab and Azure DevOps URLs through the git gateway; drop the `github.com`-only and GitHub token-file logic. Report every merge request, not one `pr_url`. |
+| Repositories | None mounted: drop repository resources, the one-repository limit (`prompt.go:88`), the `github.com`-only check and GitHub token files. The prompt tells the agent to clone with `git` and to find the project's repositories through Multica MCP. Report every merge request, not one `pr_url`. |
 | Vault | One OMA vault per issue, its bearer (the task token) replaced at the start of each run. OMA reads vaults live on each call, so a follow-up run keeps its session. The task token is left out of the session-reuse fingerprint (metadata `multica_resources` today includes token digests, which would force a new session every run). |
 | MCP | Attach Multica MCP and the git gateway's MCP as URL servers on the session, both with the vault's bearer. |
 | Metadata | `multica_task_id` (read by OMA's inference proxy and by the git gateway path), workspace, issue, requester for audit. |
 | Features | Carry over from the Qoder bridge: chat turns, squad leader turns, attachments in and files out. Custom skills, model and thinking overrides, custom env and args: map to OMA agents and skills where OMA has a counterpart, item by item. |
-| Prompt | Tell the agent its repositories, its branch names and its Multica MCP tools instead of the CLI skills. |
+| Prompt | Tell the agent how to find and clone repositories (Multica MCP, then `git`), its branch names, and its Multica MCP tools instead of the CLI skills. |
 
 Already compatible (spike): session create with metadata, events, `session.status_idle` and stop reasons, `env_`/`vlt_`/`agent_` ID formats on OMA's Node server.
 
@@ -140,7 +140,7 @@ Agents use the `multica` CLI today with `MULTICA_TOKEN`, the task token. With no
 
 | CLI | Replacement |
 |---|---|
-| `repo checkout` | Dropped. Repositories come only through the git gateway: the bridge mounts the project's repositories, and any other clone goes to the git gateway, which checks it. |
+| `repo checkout` | Dropped. The agent clones with `git` through the git gateway, which checks it. `project resource` (listing the project's repositories) stays a tool. |
 | Attachment download | The bridge (below). |
 | Attachment upload, `skill import` from a directory | The bridge (below). |
 
@@ -202,7 +202,7 @@ Three agent sessions, one repository each; the lead session coordinates.
 ## Plan
 
 1. Backport `feat/claude-managed-agents` onto `security/v0.11.0`; build; tests; credscan.
-2. Provider `open_managed_agents`: connection, base URL, lease-row supervisor, multiple repositories, per-issue vault, MCP attachment, metadata.
+2. Provider `open_managed_agents`: connection, base URL, lease-row supervisor, per-issue vault, MCP attachment, metadata.
 3. Multica fork: task context API, Multica MCP.
 4. OMA fork: inference proxy metadata header.
 5. Sandbox service: `GET /v1/resolve` and a dedicated service account in the OMA runtime's pod template. git gateway: accept that service account, resolve the source IP, check the task's repositories, push and MR rules.
