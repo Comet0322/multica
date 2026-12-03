@@ -140,9 +140,17 @@ Agents use the `multica` CLI today with `MULTICA_TOKEN`, the task token. With no
 
 | CLI | Replacement |
 |---|---|
-| `repo checkout` | Not a tool. The bridge mounts the project's repositories; for another one the agent runs `git clone` against the git gateway, which checks it. |
-| Attachment download | The tool returns the content (small files), or the bridge places attachments under `/data/attachments` before the run. |
-| Attachment upload, `skill import` from a directory | The tool takes the content (base64, size-limited), or the agent writes to the session's outputs and the bridge moves them to Multica. |
+| `repo checkout` | Dropped. Repositories come only through the git gateway: the bridge mounts the project's repositories, and any other clone goes to the git gateway, which checks it. |
+| Attachment download | The bridge (below). |
+| Attachment upload, `skill import` from a directory | The bridge (below). |
+
+**Attachments through the bridge.** The bridge runs server-side and can reach both Multica and OMA, so it moves files; neither side's credentials enter the sandbox.
+
+- *Into the sandbox, before a run:* the bridge reads the issue's, comment's or chat message's attachments with the task token, uploads them to OMA's Files API and attaches them as `file` session resources under `/data/attachments/` (the Qoder bridge's pattern with Qoder Files).
+- *Into the sandbox, during a run:* a Multica MCP tool returns a small attachment's content inline. Session resources attached mid-run may only appear at the next turn (OMA applies resource changes at turn or restart boundaries), so larger files wait for the next turn.
+- *Out of the sandbox:* the agent writes the file under `/mnt/session/outputs/` and calls a Multica MCP tool (e.g. `attachment_upload(path, target)`) that records the intent: which file, attached to which issue, comment or reply. OMA collects outputs when the turn finalizes (`GET /v1/sessions/:id/outputs`); the bridge then uploads each recorded file to Multica with the task token and attaches it. No size limit beyond Multica's, no content through the model. Files written to outputs without a recorded intent are not uploaded.
+- *Skill import from a directory:* the same outbound path, with a skill as the target.
+- Uploads appear when the turn ends, not at the moment the tool is called; the tool's reply says so.
 
 - **Built-in skills** (`server/internal/service/builtin_skills`, e.g. `multica-platform`) describe CLI commands; the bridge's prompt carries them rewritten to the tool names.
 - **Dependency:** the fork has no MCP library today; add one (preferably the official `github.com/modelcontextprotocol/go-sdk`), listed among the fork's changes and covered by the security scan.
