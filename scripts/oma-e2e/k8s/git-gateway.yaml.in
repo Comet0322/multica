@@ -1,0 +1,63 @@
+# git gateway stand-in in its own namespace, plus the egress rule that lets
+# sandbox pods reach it. Placeholders @...@ are filled by up.sh; secrets come
+# from the Secret git-gateway-secrets that up.sh creates from files.
+apiVersion: v1
+kind: Namespace
+metadata: {name: @E2E_NS@}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: git-gateway, namespace: @E2E_NS@}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: git-gateway}}
+  template:
+    metadata:
+      labels: {app: git-gateway}
+      annotations: {oma-e2e/script-sha: "@SCRIPT_SHA@"}
+    spec:
+      securityContext: {runAsNonRoot: true, runAsUser: 1000, seccompProfile: {type: RuntimeDefault}}
+      containers:
+        - name: git-gateway
+          image: node:22-slim
+          imagePullPolicy: IfNotPresent
+          command: ["node", "/app/git-gateway.mjs"]
+          ports: [{name: http, containerPort: 8080}]
+          env:
+            - {name: GIT_HOSTS, value: "@GIT_HOST@"}
+            - {name: UPSTREAM, value: "@UPSTREAM@"}
+            - {name: SANDBOX_API, value: "http://sandbox-service.sandbox-system.svc:8080"}
+            - {name: SANDBOX_NAMESPACES, value: "@SANDBOX_NS@"}
+            - {name: OMA_API, value: "@OMA_API@"}
+            - {name: MULTICA_API, value: "@MULTICA_API@"}
+            - {name: TASK_CONTEXT_FAKE, value: "@TASK_CONTEXT_FAKE@"}
+          readinessProbe: {httpGet: {path: /healthz, port: http}, periodSeconds: 2}
+          securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: ["ALL"]}}
+          volumeMounts:
+            - {name: app, mountPath: /app}
+            - {name: secrets, mountPath: /secrets, readOnly: true}
+      volumes:
+        - {name: app, configMap: {name: git-gateway-script}}
+        - {name: secrets, secret: {secretName: git-gateway-secrets, defaultMode: 0400}}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: @GIT_GW_SVC@, namespace: @E2E_NS@}
+spec:
+  selector: {app: git-gateway}
+  ports: [{name: http, port: 8080, targetPort: http}]
+---
+# Additive to sandbox-service's own policy: sandbox pods may also reach the
+# git gateway (and nothing else new).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: oma-e2e-git-gateway-egress, namespace: @SANDBOX_NS@}
+spec:
+  podSelector:
+    matchLabels: {app.kubernetes.io/managed-by: sandbox-service}
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: @E2E_NS@}}
+          podSelector: {matchLabels: {app: git-gateway}}
+      ports: [{port: 8080, protocol: TCP}]
