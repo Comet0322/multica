@@ -1,0 +1,124 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Open Managed Agents runtime architecture</title>
+<style>
+  body{margin:0;padding:12px;background:var(--background,#fff);color:var(--foreground,#171717);font-family:var(--font-sans,system-ui,sans-serif)}
+  svg{width:100%;height:auto;display:block}
+  .zone{fill:none;stroke:var(--border,#d4d4d4);stroke-width:1.2}
+  .zlabel{fill:var(--muted-foreground,#737373);font-size:12px;font-weight:600}
+  .box{fill:var(--card,#fafafa);stroke:var(--foreground,#171717);stroke-opacity:.35;stroke-width:1.2}
+  .hl{stroke:var(--chart-1,#2563eb);stroke-opacity:1;stroke-width:1.8}
+  .t{fill:var(--card-foreground,#171717);font-size:12.5px;font-weight:600}
+  .s{fill:var(--muted-foreground,#737373);font-size:10.5px}
+  .a{fill:none;stroke-width:1.4}
+  .k0{stroke:var(--foreground,#171717);stroke-opacity:.55}
+  .k1{stroke:var(--chart-1,#2563eb)}
+  .k2{stroke:var(--chart-2,#16a34a)}
+  .k3{stroke:var(--chart-3,#d97706)}
+  .k4{stroke:var(--chart-4,#9333ea)}
+  .num{fill:var(--foreground,#171717);font-size:11px;font-weight:700}
+  .lbl{fill:var(--foreground,#171717);font-size:10.5px}
+  .bound{fill:none;stroke:var(--destructive,#dc2626);stroke-width:1.5;stroke-dasharray:7 5}
+  .blabel{fill:var(--destructive,#dc2626);font-size:12px;font-weight:600}
+  .legend{font-size:12px;line-height:1.65;margin-top:8px}
+  .legend b{font-weight:600}
+  .sw{display:inline-block;width:22px;height:0;border-top:2px solid;vertical-align:middle;margin-right:6px}
+</style></head><body>
+<svg viewBox="0 0 1090 720" role="img" aria-label="Multica on Open Managed Agents architecture, version 2">
+  <defs>
+    <marker id="m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="context-stroke"/></marker>
+  </defs>
+
+  <rect class="zone" x="20" y="40" width="270" height="430" rx="10"/>
+  <text class="zlabel" x="32" y="60">Multica（fork, v0.11.0）</text>
+  <rect class="zone" x="320" y="40" width="320" height="380" rx="10"/>
+  <text class="zlabel" x="332" y="60">OMA（Comet0322 fork，已 push）</text>
+  <rect class="zone" x="690" y="40" width="380" height="270" rx="10"/>
+  <text class="zlabel" x="702" y="60">公司服務 / 外部</text>
+  <rect class="bound" x="320" y="520" width="750" height="180" rx="10"/>
+  <text class="blabel" x="332" y="540">Sandbox pod（SA oma-sandbox）：只有 OMA session token，沒有其他 key</text>
+
+  <!-- Multica -->
+  <rect class="box" x="40" y="80" width="230" height="50" rx="7"/>
+  <text class="t" x="52" y="101">Issues · 任務佇列</text><text class="s" x="52" y="118">簽發 task token（mat_）</text>
+  <rect class="box hl" x="40" y="160" width="230" height="64" rx="7"/>
+  <text class="t" x="52" y="182">Open Managed Agents provider</text><text class="s" x="52" y="199">bridge · lease 表選 leader</text><text class="s" x="52" y="214">vault 輪替 · 中斷時補一則續跑訊息</text>
+  <rect class="box hl" x="40" y="270" width="230" height="64" rx="7"/>
+  <text class="t" x="52" y="292">Task context API</text><text class="s" x="52" y="309">task token，或 service key + task_id</text><text class="s" x="52" y="324">→ 發起人、project、repos</text>
+  <rect class="box hl" x="40" y="380" width="230" height="64" rx="7"/>
+  <text class="t" x="52" y="402">Multica MCP（/api/mcp）</text><text class="s" x="52" y="419">CLI 的 188 個指令 → tool</text><text class="s" x="52" y="434">附件上傳記錄意圖，輪末由 bridge 搬</text>
+
+  <!-- OMA -->
+  <rect class="box" x="340" y="80" width="280" height="50" rx="7"/>
+  <text class="t" x="352" y="101">Sessions API · Environment Work</text><text class="s" x="352" y="118">metadata multica_task_id</text>
+  <rect class="box" x="340" y="148" width="280" height="44" rx="7"/>
+  <text class="t" x="352" y="167">Vault（每個 issue 一個）</text><text class="s" x="352" y="183">兩個 MCP URL 的 bearer = task token</text>
+  <rect class="box hl" x="340" y="212" width="280" height="50" rx="7"/>
+  <text class="t" x="352" y="233">Inference proxy</text><text class="s" x="352" y="250">+ x-oma-multica-task-id（model card 模板）</text>
+  <rect class="box" x="340" y="282" width="280" height="50" rx="7"/>
+  <text class="t" x="352" y="303">MCP proxy</text><text class="s" x="352" y="320">在 sandbox 外附上 vault bearer</text>
+  <rect class="box hl" x="340" y="352" width="280" height="50" rx="7"/>
+  <text class="t" x="352" y="373">OpenSandbox adapter</text><text class="s" x="352" y="390">managed launch · metadata oma-session-id</text>
+
+  <!-- company -->
+  <rect class="box" x="710" y="80" width="170" height="58" rx="7"/>
+  <text class="t" x="722" y="102">LLM gateway</text><text class="s" x="722" y="119">自己的 DB：task id → 發起人 key</text>
+  <rect class="box" x="905" y="80" width="150" height="58" rx="7"/>
+  <text class="t" x="917" y="104">模型供應商</text><text class="s" x="917" y="121">Anthropic</text>
+  <rect class="box" x="710" y="200" width="170" height="76" rx="7"/>
+  <text class="t" x="722" y="222">git gateway</text><text class="s" x="722" y="239">smart HTTP + MR MCP</text><text class="s" x="722" y="254">bot 帳號 · 只放行 project repos</text><text class="s" x="722" y="269">push 只准 multica/*</text>
+  <rect class="box" x="905" y="200" width="150" height="76" rx="7"/>
+  <text class="t" x="917" y="230">GitLab</text><text class="t" x="917" y="250">Azure DevOps</text>
+
+  <!-- sandbox-service + pod -->
+  <rect class="box hl" x="40" y="560" width="240" height="64" rx="7"/>
+  <text class="t" x="52" y="582">sandbox-service</text><text class="s" x="52" y="599">OpenSandbox API · execd · gateway</text><text class="s" x="52" y="614">/v1/resolve（namespace + IP → sandbox）</text>
+  <rect class="box" x="340" y="580" width="200" height="60" rx="7"/>
+  <text class="t" x="352" y="602">managed launcher</text><text class="s" x="352" y="619">root 擁有 · 補預設 PATH</text>
+  <rect class="box" x="570" y="580" width="210" height="60" rx="7"/>
+  <text class="t" x="582" y="602">OMA work runner</text><text class="s" x="582" y="619">Work secret 不傳給 agent</text>
+  <rect class="box hl" x="810" y="580" width="245" height="60" rx="7"/>
+  <text class="t" x="822" y="602">Claude Code（claude-agent-acp）</text><text class="s" x="822" y="619">git insteadOf → git gateway</text>
+
+  <!-- 1 claim -->
+  <path class="a k0" d="M155 130 V158" marker-end="url(#m)"/>
+  <text class="num" x="162" y="149">1</text>
+  <!-- 2 / 8 -->
+  <path class="a k0" d="M270 185 H305 V105 H338" marker-start="url(#m)" marker-end="url(#m)"/>
+  <text class="num" x="294" y="150">2 · 8</text>
+  <!-- 3 allocate -->
+  <path class="a k0" d="M340 378 H300 V490 H120 V558" marker-end="url(#m)"/>
+  <text class="num" x="126" y="512">3</text>
+  <path class="a k0" d="M280 610 H338" marker-end="url(#m)"/>
+  <path class="a k0" d="M540 610 H568" marker-end="url(#m)"/>
+  <path class="a k0" d="M780 610 H808" marker-end="url(#m)"/>
+  <!-- 4 model -->
+  <path class="a k1" d="M850 580 V505 H650 V237 H622" marker-end="url(#m)"/>
+  <text class="num" x="856" y="565">4</text>
+  <path class="a k1" d="M620 226 H680 V109 H708" marker-end="url(#m)"/>
+  <path class="a k1" d="M880 109 H903" marker-end="url(#m)"/>
+  <!-- 5 MCP -->
+  <path class="a k2" d="M905 580 V495 H660 V307 H622" marker-end="url(#m)"/>
+  <text class="num" x="911" y="565">5</text>
+  <path class="a k2" d="M620 296 H692 V230 H708" marker-end="url(#m)"/>
+  <path class="a k2" d="M340 318 H312 V412 H272" marker-end="url(#m)"/>
+  <!-- 6 git -->
+  <path class="a k3" d="M985 580 V296 H805 V278" marker-end="url(#m)"/>
+  <text class="num" x="991" y="565">6</text>
+  <path class="a k3" d="M880 238 H903" marker-end="url(#m)"/>
+  <!-- 7 identity chain -->
+  <path class="a k4" d="M735 276 V475 H200 V558" marker-end="url(#m)"/>
+  <text class="num" x="742" y="465">7a</text>
+  <path class="a k4" d="M770 200 V150 H640 V120 H622" marker-end="url(#m)"/>
+  <text class="num" x="776" y="170">7b</text>
+  <path class="a k4" d="M840 200 V24 H10 V300 H38" marker-end="url(#m)"/>
+  <text class="num" x="420" y="20">7c</text><text class="lbl" x="440" y="20">service key + task_id 查 task 的 repos</text>
+</svg>
+<div class="legend">
+  <div><b>1</b> bridge 領任務，拿到 task token 與發起人。<b>2</b> 建 OMA session：每個 issue 一個 vault、兩個 URL MCP、metadata <code>multica_task_id</code>；不掛 repo。<b>3</b> OMA 透過 sandbox-service 開 pod，launcher 啟動 runner，runner 啟動 Claude Code。<b>8</b> bridge 輪詢事件、回寫 Multica；被中斷的那一輪只補一則續跑訊息，不重送原 prompt。</div>
+  <div><span class="sw" style="border-color:var(--chart-1,#2563eb)"></span><b>4 模型</b>：Claude Code 用 OMA token 打 inference proxy，proxy 依 model card 模板加上 task id header，LLM gateway 換成發起人的 key。</div>
+  <div><span class="sw" style="border-color:var(--chart-2,#16a34a)"></span><b>5 MCP</b>：OMA 的 MCP proxy 在 sandbox 外附上 task token，呼叫 Multica MCP（取代 CLI）或 git gateway 的 MR MCP。</div>
+  <div><span class="sw" style="border-color:var(--chart-3,#d97706)"></span><b>6 git</b>：agent 用 Multica MCP 查 repo（或用使用者給的 URL），直接跑 <code>git</code>；映像檔的 insteadOf 把公司 git 網址導到 git gateway，不帶任何憑證。</div>
+  <div><span class="sw" style="border-color:var(--chart-4,#9333ea)"></span><b>7 git gateway 認人</b>：a 驗 mTLS SA 是 <code>oma-sandbox</code>，用來源 IP 呼叫 <code>/v1/resolve</code> 得到 sandbox 和 <code>oma-session-id</code>；b 從 OMA session 讀 <code>multica_task_id</code>；c 用 service key 查 task 的 project repos，只放行這些。</div>
+  <div style="margin-top:6px">藍框＝這次新做或改的部分。key 的位置：bot key 只在 git gateway；發起人的 LLM key 只在 LLM gateway 的 DB；task token 只在 OMA vault；resolver key 和 task-context service key 只在 git gateway。</div>
+</div>
+</body></html>
