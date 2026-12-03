@@ -15,6 +15,8 @@ Branches (Multica fork):
 | base | `feat/oma-runtime-v0.11.0` | `../multica-oma-runtime` |
 | 1–3 | `oma/pr1-plumbing`, `oma/pr2-omaruntime`, `oma/pr3-provider` | `../multica-oma-pr123` |
 | 6 | `oma/pr6-run` | `../multica-oma-pr6` |
+| 7 | `oma/pr7-attachments` | `../multica-oma-pr7` |
+| 8 | `oma/pr8-chat` | `../multica-oma-pr8` |
 | 9 | `oma/pr9-ui` | `../multica-oma-pr9` |
 | 4 | `oma/pr4-task-context` | `../multica-oma-pr4` |
 | 5 | `oma/pr5-mcp` | `../multica-oma-pr5` |
@@ -42,3 +44,5 @@ Migrations: PR3 685–686, PR5 687–688, PR7 689.
 | 2026-12-04 | Stack PR1→PR5 on `oma/pr5-mcp` (PR4, PR5 rebased; migrate map conflict resolved; `make sqlc` no drift; build ok). PR6 and PR9 started on Sonnet (operator's call) | | |
 | 2026-12-04 | Harness on kind, direct mode (`oma/e2e-harness` `75e428bf2`; OMA `677997517`, resolve `5239cac`) | PASS a (12 s, limit 30), b (session reuse), d (no `mat_`/provider/OMA key in agent env), e (gateway allows project repo from the sandbox pod IP, refuses other), f (task id header on every LLM request). FAIL c: interrupt accepted but session stays running, child survives | Blocker found |
 | 2026-12-04 | Sent to OMA fork owner: interrupt regression (blocker); deleted/idle sessions keep their sandbox (capacity) | | |
+| 2026-12-04 | PR6 done: `85755d180` (+ evidence) | Vault per issue and agent (two static bearers, rotated at claim, never journaled); MCP servers on the session; follow-ups patch session metadata to the new task; one continuation on an interrupted turn (unit-tested on recorded shapes; real check on kind). Live, Pi on LiteBox: issue → in_review 7 s with the agent's own MCP comment and status; 3 follow-ups on one session, bearer digest matched each running task; no `mat_` in any OMA/Multica/stand-in log | PR 6/10 |
+| 2026-12-04 | PR7 and PR8 started in parallel (Sonnet) | | |
