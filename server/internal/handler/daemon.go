@@ -67,8 +67,8 @@ func (h *Handler) requireDaemonWorkspaceAccess(w http.ResponseWriter, r *http.Re
 			writeError(w, http.StatusNotFound, "not found")
 			return false
 		}
-		if strings.HasPrefix(middleware.DaemonIDFromContext(r.Context()), "qoder-managed-") {
-			allowed, err := h.qoderCredentialAllowed(r, workspaceID, middleware.DaemonIDFromContext(r.Context()))
+		if isManagedDaemonID(middleware.DaemonIDFromContext(r.Context())) {
+			allowed, err := h.managedCredentialAllowed(r, workspaceID, middleware.DaemonIDFromContext(r.Context()))
 			if err != nil {
 				writeError(w, http.StatusServiceUnavailable, "runtime authorization unavailable")
 				return false
@@ -121,8 +121,9 @@ func (h *Handler) daemonHiddenProjects(w http.ResponseWriter, r *http.Request, w
 //     per task for Remote MCP, so "same workspace" is far too wide. A daemon_id
 //     can be re-registered by another member once its runtimes are deleted,
 //     so the token must also be bound to the runtime's current owner;
-//     unbound tokens are accepted only for Qoder-managed daemons, whose
-//     tokens are governed by their cloud_agent_connection instead.
+//     unbound tokens are accepted only for managed daemons (server-run
+//     cloud agent bridges), whose tokens are governed by their
+//     cloud_agent_connection instead.
 //   - User credential (PAT / JWT / mcn_): the caller must be the runtime's
 //     owner. A NULL owner fails closed; ownerless rows are only reachable by
 //     a daemon token for their own daemon.
@@ -137,7 +138,7 @@ func daemonRuntimeBindingAllowed(r *http.Request, daemonID pgtype.Text, ownerID 
 			strings.TrimSpace(daemonID.String) == "" || daemonID.String != ticketDaemonID {
 			return false
 		}
-		if isQoderManagedDaemonID(ticketDaemonID) {
+		if isManagedDaemonID(ticketDaemonID) {
 			return true
 		}
 		ticketOwnerID := middleware.DaemonTokenOwnerIDFromContext(ctx)
@@ -147,10 +148,10 @@ func daemonRuntimeBindingAllowed(r *http.Request, daemonID pgtype.Text, ownerID 
 	return userID != "" && ownerID.Valid && uuidToString(ownerID) == userID
 }
 
-// isQoderManagedDaemonID reports the reserved daemon_id namespace of the
-// server-run Qoder bridge.
-func isQoderManagedDaemonID(daemonID string) bool {
-	return strings.HasPrefix(daemonID, "qoder-managed-")
+// isManagedDaemonID reports the reserved daemon_id namespaces of the
+// server-run cloud agent bridges.
+func isManagedDaemonID(daemonID string) bool {
+	return middleware.ManagedDaemonProvider(daemonID) != ""
 }
 
 // requireDaemonRuntimeAuthorized combines workspace access with the runtime
@@ -304,8 +305,8 @@ func (h *Handler) verifyDaemonWorkspaceAccess(r *http.Request, workspaceID strin
 		}
 		// Same revocation rule as requireDaemonWorkspaceAccess; an
 		// unavailable check skips the item rather than allowing it.
-		if daemonID := middleware.DaemonIDFromContext(r.Context()); strings.HasPrefix(daemonID, "qoder-managed-") {
-			allowed, err := h.qoderCredentialAllowed(r, workspaceID, daemonID)
+		if daemonID := middleware.DaemonIDFromContext(r.Context()); isManagedDaemonID(daemonID) {
+			allowed, err := h.managedCredentialAllowed(r, workspaceID, daemonID)
 			return err == nil && allowed
 		}
 		return true
@@ -635,15 +636,17 @@ func (h *Handler) DaemonRegister(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusForbidden, "daemon identity mismatch")
 		return
 	}
-	// Qoder-managed daemon tokens are exempt from the owner binding below,
-	// so the exemption is granted only after the token is proven to belong to
-	// a live cloud_agent_connection — unconditionally, not just when the body
-	// declares a qoder_cloud runtime (MUL-8154 review round 4). Pre-upgrade
-	// tokens under this prefix were issued for ordinary runtimes and carry no
-	// such binding. The bridge only ever registers one built-in qoder_cloud
-	// runtime, so anything else under this namespace is refused too.
-	if ticketDaemonID := middleware.DaemonIDFromContext(r.Context()); ticketDaemonID != "" && isQoderManagedDaemonID(ticketDaemonID) {
-		allowed, err := h.qoderCredentialAllowed(r, req.WorkspaceID, req.DaemonID)
+	// Managed daemon tokens are exempt from the owner binding below, so the
+	// exemption is granted only after the token is proven to belong to a live
+	// cloud_agent_connection of the provider its prefix reserves —
+	// unconditionally, not just when the body declares that provider's
+	// runtime (MUL-8154 review round 4). Pre-upgrade tokens under these
+	// prefixes were issued for ordinary runtimes and carry no such binding. A
+	// bridge only ever registers one built-in runtime of its provider, so
+	// anything else under its namespace is refused too.
+	if ticketDaemonID := middleware.DaemonIDFromContext(r.Context()); ticketDaemonID != "" && isManagedDaemonID(ticketDaemonID) {
+		managedProvider := middleware.ManagedDaemonProvider(ticketDaemonID)
+		allowed, err := h.managedCredentialAllowed(r, req.WorkspaceID, req.DaemonID)
 		if err != nil {
 			writeError(w, http.StatusServiceUnavailable, "runtime authorization unavailable")
 			return
@@ -653,22 +656,22 @@ func (h *Handler) DaemonRegister(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if len(req.FailedProfiles) > 0 {
-			writeError(w, http.StatusForbidden, "managed runtime registration must be a single qoder_cloud runtime")
+			writeError(w, http.StatusForbidden, "managed runtime registration must be a single "+managedProvider+" runtime")
 			return
 		}
 		for _, rt := range req.Runtimes {
-			if normalizeProvider(rt.Type) != "qoder_cloud" || strings.TrimSpace(rt.ProfileID) != "" {
-				writeError(w, http.StatusForbidden, "managed runtime registration must be a single qoder_cloud runtime")
+			if normalizeProvider(rt.Type) != managedProvider || strings.TrimSpace(rt.ProfileID) != "" {
+				writeError(w, http.StatusForbidden, "managed runtime registration must be a single "+managedProvider+" runtime")
 				return
 			}
 		}
 	}
 	for _, rt := range req.Runtimes {
-		if normalizeProvider(rt.Type) != "qoder_cloud" {
+		if !middleware.IsManagedProvider(normalizeProvider(rt.Type)) {
 			continue
 		}
 		if middleware.DaemonIDFromContext(r.Context()) != "" {
-			allowed, err := h.qoderCredentialAllowed(r, req.WorkspaceID, req.DaemonID)
+			allowed, err := h.managedCredentialAllowed(r, req.WorkspaceID, req.DaemonID)
 			if err != nil || !allowed {
 				writeError(w, http.StatusForbidden, "managed runtime credential required")
 				return
@@ -687,11 +690,11 @@ func (h *Handler) DaemonRegister(w http.ResponseWriter, r *http.Request) {
 
 	// Verify workspace access and resolve owner.
 	//   - User credential (PAT/JWT): membership check; the member is the owner.
-	//   - Non-Qoder daemon token: the owner the token is bound to (MUL-8154).
+	//   - Ordinary daemon token: the owner the token is bound to (MUL-8154).
 	//     The same pre-check and SQL fence apply, so a token issued for one
 	//     owner cannot rewrite a runtime another member re-registered under
 	//     this daemon_id. Unbound tokens (pre-588) are refused.
-	//   - Qoder-managed daemon token: ownerID stays zero (COALESCE keeps the
+	//   - Managed daemon token: ownerID stays zero (COALESCE keeps the
 	//     existing owner); the credential was checked against its
 	//     cloud_agent_connection above.
 	// mergeOwnerID is set only for user credentials: daemon tokens never
@@ -702,7 +705,7 @@ func (h *Handler) DaemonRegister(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusNotFound, "workspace not found")
 			return
 		}
-		if !isQoderManagedDaemonID(req.DaemonID) {
+		if !isManagedDaemonID(req.DaemonID) {
 			ticketOwner := middleware.DaemonTokenOwnerIDFromContext(r.Context())
 			if ticketOwner == "" {
 				writeError(w, http.StatusForbidden, "daemon credential is not bound to a runtime owner")
@@ -723,10 +726,10 @@ func (h *Handler) DaemonRegister(w http.ResponseWriter, r *http.Request) {
 		ownerID = member.UserID
 		mergeOwnerID = member.UserID
 
-		// The Qoder-managed namespace is reserved for the server's bridge
-		// and its daemon token, which is not owner-bound; a member must not
-		// be able to own a runtime that token would reach (MUL-8154).
-		if isQoderManagedDaemonID(req.DaemonID) {
+		// The managed namespaces are reserved for the server's bridges and
+		// their daemon tokens, which are not owner-bound; a member must not
+		// be able to own a runtime such a token would reach (MUL-8154).
+		if isManagedDaemonID(req.DaemonID) {
 			writeError(w, http.StatusForbidden, "reserved daemon_id")
 			return
 		}
