@@ -23,3 +23,4 @@ Migrations: PR3 685–686, PR5 687, PR7 688.
 | Time | Step | Result | Predicate moved |
 |---|---|---|---|
 | 2026-12-04 | Plan committed; owners assigned; PR1, PR4, PR5 started | | |
+| 2026-12-04 | OMA fork: (c) `93c3bcf`, (e) `92c0d27` done; (d) design call | Lead decided: land clean-fail-and-retry first (bridge resubmits once in the same session); then try runner survival behind `OPENMA_WORK_KEEP_RUNNERS_ON_STOP=1`, timeboxed | OMA fork 2/5 fixes |

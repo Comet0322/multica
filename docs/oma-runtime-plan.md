@@ -116,7 +116,7 @@ External dependencies, owned by other sessions: OMA fork `6159358` (managed laun
 
 - [ ] Depends on: PR3, PR4, PR5; OMA fork; sandbox service on kind.
 - [ ] Files: `server/internal/omaruntime/bridge.go`, `vault.go`, `prompt.go`.
-- [ ] Change: per-issue vault with the task token as bearer for both MCP URLs, replaced at each run; MCP servers on the session; metadata; prompt telling the agent to find repositories through Multica MCP and clone with `git`, its branch names and tools.
+- [ ] Change: a turn that fails with `retries_exhausted` because OMA restarted is resubmitted once in the same session (the session survives; the OMA fork makes the failure clean); per-issue vault with the task token as bearer for both MCP URLs, replaced at each run; MCP servers on the session; metadata; prompt telling the agent to find repositories through Multica MCP and clone with `git`, its branch names and tools.
 - [ ] Result: assigning an issue runs Claude Code in a sandbox pod and moves the issue to `in_review` with the agent's comment.
 - [ ] Unit: vault rotation is idempotent; a crash between vault update and submit replays to one submission.
 - [ ] Live, on kind with sandbox-service and OMA fork: (a) issue → `in_review`, comment posted by the agent through Multica MCP; (b) follow-up comment reuses the session; (c) cancel stops the sandbox's processes; (d) `env` inside the agent's Bash shows no `mat_` token and no provider key; (e) the agent lists the project's repositories through Multica MCP, clones one by its ordinary GitLab URL, and the git gateway stand-in logs the sandbox pod's IP; a URL outside the project is refused; (f) the inference upstream received `x-oma-multica-task-id` (header-echo stand-in for the LLM gateway).
