@@ -14,21 +14,27 @@ import (
 	"time"
 )
 
-// Client speaks the Managed Agents API of one OMA connection.
+// Client speaks the Managed Agents API of one OMA connection, or, built by
+// newMulticaClient, the Multica daemon API the bridge reports to.
 type Client struct {
 	base, ticket string
-	http         *http.Client
+	// service names the API in errors.
+	service string
+	// workspaceID, when set, is sent as X-Workspace-ID.
+	workspaceID string
+	http        *http.Client
 }
 
-// APIError is a non-2xx answer from OMA. It never carries the response body
-// or URL, which may echo credentials or task content.
+// APIError is a non-2xx answer. It never carries the response body or URL,
+// which may echo credentials or task content.
 type APIError struct {
-	Status int
+	Service string
+	Status  int
 	// RetryAfter is the server's Retry-After hint; zero when absent or unparsable.
 	RetryAfter time.Duration
 }
 
-func (e *APIError) Error() string { return fmt.Sprintf("OMA API returned HTTP %d", e.Status) }
+func (e *APIError) Error() string { return fmt.Sprintf("%s API returned HTTP %d", e.Service, e.Status) }
 
 // NewClient builds a client for an OMA base URL such as http://oma:8787/v1.
 // Plain http is accepted on any host: in-cluster traffic is protected by the mesh.
@@ -40,10 +46,14 @@ func NewClient(baseURL, apiTicket string) (*Client, error) {
 	if strings.TrimSpace(apiTicket) == "" {
 		return nil, fmt.Errorf("OMA API key is required")
 	}
-	return &Client{base: base, ticket: apiTicket, http: &http.Client{
+	return newClient("OMA", base, apiTicket, ""), nil
+}
+
+func newClient(service, base, ticket, workspaceID string) *Client {
+	return &Client{base: base, ticket: ticket, service: service, workspaceID: workspaceID, http: &http.Client{
 		Timeout:       30 * time.Second,
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
-	}}, nil
+	}}
 }
 
 func apiBase(raw string) (string, error) {
@@ -67,10 +77,13 @@ func (c *Client) call(ctx context.Context, method, path string, in, out any) err
 	}
 	req, err := http.NewRequestWithContext(ctx, method, c.base+path, body)
 	if err != nil {
-		return fmt.Errorf("build OMA request: %w", err)
+		return fmt.Errorf("build %s request: %w", c.service, err)
 	}
 	req.Header.Set("Authorization", "Bearer "+c.ticket)
 	req.Header.Set("Accept", "application/json")
+	if c.workspaceID != "" {
+		req.Header.Set("X-Workspace-ID", c.workspaceID)
+	}
 	if in != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
@@ -79,22 +92,22 @@ func (c *Client) call(ctx context.Context, method, path string, in, out any) err
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
-		return fmt.Errorf("OMA API transport failed")
+		return fmt.Errorf("%s API transport failed", c.service)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return &APIError{Status: resp.StatusCode, RetryAfter: parseRetryAfter(resp.Header.Get("Retry-After"), time.Now())}
+		return &APIError{Service: c.service, Status: resp.StatusCode, RetryAfter: parseRetryAfter(resp.Header.Get("Retry-After"), time.Now())}
 	}
 	b, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseBytes+1))
 	if err != nil {
-		return fmt.Errorf("read OMA response failed")
+		return fmt.Errorf("read %s response failed", c.service)
 	}
 	if len(b) > maxResponseBytes {
-		return fmt.Errorf("OMA response exceeds 8 MiB")
+		return fmt.Errorf("%s response exceeds 8 MiB", c.service)
 	}
 	if out != nil {
 		if err := json.Unmarshal(b, out); err != nil {
-			return fmt.Errorf("invalid OMA JSON response")
+			return fmt.Errorf("invalid %s JSON response", c.service)
 		}
 	}
 	return nil
@@ -168,4 +181,38 @@ func (c *Client) checkIdentity(ctx context.Context, prefix, id, name string) err
 		return fmt.Errorf("validate %s: unexpected resource identity", name)
 	}
 	return nil
+}
+
+// Agent is an OMA agent as the agent picker shows it.
+type Agent struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
+// maxAgentPages bounds ListAgents; a workspace's agents fit in far fewer.
+const maxAgentPages = 10
+
+// ListAgents lists the agents the key can read, newest first.
+func (c *Client) ListAgents(ctx context.Context) ([]Agent, error) {
+	q := url.Values{"limit": {"100"}}
+	agents := []Agent{}
+	for range maxAgentPages {
+		var page struct {
+			Data     []Agent `json:"data"`
+			NextPage *string `json:"next_page"`
+		}
+		if err := c.call(ctx, http.MethodGet, "/agents?"+q.Encode(), nil, &page); err != nil {
+			return nil, fmt.Errorf("list OMA agents: %w", err)
+		}
+		for _, a := range page.Data {
+			if a.ID != "" {
+				agents = append(agents, Agent{ID: a.ID, Name: a.Name})
+			}
+		}
+		if page.NextPage == nil || *page.NextPage == "" || *page.NextPage == q.Get("page") {
+			return agents, nil
+		}
+		q.Set("page", *page.NextPage)
+	}
+	return agents, nil
 }

@@ -115,6 +115,18 @@ func (s *Sessions) Start(taskID string, plan SessionPlan) (*Run, error) {
 	return r, s.persist()
 }
 
+// Refuse records a task the runtime cannot run as a finished, failed run, so
+// it is reported like any other. Refusing a task that already has a run
+// returns that run unchanged.
+func (s *Sessions) Refuse(taskID, failure string) (*Run, error) {
+	if r := s.j.find(taskID); r != nil {
+		return r, nil
+	}
+	r := &Run{TaskID: taskID, State: RunFinished, Failure: failure, Plan: SessionPlan{Metadata: map[string]string{MetaTaskID: taskID}}}
+	s.j.Runs = append(s.j.Runs, r)
+	return r, s.persist()
+}
+
 // Advance moves a run as far as OMA allows now: continue or create its
 // session, submit its prompt, then report its new events until it finishes.
 // An error leaves the run to be advanced again later.
