@@ -1736,6 +1736,13 @@ func NewRouterWithOptions(pool *pgxpool.Pool, hub *realtime.Hub, bus *events.Bus
 		r.Post("/tasks/{taskId}/session", h.PinTaskSession)
 	})
 
+	// Task context for external services that act on a running task's behalf
+	// (git gateway, Multica MCP). Besides a task token it accepts a service key
+	// from MULTICA_TASK_CONTEXT_SERVICE_KEYS, which no other route accepts.
+	taskContextKeys := handler.ParseTaskContextServiceKeys(os.Getenv("MULTICA_TASK_CONTEXT_SERVICE_KEYS"))
+	r.With(handler.TaskContextAuth(taskContextKeys, middleware.Auth(queries, patCache, cloudPATVerifier, cfSigner))).
+		Get("/api/task-context", h.GetTaskContext)
+
 	// Public Plugin Action API. This is the stable, globally versioned contract
 	// exposed on the Plugin API origin. It accepts only mpi_/mpc_ bearer tokens;
 	// browser sessions use the bridge group below and cannot cross this trust
