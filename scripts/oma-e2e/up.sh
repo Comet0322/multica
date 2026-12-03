@@ -12,7 +12,7 @@
 # Rerunnable: each step reuses what is already there.
 . "$(dirname "$0")/lib.sh"
 
-MULTICA_SRC=$SIBLINGS/multica-oma-runtime
+MULTICA_SRC=${OMA_E2E_MULTICA:-$SIBLINGS/multica-oma-runtime}
 TAKE_KIND=0
 for a in "$@"; do
 	case $a in
@@ -201,6 +201,9 @@ MULTICA_VCS_SECRET_KEY=$(secret_b64 multica-vcs-key)
 MULTICA_DEV_VERIFICATION_CODE=888888
 FRONTEND_ORIGIN=http://localhost:$MULTICA_PORT
 MULTICA_APP_URL=http://localhost:$MULTICA_PORT
+# PR6: Multica MCP for OMA sessions is <MULTICA_PUBLIC_URL>/api/mcp; OMA's MCP
+# proxy runs on the host, so loopback reaches it.
+MULTICA_PUBLIC_URL=http://127.0.0.1:$MULTICA_PORT
 MULTICA_TASK_CONTEXT_SERVICE_KEYS=$(printf '%s' "$TC_KEY" | sha256sum | cut -d' ' -f1)
 EOF
 )

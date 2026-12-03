@@ -134,12 +134,21 @@ run_task() {
 case $SCEN in
 a)
 	tok=e2e-ok-$RANDOM
-	run_task "Run \`echo $tok\` with your Bash tool and reply with its output only."
+	if [ $DIRECT = 1 ]; then
+		run_task "Run \`echo $tok\` with your Bash tool and reply with its output only."
+	else
+		# The token reaches the issue only if the agent posts it through Multica MCP:
+		# its final reply (which the bridge posts too) is just "done".
+		run_task "Run \`echo $tok\` with your Bash tool. Then use the Multica MCP tool that adds a comment to this issue to post a comment whose whole text is that output. Then reply with the single word done."
+	fi
 	msg=$(last_message "$SID"); ev "agent: ${msg:0:200}"
 	if [ $DIRECT = 0 ]; then
 		st=$(multica GET "/api/issues/$ISSUE_ID" | jq -r .status); ev "issue status $st"
-		c=$(multica GET "/api/issues/$ISSUE_ID/comments" | jq -r '[.[] | select(.author_type=="agent")] | last | .content // ""'); ev "agent comment: ${c:0:200}"
-		[ "$st" = in_review ] && [[ $c == *"$tok"* ]] || fail "issue not in_review with the agent's comment"
+		cs=$(multica GET "/api/issues/$ISSUE_ID/comments" | jq -c '[.[] | select(.author_type=="agent") | .content[0:120]]'); ev "agent comments: $cs"
+		via_mcp=$(echo "$cs" | jq -r --arg t "$tok" '[.[] | select(contains($t))] | length')
+		ev "comments carrying the token (posted through Multica MCP): $via_mcp"
+		[ "$st" = in_review ] || fail "issue not in_review"
+		[ "$via_mcp" -ge 1 ] || fail "no agent comment through Multica MCP"
 	else
 		[ "$STOP" = end_turn ] && [[ $msg == *"$tok"* ]] || fail "turn did not end with the token"
 	fi
