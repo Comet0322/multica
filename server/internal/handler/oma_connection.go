@@ -500,3 +500,27 @@ func (h *Handler) validateOMAAgentConfig(ctx context.Context, ws pgtype.UUID, ra
 	defer cancel()
 	return client.CheckAgent(ctx, binding.OMAAgentID)
 }
+
+// validateOMAModel checks that the workspace's OMA has the model a Multica
+// agent names, so an agent that would fail every run is not saved. OMA keeps
+// a model as a model card, found by the model's ID.
+func (h *Handler) validateOMAModel(ctx context.Context, ws pgtype.UUID, model string) error {
+	cfg, _, _, _, err := h.readOMASettings(ctx, uuidToString(ws))
+	if err != nil {
+		return fmt.Errorf("connect Open Managed Agents before choosing a model for an agent on it")
+	}
+	client, err := omaruntime.NewClient(cfg.BaseURL, cfg.APITicket)
+	if err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+	ok, err := client.HasModel(ctx, model)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return fmt.Errorf("Open Managed Agents has no model %q; use the ID of a model card in the OMA workspace, or clear the model to keep the OMA agent's own", model)
+	}
+	return nil
+}

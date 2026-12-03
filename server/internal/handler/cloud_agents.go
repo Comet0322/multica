@@ -2,6 +2,7 @@ package handler
 
 import (
 	"context"
+	"strings"
 
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/multica-ai/multica/server/internal/omaruntime"
@@ -33,4 +34,13 @@ func (h *Handler) validateCloudAgentConfig(ctx context.Context, provider string,
 		return h.validateOMAAgentConfig(ctx, ws, raw)
 	}
 	return validateQoderAgentConfig(raw)
+}
+
+// validateCloudAgentModel checks the model an agent on a cloud agent
+// provider names, where the provider can say whether it has it.
+func (h *Handler) validateCloudAgentModel(ctx context.Context, provider string, ws pgtype.UUID, model string) error {
+	if provider != omaruntime.Provider || strings.TrimSpace(model) == "" {
+		return nil
+	}
+	return h.validateOMAModel(ctx, ws, model)
 }

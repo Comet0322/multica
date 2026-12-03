@@ -21,6 +21,8 @@ type fakeMultica struct {
 	calls    []string
 	bodies   map[string][]map[string]any
 	issueKey string
+	// claimCaps is the X-Client-Capabilities of each claim.
+	claimCaps []string
 }
 
 func newFakeMultica(t *testing.T) (*fakeMultica, *httptest.Server) {
@@ -44,6 +46,7 @@ func (f *fakeMultica) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case r.URL.Path == "/api/daemon/heartbeat":
 		w.Write([]byte(`{}`))
 	case r.URL.Path == "/api/daemon/runtimes/"+testRuntime+"/tasks/claim":
+		f.claimCaps = append(f.claimCaps, r.Header.Get("X-Client-Capabilities"))
 		var task *ClaimedTask
 		if len(f.queue) > 0 {
 			task = &f.queue[0]

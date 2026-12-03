@@ -153,7 +153,7 @@ Agents use the `multica` CLI today with `MULTICA_TOKEN`, the task token. With no
 - *Skill import from a directory:* the same outbound path, with a skill as the target.
 - Uploads appear when the turn ends, not at the moment the tool is called; the tool's reply says so.
 
-- **Built-in skills** (`server/internal/service/builtin_skills`, e.g. `multica-platform`) describe CLI commands; the bridge's prompt carries them rewritten to the tool names.
+- **Skills and overrides** (PR10). The agent's skills, built-in ones included (`server/internal/service/builtin_skills`, e.g. `multica-platform`), go to OMA as skills, not into the prompt: each is a package uploaded once per content digest and pinned on the session next to the OMA agent's own skills, so a skill loads only when used. They still say `multica ...`; the prompt's one note maps a command to the tool of that name. The agent's model and thinking level become the session's model and effort. Only the settings a local CLI takes are refused, at save and at run, each named: custom env, custom args, per-agent or workspace MCP servers, service tier.
 - **Dependency:** the fork has no MCP library today; add one (preferably the official `github.com/modelcontextprotocol/go-sdk`), listed among the fork's changes and covered by the security scan.
 
 ## OMA side (fork)

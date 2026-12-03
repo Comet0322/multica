@@ -199,19 +199,21 @@ func (h *Handler) ListQoderEnvironments(w http.ResponseWriter, r *http.Request) 
 
 // qoderOverrides lists per-agent execution settings the cloud agent bridges
 // refuse at run time (see qoderruntime.prepare and omaruntime.BuildPlan);
-// saving them would create an agent that fails every task.
+// saving them would create an agent that fails every task. Open Managed
+// Agents takes skills, model and thinking level, and refuses the rest.
 type qoderOverrides struct {
 	skills, customEnv, customArgs     int
 	mcpConfig                         json.RawMessage
+	mcpServers                        int // workspace MCP servers bound to the agent
 	model, thinkingLevel, serviceTier string
 }
 
 func (o qoderOverrides) validate(provider string) error {
+	if provider == omaruntime.Provider {
+		return omaruntime.AgentSettings{CustomEnv: o.customEnv, CustomArgs: o.customArgs, MCPConfig: o.mcpConfig, MCPServers: o.mcpServers, ServiceTier: o.serviceTier}.Refusal()
+	}
 	mcp := strings.TrimSpace(string(o.mcpConfig))
-	if o.skills > 0 || o.customEnv > 0 || o.customArgs > 0 || (mcp != "" && mcp != "null" && mcp != "{}") || o.model != "" || o.thinkingLevel != "" || o.serviceTier != "" {
-		if provider == omaruntime.Provider {
-			return fmt.Errorf("agents on Open Managed Agents take skills, tools and model from the OMA agent; remove them from this agent")
-		}
+	if o.skills > 0 || o.customEnv > 0 || o.customArgs > 0 || o.mcpServers > 0 || (mcp != "" && mcp != "null" && mcp != "{}") || o.model != "" || o.thinkingLevel != "" || o.serviceTier != "" {
 		return fmt.Errorf("Qoder agents take skills, tools, credentials and model from the Qoder Agent; remove them from this agent")
 	}
 	return nil

@@ -1,6 +1,10 @@
 package omaruntime
 
-import "encoding/json"
+import (
+	"encoding/json"
+	"fmt"
+	"strings"
+)
 
 // ClaimedTask is the part of Multica's claim payload the runtime reads. Keep
 // this HTTP boundary independent of the local daemon and its CLI.
@@ -43,8 +47,19 @@ type ClaimedAgent struct {
 	RuntimeConfig json.RawMessage   `json:"runtime_config,omitempty"`
 }
 
+// ClaimedSkill is a skill of the agent as the claim carries it in full. A
+// built-in skill the server ships has no ID.
 type ClaimedSkill struct {
-	ID string `json:"id"`
+	ID          string             `json:"id"`
+	Name        string             `json:"name"`
+	Description string             `json:"description,omitempty"`
+	Content     string             `json:"content"`
+	Files       []ClaimedSkillFile `json:"files,omitempty"`
+}
+
+type ClaimedSkillFile struct {
+	Path    string `json:"path"`
+	Content string `json:"content"`
 }
 
 type ClaimedComment struct {
@@ -52,16 +67,39 @@ type ClaimedComment struct {
 	Content    string `json:"content"`
 }
 
-// hasOverrides reports Multica execution settings the runtime cannot honour
-// yet. Built-in platform skills have no ID and are not overrides.
-func (a *ClaimedAgent) hasOverrides() bool {
-	for _, s := range a.Skills {
-		if s.ID != "" {
-			return true
-		}
+// AgentSettings are the Multica agent settings that name something a local
+// agent CLI takes, which OMA's sandbox cannot honour. Skills, model and
+// thinking level are not here: they reach the session.
+type AgentSettings struct {
+	CustomEnv, CustomArgs int
+	// MCPConfig is the agent's own MCP configuration, workspace servers
+	// bound to it included.
+	MCPConfig json.RawMessage
+	// MCPServers counts the workspace MCP servers bound to the agent, which
+	// a claim folds into MCPConfig.
+	MCPServers  int
+	ServiceTier string
+}
+
+// Refusal names the first setting the runtime cannot honour and what to do,
+// or is nil. The message is the one a save shows and a run fails with.
+func (s AgentSettings) Refusal() error {
+	if s.CustomEnv > 0 {
+		return fmt.Errorf("custom environment variables are not supported by Open Managed Agents: the sandbox takes no per-agent environment, and a value there would be a credential in the sandbox; remove them from this agent")
 	}
-	mcp := string(a.McpConfig)
-	return len(a.SkillRefs) > 0 || len(a.CustomEnv) > 0 || len(a.CustomArgs) > 0 ||
-		(mcp != "" && mcp != "null" && mcp != "{}") ||
-		a.Model != "" || a.ThinkingLevel != "" || a.ServiceTier != ""
+	if s.CustomArgs > 0 {
+		return fmt.Errorf("custom arguments are not supported by Open Managed Agents: they are command-line flags of a local agent CLI, and the OMA agent chooses its own harness; remove them from this agent")
+	}
+	if mcp := strings.TrimSpace(string(s.MCPConfig)); s.MCPServers > 0 || mcp != "" && mcp != "null" && mcp != "{}" {
+		return fmt.Errorf("per-agent MCP configuration is not supported by Open Managed Agents: its sessions take only the URL MCP servers the runtime attaches (Multica and the git gateway); remove the MCP configuration and any workspace MCP servers from this agent")
+	}
+	if s.ServiceTier != "" {
+		return fmt.Errorf("service tier is not supported by Open Managed Agents: it is a Codex setting; clear it on this agent")
+	}
+	return nil
+}
+
+// settings reads what the claim carries of an agent's CLI-only settings.
+func (a *ClaimedAgent) settings() AgentSettings {
+	return AgentSettings{CustomEnv: len(a.CustomEnv), CustomArgs: len(a.CustomArgs), MCPConfig: a.McpConfig, ServiceTier: a.ServiceTier}
 }

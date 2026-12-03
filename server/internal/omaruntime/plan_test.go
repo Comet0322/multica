@@ -162,9 +162,21 @@ func TestBuildPlanRefusals(t *testing.T) {
 		"connected apps": func(t *ClaimedTask, _ *AgentConfig, _ *TaskContext) {
 			t.ConnectedApps = []json.RawMessage{[]byte(`{}`)}
 		},
-		"model override":  func(t *ClaimedTask, _ *AgentConfig, _ *TaskContext) { t.Agent.Model = "opus" },
-		"custom skill":    func(t *ClaimedTask, _ *AgentConfig, _ *TaskContext) { t.Agent.Skills = []ClaimedSkill{{ID: "s1"}} },
-		"custom env":      func(t *ClaimedTask, _ *AgentConfig, _ *TaskContext) { t.Agent.CustomEnv = map[string]string{"A": "b"} },
+		"custom env":  func(t *ClaimedTask, _ *AgentConfig, _ *TaskContext) { t.Agent.CustomEnv = map[string]string{"A": "b"} },
+		"custom args": func(t *ClaimedTask, _ *AgentConfig, _ *TaskContext) { t.Agent.CustomArgs = []string{"--x"} },
+		"MCP config": func(t *ClaimedTask, _ *AgentConfig, _ *TaskContext) {
+			t.Agent.McpConfig = json.RawMessage(`{"mcpServers":{"a":{}}}`)
+		},
+		"service tier": func(t *ClaimedTask, _ *AgentConfig, _ *TaskContext) { t.Agent.ServiceTier = "fast" },
+		"skill by reference": func(t *ClaimedTask, _ *AgentConfig, _ *TaskContext) {
+			t.Agent.SkillRefs = []json.RawMessage{[]byte(`{}`)}
+		},
+		"unknown effort": func(t *ClaimedTask, _ *AgentConfig, _ *TaskContext) {
+			t.Agent.Model, t.Agent.ThinkingLevel = "m", "turbo"
+		},
+		"effort with no model anywhere": func(t *ClaimedTask, _ *AgentConfig, c *TaskContext) {
+			t.Agent.ThinkingLevel, c.agentRead = "high", true
+		},
 		"no OMA agent":    func(_ *ClaimedTask, a *AgentConfig, _ *TaskContext) { a.OMAAgentID = "" },
 		"bad MCP URL":     func(_ *ClaimedTask, _ *AgentConfig, c *TaskContext) { c.MulticaMCPURL = "http://u:p@multica/mcp" },
 		"file without ID": func(_ *ClaimedTask, _ *AgentConfig, c *TaskContext) { c.Attachments = []UploadedFile{{Filename: "a"}} },
@@ -175,10 +187,84 @@ func TestBuildPlanRefusals(t *testing.T) {
 			t.Errorf("%s: accepted", name)
 		}
 	}
-	task := issueTask()
-	task.Agent.Skills = []ClaimedSkill{{}} // built-in platform skill
-	if _, err := BuildPlan(task, planConn, agent, planContext); err != nil {
-		t.Errorf("built-in skill refused: %v", err)
+}
+
+// Each refused setting is named in its message, the same one a save shows.
+func TestUnsupportedSettingsAreNamed(t *testing.T) {
+	for want, s := range map[string]AgentSettings{
+		"custom environment variables": {CustomEnv: 1},
+		"custom arguments":             {CustomArgs: 2},
+		"per-agent MCP configuration":  {MCPConfig: json.RawMessage(`{"a":1}`)},
+		"service tier":                 {ServiceTier: "fast"},
+	} {
+		if err := s.Refusal(); err == nil || !strings.HasPrefix(err.Error(), want) || !strings.Contains(err.Error(), "remove") && !strings.Contains(err.Error(), "clear") {
+			t.Errorf("%s: refusal = %v", want, err)
+		}
+	}
+	for _, s := range []AgentSettings{{}, {MCPConfig: json.RawMessage(`{}`)}, {MCPConfig: json.RawMessage(`null`)}} {
+		if err := s.Refusal(); err != nil {
+			t.Errorf("%+v refused: %v", s, err)
+		}
+	}
+}
+
+func TestBuildPlanTakesSkillsAndModel(t *testing.T) {
+	agent := AgentConfig{OMAAgentID: "agent_1"}
+	ctx := planContext
+	ctx.Skills = []SkillRef{{"custom", "skill_1", "v1"}}
+	ctx.BaseSkills = []SkillRef{{"anthropic", "pdf", "1"}}
+	ctx.AgentModelID = "agent-model"
+	build := func(mutate func(*ClaimedTask)) SessionPlan {
+		task := issueTask()
+		mutate(&task)
+		plan, err := BuildPlan(task, planConn, agent, ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return plan
+	}
+	plain := build(func(*ClaimedTask) {})
+	if plain.Model != nil || len(plain.Skills) != 1 || len(plain.BaseSkills) != 1 {
+		t.Fatalf("plain plan = %+v", plain)
+	}
+	if p := build(func(t *ClaimedTask) { t.Agent.Model = "claude-opus" }); p.Model == nil || *p.Model != (ModelOverride{ID: "claude-opus"}) {
+		t.Errorf("model = %+v", p.Model)
+	}
+	if p := build(func(t *ClaimedTask) { t.Agent.Model, t.Agent.ThinkingLevel = "claude-opus", "xhigh" }); *p.Model != (ModelOverride{ID: "claude-opus", Effort: "xhigh"}) {
+		t.Errorf("model and effort = %+v", p.Model)
+	}
+	if p := build(func(t *ClaimedTask) { t.Agent.ThinkingLevel = "low" }); *p.Model != (ModelOverride{ID: "agent-model", Effort: "low"}) {
+		t.Errorf("effort alone keeps the OMA agent's model: %+v", p.Model)
+	}
+	quick := issueTask()
+	quick.IssueID, quick.QuickCreatePrompt = "", "make a thing"
+	if p, err := BuildPlan(quick, planConn, agent, ctx); err != nil || len(p.Skills) != 0 {
+		t.Errorf("quick-create takes skills: %+v, %v", p.Skills, err)
+	}
+
+	// A new skill version or another model is a new session, not a follow-up.
+	base := plain.Fingerprint
+	other := ctx
+	other.Skills = []SkillRef{{"custom", "skill_1", "v2"}}
+	if p, _ := BuildPlan(issueTask(), planConn, agent, other); p.Fingerprint == base {
+		t.Error("a new skill version kept the fingerprint")
+	}
+	if p := build(func(t *ClaimedTask) { t.Agent.Model = "claude-opus" }); p.Fingerprint == base {
+		t.Error("a model override kept the fingerprint")
+	}
+	other = ctx
+	other.BaseSkills = nil
+	if p, _ := BuildPlan(issueTask(), planConn, agent, other); p.Fingerprint != base {
+		t.Error("the OMA agent's own skills changed the fingerprint")
+	}
+	other = ctx
+	other.Skills = []SkillRef{{"custom", "skill_2", "v1"}, {"custom", "skill_1", "v1"}}
+	reordered := ctx
+	reordered.Skills = []SkillRef{{"custom", "skill_1", "v1"}, {"custom", "skill_2", "v1"}}
+	a, _ := BuildPlan(issueTask(), planConn, agent, other)
+	b, _ := BuildPlan(issueTask(), planConn, agent, reordered)
+	if a.Fingerprint != b.Fingerprint {
+		t.Error("skill order changed the fingerprint")
 	}
 }
 

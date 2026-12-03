@@ -30,6 +30,8 @@ func omaTestServer(t *testing.T) *httptest.Server {
 		switch r.URL.Path {
 		case "/v1/environments/env_ok":
 			w.Write([]byte(`{"id":"env_ok"}`))
+		case "/v1/models/claude-opus":
+			w.Write([]byte(`{"id":"claude-opus"}`))
 		case "/v1/agents/agent_ok":
 			w.Write([]byte(`{"id":"agent_ok"}`))
 		case "/v1/agents":
@@ -246,7 +248,7 @@ func TestOMAAgentBindingIsValidatedWithOMA(t *testing.T) {
 
 	create("oma-no-binding", nil).Want(400)
 	create("oma-unknown-agent", map[string]any{"runtime_config": map[string]any{"oma_agent_id": "agent_missing"}}).Want(400)
-	create("oma-model-override", map[string]any{"runtime_config": map[string]any{"oma_agent_id": "agent_ok"}, "model": "claude-sonnet"}).Want(400)
+	create("oma-unknown-model", map[string]any{"runtime_config": map[string]any{"oma_agent_id": "agent_ok"}, "model": "claude-sonnet"}).Want(400)
 	var created struct {
 		ID string `json:"id"`
 	}
@@ -258,6 +260,76 @@ func TestOMAAgentBindingIsValidatedWithOMA(t *testing.T) {
 	update(map[string]any{"runtime_config": map[string]any{"oma_agent_id": "agent_missing"}}).Want(400)
 	update(map[string]any{"model": "claude-sonnet"}).Want(400)
 	update(map[string]any{"description": "still bound"}).Want(200)
+}
+
+// What an OMA agent can keep of Multica's agent settings reaches the session
+// (skills, model, thinking level); what it cannot is refused where it is
+// saved, with a message that names the setting.
+func TestOMAAgentOverridesAreMappedOrRefused(t *testing.T) {
+	oma := omaConnectionFixture(t)
+	saveOMA(t, omaBody(oma.URL+"/v1")).Want(200)
+	runtimeID := dbfx.Runtime(t, "OMA overrides runtime", testutil.Cols{"provider": "open_managed_agents"})
+	binding := map[string]any{"oma_agent_id": "agent_ok"}
+	create := func(name string, extra map[string]any) *testutil.Response {
+		dbfx.Cleanup(t, `DELETE FROM agent WHERE workspace_id=$1 AND name=$2`, testWorkspaceID, name)
+		body := map[string]any{"name": name, "runtime_id": runtimeID, "runtime_config": binding}
+		for k, v := range extra {
+			body[k] = v
+		}
+		return testutil.Call(t, testHandler.CreateAgent, newRequest(http.MethodPost, "/api/agents", body))
+	}
+	refused := func(w *testutil.Response, setting string) {
+		t.Helper()
+		w.Want(400)
+		if !strings.HasPrefix(w.Body.String(), `{"error":"`+setting) {
+			t.Errorf("refusal does not name %q: %s", setting, w.Body.String())
+		}
+	}
+
+	// Create.
+	refused(create("oma-env", map[string]any{"custom_env": map[string]string{"A": "b"}}), "custom environment variables")
+	refused(create("oma-args", map[string]any{"custom_args": []string{"--x"}}), "custom arguments")
+	refused(create("oma-mcp", map[string]any{"mcp_config": map[string]any{"mcpServers": map[string]any{"a": map[string]any{"url": "http://x"}}}}), "per-agent MCP configuration")
+	refused(create("oma-tier", map[string]any{"service_tier": "fast"}), "service tier")
+	create("oma-empty-mcp", map[string]any{"mcp_config": map[string]any{}}).Want(http.StatusCreated)
+	create("oma-bad-effort", map[string]any{"model": "claude-opus", "thinking_level": "turbo"}).Want(400)
+	var created struct {
+		ID string `json:"id"`
+	}
+	create("oma-model-and-effort", map[string]any{"model": "claude-opus", "thinking_level": "high"}).Want(http.StatusCreated).JSON(&created)
+	// An effort alone keeps the OMA agent's own model.
+	create("oma-effort-only", map[string]any{"thinking_level": "low"}).Want(http.StatusCreated)
+
+	// Update, and the settings the agent already has.
+	update := func(body map[string]any) *testutil.Response {
+		return testutil.Call(t, testHandler.UpdateAgent, withURLParam(newRequest(http.MethodPut, "/api/agents/"+created.ID, body), "id", created.ID))
+	}
+	update(map[string]any{"model": "claude-opus", "thinking_level": "xhigh"}).Want(200)
+	update(map[string]any{"model": "claude-gone"}).Want(400)
+	update(map[string]any{"thinking_level": "turbo"}).Want(400)
+	refused(update(map[string]any{"custom_args": []string{"--x"}}), "custom arguments")
+	refused(update(map[string]any{"mcp_config": map[string]any{"mcpServers": map[string]any{"a": map[string]any{"url": "http://x"}}}}), "per-agent MCP configuration")
+	refused(update(map[string]any{"service_tier": "fast"}), "service tier")
+
+	// Skills are the Multica agent's to have.
+	skillID := insertHandlerTestSkill(t, "oma-skill", "Answer BANANA-7.")
+	setSkills := testutil.Call(t, testHandler.SetAgentSkills, withURLParam(newRequest(http.MethodPut, "/api/agents/"+created.ID+"/skills", map[string]any{"skill_ids": []string{skillID}}), "id", created.ID))
+	setSkills.Want(http.StatusOK)
+	addSkill := testutil.Call(t, testHandler.AddAgentSkills, withURLParam(newRequest(http.MethodPost, "/api/agents/"+created.ID+"/skills/add", map[string]any{"skill_ids": []string{skillID}}), "id", created.ID))
+	addSkill.Want(http.StatusOK)
+
+	// Environment variables and workspace MCP servers are saved apart from the agent.
+	env := testutil.Call(t, testHandler.UpdateAgentEnv, withURLParam(newRequest(http.MethodPut, "/api/agents/"+created.ID+"/env", map[string]any{"custom_env": map[string]string{"A": "b"}}), "id", created.ID))
+	refused(env, "custom environment variables")
+	serverID := createWorkspaceMcpServerForTest(t, "oma-refused-server", `{"url":"https://linear.example"}`)
+	bind := testutil.Call(t, testHandler.AddAgentMcpServer, withURLParam(newRequest(http.MethodPost, "/api/agents/"+created.ID+"/mcp-servers", map[string]any{"server_id": serverID}), "id", created.ID))
+	refused(bind, "per-agent MCP configuration")
+
+	// Moving an agent that has a workspace MCP server onto OMA is refused too.
+	other := dbfx.Agent(t, "OMA moved agent", testRuntimeID, testutil.Cols{})
+	dbfx.Exec(t, `INSERT INTO agent_mcp_server (agent_id, server_id) VALUES ($1, $2)`, other, serverID)
+	move := testutil.Call(t, testHandler.UpdateAgent, withURLParam(newRequest(http.MethodPut, "/api/agents/"+other, map[string]any{"runtime_id": runtimeID, "runtime_config": binding}), "id", other))
+	refused(move, "per-agent MCP configuration")
 }
 
 // Quick-create, squad quick-create and chat reach an agent on OMA: the bridge

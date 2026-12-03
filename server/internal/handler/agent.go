@@ -1563,6 +1563,10 @@ func (h *Handler) CreateAgent(w http.ResponseWriter, r *http.Request) {
 			writeError(w, 400, err.Error())
 			return
 		}
+		if err := h.validateCloudAgentModel(r.Context(), runtime.Provider, wsUUID, req.Model); err != nil {
+			writeError(w, 400, err.Error())
+			return
+		}
 	}
 	// thinking_level validation: fixed-enum providers reject unknown literals;
 	// dynamic-catalog providers (Codex/OpenCode) reject malformed tokens here.
@@ -2183,6 +2187,12 @@ func (h *Handler) UpdateAgent(w http.ResponseWriter, r *http.Request) {
 					return
 				}
 				overrides.skills = len(skills)
+				bound, err := h.Queries.ListEnabledAgentMcpServers(r.Context(), existing.ID)
+				if err != nil {
+					writeError(w, http.StatusInternalServerError, "failed to load agent MCP servers")
+					return
+				}
+				overrides.mcpServers = len(bound)
 			}
 			if req.CustomArgs != nil {
 				overrides.customArgs = len(*req.CustomArgs)
@@ -2202,6 +2212,12 @@ func (h *Handler) UpdateAgent(w http.ResponseWriter, r *http.Request) {
 			if err := overrides.validate(provider); err != nil {
 				writeError(w, 400, err.Error())
 				return
+			}
+			if req.Model != nil || runtimeChange {
+				if err := h.validateCloudAgentModel(r.Context(), provider, existing.WorkspaceID, overrides.model); err != nil {
+					writeError(w, 400, err.Error())
+					return
+				}
 			}
 		}
 	}

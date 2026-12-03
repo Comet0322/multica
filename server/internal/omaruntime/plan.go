@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"net/url"
 	"path"
+	"slices"
 	"strings"
 )
 
@@ -82,6 +83,15 @@ type TaskContext struct {
 	UnavailableAttachments []string
 	// MulticaMCPURL is the Multica server's MCP endpoint; empty attaches none.
 	MulticaMCPURL string
+	// Skills are the Multica agent's skills, already in OMA at the versions
+	// the session pins. BaseSkills are the OMA agent's own, and AgentModelID
+	// its model, both read from OMA at claim.
+	Skills       []SkillRef
+	BaseSkills   []SkillRef
+	AgentModelID string
+	// agentRead says the OMA agent was read: a plan made before that only
+	// checks what the runtime refuses.
+	agentRead bool
 }
 
 // UploadedFile is a Multica attachment already in OMA Files.
@@ -106,6 +116,15 @@ type SessionPlan struct {
 	// ends: a squad leader's delegation, or the issue a quick-create drafted.
 	Leader      *LeaderPlan      `json:"leader,omitempty"`
 	QuickCreate *QuickCreatePlan `json:"quick_create,omitempty"`
+	// Skills are the Multica agent's skills as OMA skill versions. A session's
+	// skills replace the OMA agent's own, so BaseSkills carry those along;
+	// only Skills identify the session (Fingerprint), since BaseSkills are not
+	// the Multica agent's to change.
+	Skills     []SkillRef `json:"skills,omitempty"`
+	BaseSkills []SkillRef `json:"base_skills,omitempty"`
+	// Model is the Multica agent's model and thinking level, as the session's
+	// model; nil leaves the OMA agent's.
+	Model *ModelOverride `json:"model,omitempty"`
 	// PriorSession is the agent's previous session on the issue, continued
 	// when it is idle and has the same Fingerprint.
 	PriorSession string `json:"prior_session,omitempty"`
@@ -120,6 +139,15 @@ type MCPServer struct {
 	Name string `json:"name"`
 	URL  string `json:"url"`
 }
+
+// ModelOverride is a session's model. Effort is OMA's name for Multica's
+// thinking level: low, medium, high, xhigh or max.
+type ModelOverride struct {
+	ID     string `json:"id"`
+	Effort string `json:"effort,omitempty"`
+}
+
+var efforts = map[string]bool{"low": true, "medium": true, "high": true, "xhigh": true, "max": true}
 
 // FileResource mounts an OMA file into the session.
 type FileResource struct {
@@ -152,8 +180,13 @@ func BuildPlan(task ClaimedTask, conn Connection, agent AgentConfig, tc TaskCont
 	if len(task.RemoteMCPConnections) > 0 || len(task.ConnectedApps) > 0 || len(task.PluginHookTools) > 0 {
 		return SessionPlan{}, fmt.Errorf("Multica connected apps and runtime MCP tools are not supported by the Open Managed Agents runtime")
 	}
-	if task.Agent != nil && task.Agent.hasOverrides() {
-		return SessionPlan{}, fmt.Errorf("configure skills, tools and model on the OMA agent; Multica execution overrides are not supported by this runtime")
+	if task.Agent != nil {
+		if err := task.Agent.settings().Refusal(); err != nil {
+			return SessionPlan{}, err
+		}
+		if len(task.Agent.SkillRefs) > 0 {
+			return SessionPlan{}, fmt.Errorf("skill bundles by reference are not supported by Open Managed Agents; the claim must carry the skills in full")
+		}
 	}
 	if strings.TrimSpace(agent.OMAAgentID) == "" {
 		return SessionPlan{}, fmt.Errorf("associate an OMA agent in the Multica agent runtime configuration")
@@ -183,6 +216,9 @@ func BuildPlan(task ClaimedTask, conn Connection, agent AgentConfig, tc TaskCont
 	if err := shapePlan(&plan, task, kind); err != nil {
 		return SessionPlan{}, err
 	}
+	if err := applyAgentOverrides(&plan, task, tc); err != nil {
+		return SessionPlan{}, err
+	}
 	mounted := map[string]bool{}
 	for _, f := range tc.Attachments {
 		if f.FileID == "" {
@@ -200,12 +236,47 @@ func BuildPlan(task ClaimedTask, conn Connection, agent AgentConfig, tc TaskCont
 	return plan, nil
 }
 
+// applyAgentOverrides puts the Multica agent's skills, model and thinking
+// level on the plan. An effort without a model keeps the OMA agent's model.
+// Quick-create only drafts an issue, so it takes no skills.
+func applyAgentOverrides(plan *SessionPlan, task ClaimedTask, tc TaskContext) error {
+	if kind, _ := task.Kind(); kind != KindQuickCreate && len(tc.Skills) > 0 {
+		plan.Skills, plan.BaseSkills = tc.Skills, tc.BaseSkills
+	}
+	a := task.Agent
+	if a == nil || (a.Model == "" && a.ThinkingLevel == "") {
+		return nil
+	}
+	if a.ThinkingLevel != "" && !efforts[a.ThinkingLevel] {
+		return fmt.Errorf("thinking level %q is not an Open Managed Agents effort; use low, medium, high, xhigh or max", a.ThinkingLevel)
+	}
+	id := firstNonEmpty(a.Model, tc.AgentModelID)
+	if id == "" {
+		if !tc.agentRead {
+			return nil
+		}
+		return fmt.Errorf("thinking level %q needs a model: the OMA agent has none to keep, set a model on this agent", a.ThinkingLevel)
+	}
+	plan.Model = &ModelOverride{ID: id, Effort: a.ThinkingLevel}
+	return nil
+}
+
 // fingerprint covers what cannot change on a live session: its environment,
-// agent and vault. The MCP servers (updated on a continued session), the task,
-// its token, the prompt and attachments stay out, so a follow-up keeps it.
+// agent, vault, skills and model. The MCP servers (updated on a continued
+// session), the task, its token, the prompt and attachments stay out, so a
+// follow-up keeps it. A changed skill or model starts a new session, because
+// OMA lets a session update its MCP servers and tools only.
 func fingerprint(environmentID string, p SessionPlan) string {
 	h := sha256.New()
-	fmt.Fprintf(h, "multica-oma-session-v2\x00%s\x00%s\x00%s\n", environmentID, p.Agent, p.VaultID)
+	fmt.Fprintf(h, "multica-oma-session-v3\x00%s\x00%s\x00%s\n", environmentID, p.Agent, p.VaultID)
+	skills := slices.Clone(p.Skills)
+	slices.SortFunc(skills, func(a, b SkillRef) int { return strings.Compare(a.SkillID, b.SkillID) })
+	for _, s := range skills {
+		fmt.Fprintf(h, "skill\x00%s\x00%s\x00%s\n", s.Type, s.SkillID, s.Version)
+	}
+	if p.Model != nil {
+		fmt.Fprintf(h, "model\x00%s\x00%s\n", p.Model.ID, p.Model.Effort)
+	}
 	return hex.EncodeToString(h.Sum(nil))
 }
 

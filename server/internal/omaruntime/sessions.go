@@ -209,10 +209,7 @@ func (s *Sessions) finish(r *Run, failure string) error {
 // createRequest is the session create body. The prompt goes in as the initial
 // event, so creating and submitting are one request.
 func (s *Sessions) createRequest(r *Run) map[string]any {
-	var agent any = r.Plan.Agent
-	if len(r.Plan.MCPServers) > 0 {
-		agent = map[string]any{"type": "agent_with_overrides", "id": r.Plan.Agent, "mcp_servers": mcpServerBodies(r.Plan.MCPServers)}
-	}
+	agent := agentSelector(r.Plan)
 	resources := make([]map[string]string, 0, len(r.Plan.Attachments))
 	for _, a := range r.Plan.Attachments {
 		resources = append(resources, map[string]string{"type": "file", "file_id": a.FileID, "mount_path": a.MountPath})
@@ -229,6 +226,30 @@ func (s *Sessions) createRequest(r *Run) map[string]any {
 		request["vault_ids"] = []string{r.Plan.VaultID}
 	}
 	return request
+}
+
+// agentSelector is the session's agent: the bare ID, or an override of what
+// the plan sets. A session's skills replace the agent's, so the agent's own
+// come first.
+func agentSelector(p SessionPlan) any {
+	override := map[string]any{"type": "agent_with_overrides", "id": p.Agent}
+	if len(p.MCPServers) > 0 {
+		override["mcp_servers"] = mcpServerBodies(p.MCPServers)
+	}
+	if len(p.Skills) > 0 {
+		override["skills"] = append(slices.Clone(p.BaseSkills), p.Skills...)
+	}
+	if p.Model != nil {
+		model := map[string]any{"id": p.Model.ID}
+		if p.Model.Effort != "" {
+			model["effort"] = p.Model.Effort
+		}
+		override["model"] = model
+	}
+	if len(override) == 2 {
+		return p.Agent
+	}
+	return override
 }
 
 func userMessage(prompt string) []map[string]any {

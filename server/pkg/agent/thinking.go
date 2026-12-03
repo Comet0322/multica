@@ -935,6 +935,15 @@ var providerThinkingEnums = map[string]map[string]bool{
 		"xhigh":  true,
 		"max":    true,
 	},
+	// Open Managed Agents takes OMA's model effort on the session's model;
+	// the names are the same as Claude's.
+	"open_managed_agents": {
+		"low":    true,
+		"medium": true,
+		"high":   true,
+		"xhigh":  true,
+		"max":    true,
+	},
 	// Confirmed against CodeBuddy 2.130.0's advertised thought_level catalog.
 	// `minimal` and `max` were missing here, so the server rejected two levels
 	// the CLI genuinely accepts.

@@ -30,7 +30,6 @@ package omaruntime
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -224,41 +223,6 @@ func (c *Client) download(ctx context.Context, rawURL string, limit int64) ([]by
 		return nil, errFileTooLarge
 	}
 	return b, nil
-}
-
-// send is call for a prepared body, such as a multipart form.
-func (c *Client) send(ctx context.Context, method, path, contentType string, body io.Reader, out any) error {
-	req, err := http.NewRequestWithContext(ctx, method, c.base+path, body)
-	if err != nil {
-		return fmt.Errorf("build %s request: %w", c.service, err)
-	}
-	req.Header.Set("Authorization", "Bearer "+c.ticket)
-	req.Header.Set("Accept", "application/json")
-	req.Header.Set("Content-Type", contentType)
-	if c.workspaceID != "" {
-		req.Header.Set("X-Workspace-ID", c.workspaceID)
-	}
-	resp, err := c.http.Do(req)
-	if err != nil {
-		if ctx.Err() != nil {
-			return ctx.Err()
-		}
-		return fmt.Errorf("%s API transport failed", c.service)
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return &APIError{Service: c.service, Status: resp.StatusCode, RetryAfter: parseRetryAfter(resp.Header.Get("Retry-After"), time.Now())}
-	}
-	b, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseBytes+1))
-	if err != nil {
-		return fmt.Errorf("read %s response failed", c.service)
-	}
-	if out != nil {
-		if err := json.Unmarshal(b, out); err != nil {
-			return fmt.Errorf("invalid %s JSON response", c.service)
-		}
-	}
-	return nil
 }
 
 func (c *Client) sessionResources(ctx context.Context, sessionID string) ([]sessionResource, error) {

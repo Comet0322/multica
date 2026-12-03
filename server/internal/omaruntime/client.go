@@ -22,7 +22,9 @@ type Client struct {
 	service string
 	// workspaceID, when set, is sent as X-Workspace-ID.
 	workspaceID string
-	http        *http.Client
+	// capabilities, when set, is sent as X-Client-Capabilities.
+	capabilities string
+	http         *http.Client
 }
 
 // APIError is a non-2xx answer. It never carries the response body or URL,
@@ -71,13 +73,20 @@ const maxResponseBytes = 8 << 20
 
 func (c *Client) call(ctx context.Context, method, path string, in, out any) error {
 	var body io.Reader
+	contentType := ""
 	if in != nil {
 		b, err := json.Marshal(in)
 		if err != nil {
 			return err
 		}
-		body = bytes.NewReader(b)
+		body, contentType = bytes.NewReader(b), "application/json"
 	}
+	return c.send(ctx, method, path, contentType, body, out)
+}
+
+// send runs one request. out is decoded from the JSON answer, or, when it is
+// a *[]byte, receives the answer as it came.
+func (c *Client) send(ctx context.Context, method, path, contentType string, body io.Reader, out any) error {
 	req, err := http.NewRequestWithContext(ctx, method, c.base+path, body)
 	if err != nil {
 		return fmt.Errorf("build %s request: %w", c.service, err)
@@ -87,8 +96,11 @@ func (c *Client) call(ctx context.Context, method, path string, in, out any) err
 	if c.workspaceID != "" {
 		req.Header.Set("X-Workspace-ID", c.workspaceID)
 	}
-	if in != nil {
-		req.Header.Set("Content-Type", "application/json")
+	if c.capabilities != "" {
+		req.Header.Set("X-Client-Capabilities", c.capabilities)
+	}
+	if contentType != "" {
+		req.Header.Set("Content-Type", contentType)
 	}
 	resp, err := c.http.Do(req)
 	if err != nil {
@@ -107,6 +119,10 @@ func (c *Client) call(ctx context.Context, method, path string, in, out any) err
 	}
 	if len(b) > maxResponseBytes {
 		return fmt.Errorf("%s response exceeds 8 MiB", c.service)
+	}
+	if raw, ok := out.(*[]byte); ok {
+		*raw = b
+		return nil
 	}
 	if out != nil {
 		if err := json.Unmarshal(b, out); err != nil {
@@ -234,4 +250,48 @@ func (c *Client) ListAgents(ctx context.Context) ([]Agent, error) {
 		q.Set("page", *page.NextPage)
 	}
 	return agents, nil
+}
+
+// AgentDetail is what a session needs to know of the OMA agent it runs: its
+// model, whose id an effort override keeps, and its own skills, which a
+// session's skills would replace.
+type AgentDetail struct {
+	ModelID string
+	Skills  []SkillRef
+}
+
+// AgentDetail reads an OMA agent's current model and skills.
+func (c *Client) AgentDetail(ctx context.Context, id string) (AgentDetail, error) {
+	var res struct {
+		Model  json.RawMessage `json:"model"`
+		Skills []SkillRef      `json:"skills"`
+	}
+	if err := c.call(ctx, http.MethodGet, "/agents/"+url.PathEscape(id), nil, &res); err != nil {
+		return AgentDetail{}, fmt.Errorf("read OMA agent: %w", err)
+	}
+	detail := AgentDetail{Skills: res.Skills}
+	if json.Unmarshal(res.Model, &detail.ModelID) != nil {
+		var model struct {
+			ID string `json:"id"`
+		}
+		_ = json.Unmarshal(res.Model, &model)
+		detail.ModelID = model.ID
+	}
+	return detail, nil
+}
+
+// HasModel reports whether OMA has a model by this ID: a model card the
+// workspace can use. A model it does not know is false, not an error.
+func (c *Client) HasModel(ctx context.Context, id string) (bool, error) {
+	var res struct {
+		ID string `json:"id"`
+	}
+	err := c.call(ctx, http.MethodGet, "/models/"+url.PathEscape(id), nil, &res)
+	if notFound(err) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("look up OMA model: %w", err)
+	}
+	return res.ID == id, nil
 }

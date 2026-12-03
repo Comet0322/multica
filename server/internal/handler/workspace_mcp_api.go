@@ -406,6 +406,10 @@ func (h *Handler) AddAgentMcpServer(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	// A cloud agent's runtime takes no MCP servers of its own.
+	if h.rejectQoderOverrides(w, r, agent, qoderOverrides{mcpServers: 1}) {
+		return
+	}
 	tx, err := h.TxStarter.Begin(r.Context())
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "failed to add the MCP server")
@@ -472,6 +476,9 @@ func (h *Handler) SetAgentMcpServerEnabled(w http.ResponseWriter, r *http.Reques
 	}
 	if req.Enabled == nil {
 		writeError(w, http.StatusBadRequest, "enabled is required")
+		return
+	}
+	if *req.Enabled && h.rejectQoderOverrides(w, r, agent, qoderOverrides{mcpServers: 1}) {
 		return
 	}
 	rows, err := h.Queries.SetAgentMcpServerEnabled(r.Context(), db.SetAgentMcpServerEnabledParams{

@@ -73,3 +73,25 @@ func TestQoderOverridesRejectedAtSave(t *testing.T) {
 		}
 	}
 }
+
+// An agent on Open Managed Agents keeps skills, model and thinking level and
+// is refused the settings only a local agent CLI takes.
+func TestOMAOverridesRejectedAtSave(t *testing.T) {
+	const provider = "open_managed_agents"
+	if err := (qoderOverrides{skills: 3, model: "claude-opus", thinkingLevel: "high", mcpConfig: json.RawMessage(`{}`)}).validate(provider); err != nil {
+		t.Fatalf("skills, model and thinking level refused: %v", err)
+	}
+	for want, o := range map[string]qoderOverrides{
+		"custom environment variables": {customEnv: 1},
+		"custom arguments":             {customArgs: 1},
+		"per-agent MCP configuration":  {mcpConfig: json.RawMessage(`{"mcpServers":{}}`)},
+		"service tier":                 {serviceTier: "priority"},
+	} {
+		if err := o.validate(provider); err == nil || !strings.HasPrefix(err.Error(), want) {
+			t.Errorf("%s: %v", want, err)
+		}
+	}
+	if err := (qoderOverrides{mcpServers: 1}).validate(provider); err == nil || !strings.HasPrefix(err.Error(), "per-agent MCP configuration") {
+		t.Errorf("a workspace MCP server: %v", err)
+	}
+}

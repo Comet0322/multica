@@ -48,6 +48,12 @@ type fakeOMA struct {
 	staleList    bool             // the next credential listing is empty
 	vaultStatus  int              // answers every vault request with this status
 
+	skills         map[string]*fakeSkill
+	agents         map[string]*fakeAgent
+	skillCreates   int
+	versionCreates int
+	downloads      int
+
 	createStatus    int // answers every create with this status
 	loseCreates     int // creates that make a session but answer 502
 	listStatus      int
@@ -144,6 +150,10 @@ func (f *fakeOMA) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		f.create(w, r)
 	case r.Method == http.MethodGet && r.URL.Path == "/sessions":
 		f.list(w, r)
+	case len(parts) == 2 && parts[0] == "agents" && r.Method == http.MethodGet:
+		f.agentAPI(w, parts[1])
+	case len(parts) >= 1 && parts[0] == "skills":
+		f.skillAPI(w, r, parts)
 	case len(parts) >= 1 && parts[0] == "vaults":
 		f.vaultAPI(w, r, parts)
 	case len(parts) >= 2 && parts[0] == "sessions":

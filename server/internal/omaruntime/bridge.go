@@ -54,6 +54,8 @@ type Bridge struct {
 	// tickets holds the task token of each leader and quick-create task until
 	// its result is delivered. Never journaled: a restart loses it.
 	tickets map[string]string
+	// skills keeps OMA's copies of Multica's skills; made on first use.
+	skills *SkillSync
 }
 
 func NewBridge(cfg BridgeConfig) (*Bridge, error) {
@@ -79,7 +81,11 @@ func NewBridge(cfg BridgeConfig) (*Bridge, error) {
 	if cfg.Sessions.Log == nil {
 		cfg.Sessions.Log = slog.Default()
 	}
-	return &Bridge{cfg: cfg, multica: newClient("Multica", base, cfg.MulticaTicket, cfg.WorkspaceID), log: cfg.Sessions.Log, pinned: map[string]string{}, files: map[string]*taskFiles{}, tickets: map[string]string{}}, nil
+	multica := newClient("Multica", base, cfg.MulticaTicket, cfg.WorkspaceID)
+	// The brief names the merged platform skill, not the per-domain built-ins
+	// the server would otherwise redirect a client that does not say so.
+	multica.capabilities = "platform-skill-v1"
+	return &Bridge{cfg: cfg, multica: multica, log: cfg.Sessions.Log, pinned: map[string]string{}, files: map[string]*taskFiles{}, tickets: map[string]string{}}, nil
 }
 
 // Run registers the runtime and runs until ctx ends or the bridge cannot
@@ -272,6 +278,12 @@ func (b *Bridge) plan(ctx context.Context, t *ClaimedTask) (SessionPlan, error) 
 		if t.AuthTicket == "" {
 			return SessionPlan{}, fmt.Errorf("claim is missing a task-scoped credential")
 		}
+		if _, err := BuildPlan(*t, b.cfg.Conn, agent, tc); err != nil {
+			return SessionPlan{}, err
+		}
+		if err := b.prepareAgent(ctx, t, agent, &tc); err != nil {
+			return SessionPlan{}, err
+		}
 		return BuildPlan(*t, b.cfg.Conn, agent, tc)
 	}
 	if t.AuthTicket == "" {
@@ -306,7 +318,10 @@ func (b *Bridge) plan(ctx context.Context, t *ClaimedTask) (SessionPlan, error) 
 	// created in OMA, and names the MCP URLs the vault must hold.
 	plan, err := BuildPlan(*t, b.cfg.Conn, agent, tc)
 	if err != nil {
-		return plan, err
+		return SessionPlan{}, err
+	}
+	if err := b.prepareAgent(ctx, t, agent, &tc); err != nil {
+		return SessionPlan{}, err
 	}
 	if len(plan.MCPServers) > 0 {
 		if tc.VaultID, err = b.prepareVault(ctx, t, plan.MCPServers); err != nil {
@@ -319,6 +334,40 @@ func (b *Bridge) plan(ctx context.Context, t *ClaimedTask) (SessionPlan, error) 
 	}
 	tc.Attachments, tc.UnavailableAttachments = attached.Files, attached.Unavailable
 	return BuildPlan(*t, b.cfg.Conn, agent, tc)
+}
+
+// prepareAgent puts what a session's agent override needs into tc: the
+// Multica agent's skills uploaded to OMA (only changed ones are sent), and,
+// when a skill or an effort needs them, the OMA agent's own skills and model,
+// since the override replaces both.
+func (b *Bridge) prepareAgent(ctx context.Context, t *ClaimedTask, agent AgentConfig, tc *TaskContext) error {
+	var bundles []SkillBundle
+	if kind, _ := t.Kind(); kind != KindQuickCreate {
+		var err error
+		if bundles, err = BuildSkillBundles(t.Agent.Skills); err != nil {
+			return err
+		}
+	}
+	if len(bundles) == 0 && (t.Agent.ThinkingLevel == "" || t.Agent.Model != "") {
+		return nil
+	}
+	client := b.sessions.Client()
+	detail, err := client.AgentDetail(ctx, agent.OMAAgentID)
+	if err != nil {
+		return err
+	}
+	tc.AgentModelID, tc.BaseSkills, tc.agentRead = detail.ModelID, detail.Skills, true
+	if b.skills == nil {
+		b.skills = newSkillSync(client)
+	}
+	for _, bundle := range bundles {
+		ref, err := b.skills.Ensure(ctx, bundle)
+		if err != nil {
+			return fmt.Errorf("sync skill %q to OMA: %w", bundle.Slug, err)
+		}
+		tc.Skills = append(tc.Skills, ref)
+	}
+	return nil
 }
 
 // prepareVault returns the issue's vault holding the task's token as the
