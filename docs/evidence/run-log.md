@@ -14,6 +14,8 @@ Branches (Multica fork):
 |---|---|---|
 | base | `feat/oma-runtime-v0.11.0` | `../multica-oma-runtime` |
 | 1–3 | `oma/pr1-plumbing`, `oma/pr2-omaruntime`, `oma/pr3-provider` | `../multica-oma-pr123` |
+| 6 | `oma/pr6-run` | `../multica-oma-pr6` |
+| 9 | `oma/pr9-ui` | `../multica-oma-pr9` |
 | 4 | `oma/pr4-task-context` | `../multica-oma-pr4` |
 | 5 | `oma/pr5-mcp` | `../multica-oma-pr5` |
 | e2e | `oma/e2e-harness` | `../multica-oma-e2e` |
@@ -36,3 +38,5 @@ Migrations: PR3 685–686, PR5 687–688, PR7 689.
 | 2026-12-04 | PR3 started on `oma/pr3-provider` | | |
 | 2026-12-04 | OMA fork all fixes done: (a) `ea5c78f`, (b) `6779975`; stack on b51ca89 ends at `6779975` | (a) a never-dispatchable Work is stopped and the drain continues (26/26); (b) a `registry:` agent uses the image's harness when the inventory pins the same id@version (acp-runtime 179/180, the 1 known base failure). Scan, review, push next | OMA fork 5/5 fixes |
 | 2026-12-04 | OMA fork stack pushed to Comet0322 (fast-forward, no force): managed launch `8c411d5`, header `63ec7b6`, fixes top `9409696` | Gitleaks 0, Semgrep 0 on changed files, credscan 0 production; independent review fixed: stale-URL Work skipped (not stopped) for rolling URL changes, failed sandbox reads as gone. sandbox-service `resolve` review fix `5416b23`, scan clean (6 LOW Trivy), waits on kind rerun | Exit 2 met (OMA fork) |
+| 2026-12-04 | PR3 done: `dbb3f2b1d`, `5655eb7be` (+ evidence) | Bridge loop, connection API, lease supervisor (685/686). Live A: two servers via PgBouncer 1.26.1 transaction mode, one leads; kill -9 → takeover 13.1 s; mid-run kill → same run finished, no replay; SIGTERM handover 1.0 s. Live B: issue → in_review 8 s; base-URL change keeps runtime ID | PR 5/10 |
+| 2026-12-04 | Stack PR1→PR5 on `oma/pr5-mcp` (PR4, PR5 rebased; migrate map conflict resolved; `make sqlc` no drift; build ok). PR6 and PR9 started on Sonnet (operator's call) | | |
