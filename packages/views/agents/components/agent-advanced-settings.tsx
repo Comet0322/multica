@@ -5,6 +5,7 @@ import type { Agent, AgentRuntime, MemberWithUser } from "@multica/core/types";
 import { providerSupportsMcpConfig } from "@multica/core/agents";
 import { useFeatureEnabled } from "@multica/core/config";
 import { COMPOSIO_MCP_APPS_FLAG } from "@multica/core/feature-flags";
+import { OMA_PROVIDER, QODER_PROVIDER } from "@multica/core/runtimes";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -29,6 +30,7 @@ import { CustomArgsTab } from "./tabs/custom-args-tab";
 import { McpConfigTab } from "./tabs/mcp-config-tab";
 import { AgentAppsTab } from "./tabs/agent-apps-tab";
 import { QoderAgentTab } from "./tabs/qoder-agent-tab";
+import { OMAAgentTab } from "./tabs/oma-agent-tab";
 import { RuntimeConfigTab } from "./tabs/runtime-config-tab";
 import { AgentDetailInspector } from "./agent-detail-inspector";
 import { AgentAccessSettings } from "./agent-access-settings";
@@ -51,6 +53,7 @@ type SectionLabelKey =
   | "custom_args"
   | "runtime_config"
   | "qoder_agent"
+  | "oma_agent"
   | "skills"
   | "mcp_config"
   | "composio_mcp";
@@ -119,12 +122,15 @@ export function AgentAdvancedSettings({
     undefined,
   );
 
-  const qoderRuntime = runtime?.provider === "qoder_cloud";
+  const qoderRuntime = runtime?.provider === QODER_PROVIDER;
+  const omaRuntime = runtime?.provider === OMA_PROVIDER;
+  // The cloud agent services refuse the same overrides; the remote agent owns them.
+  const cloudAgentRuntime = qoderRuntime || omaRuntime;
 
   const settingsSections = useMemo(
     () =>
       SETTINGS_SECTIONS.filter((item) => {
-        if (qoderRuntime) return item.id !== "env" && item.id !== "custom_args";
+        if (cloudAgentRuntime) return item.id !== "env" && item.id !== "custom_args";
         // Env is the only section backed by a secret-bearing endpoint.
         // GET/PUT /api/agents/{id}/env admits the agent owner or a workspace
         // owner/admin (MUL-5438) — the same rule `canEdit` encodes — so
@@ -134,15 +140,20 @@ export function AgentAdvancedSettings({
         if (item.id === "runtime_config") return runtime?.provider === "openclaw";
         return true;
       }).map((item) =>
-        qoderRuntime && item.id === "runtime_config"
-          ? { ...item, labelKey: "qoder_agent" as const }
+        cloudAgentRuntime && item.id === "runtime_config"
+          ? {
+              ...item,
+              labelKey: qoderRuntime
+                ? ("qoder_agent" as const)
+                : ("oma_agent" as const),
+            }
           : item,
       ),
-    [canEdit, qoderRuntime, runtime?.provider],
+    [canEdit, cloudAgentRuntime, qoderRuntime, runtime?.provider],
   );
 
   const capabilitySections = useMemo(() => {
-    if (qoderRuntime) return [];
+    if (cloudAgentRuntime) return [];
     const showMcp = runtime ? providerSupportsMcpConfig(runtime.provider) : true;
     const showComposioMcp = composioMCPAppsEnabled && canEdit;
     return CAPABILITY_SECTIONS.filter((item) => {
@@ -153,7 +164,7 @@ export function AgentAdvancedSettings({
   }, [
     canEdit,
     composioMCPAppsEnabled,
-    qoderRuntime,
+    cloudAgentRuntime,
     runtime,
   ]);
 
@@ -290,6 +301,14 @@ export function AgentAdvancedSettings({
                   {active.id === "runtime_config" &&
                     (qoderRuntime ? (
                       <QoderAgentTab
+                        canEdit={canEdit}
+                        key={agent.id}
+                        agent={agent}
+                        onSave={save}
+                        onDirtyChange={setDirty}
+                      />
+                    ) : omaRuntime ? (
+                      <OMAAgentTab
                         canEdit={canEdit}
                         key={agent.id}
                         agent={agent}

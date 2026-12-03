@@ -7,7 +7,7 @@ import { useAuthStore } from "@multica/core/auth";
 import { useWorkspaceId } from "@multica/core/hooks";
 import { useWorkspacePaths } from "@multica/core/paths";
 import { agentTaskSnapshotOptions } from "@multica/core/agents";
-import { runtimeProfileListOptions } from "@multica/core/runtimes";
+import { OMA_PROVIDER, runtimeProfileListOptions } from "@multica/core/runtimes";
 import { runtimeKeys, runtimeListOptions } from "@multica/core/runtimes/queries";
 import { useWSEvent } from "@multica/core/realtime";
 import {
@@ -55,6 +55,7 @@ import {
   machineUpdateRuntime,
 } from "./machine-cli-section";
 import { isQoderLocator, QoderDetailPage } from "./qoder-detail-page";
+import { isOMALocator, OMADetailPage } from "./oma-detail-page";
 import {
   HealthIcon,
   ProviderIconStack,
@@ -217,6 +218,13 @@ export function RuntimeDetailPage({
       machine.runtimes.every((runtime) => runtime.provider === "qoder_cloud"))
   ) {
     return <QoderDetailPage />;
+  }
+  if (
+    isOMALocator(machineLocator, runtimes) ||
+    (machine?.runtimes.length &&
+      machine.runtimes.every((runtime) => runtime.provider === OMA_PROVIDER))
+  ) {
+    return <OMADetailPage />;
   }
 
   const segments = [{ href: paths.runtimes(), label: t(($) => $.page.title) }];

@@ -17,7 +17,12 @@ import {
 } from "@multica/core/agents";
 import { useAuthStore } from "@multica/core/auth";
 import { useWorkspaceId } from "@multica/core/hooks";
-import { isRuntimeUsableForUser, runtimeListOptions } from "@multica/core/runtimes";
+import {
+  OMA_PROVIDER,
+  QODER_PROVIDER,
+  isRuntimeUsableForUser,
+  runtimeListOptions,
+} from "@multica/core/runtimes";
 import type {
   MemberWithUser,
   RuntimeDevice,
@@ -169,7 +174,8 @@ export function useCreateAgentForm(options?: {
     draftReady:
       selectedRuntime != null &&
       isRuntimeUsableForUser(selectedRuntime, currentUserId) &&
-      (selectedRuntime.provider !== "qoder_cloud" || !!draft.qoderAgentId) &&
+      (selectedRuntime.provider !== QODER_PROVIDER || !!draft.qoderAgentId) &&
+      (selectedRuntime.provider !== OMA_PROVIDER || !!draft.omaAgentId) &&
       isDraftDescriptionWithinLimit(draft.description) &&
       !accessInvalid &&
       !conversationStartersInvalid,

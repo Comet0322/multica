@@ -1,5 +1,5 @@
 import { useId } from "react";
-import { Monitor } from "@multica/ui/icons";
+import { Blocks, Monitor } from "@multica/ui/icons";
 import codeartsLogo from "./codearts-logo.svg";
 import qwenLogo from "./qwen-logo.svg";
 import reasonixLogo from "./reasonix-logo.svg";
@@ -464,6 +464,8 @@ export function ProviderLogo({
     case "qoderclicn":
     case "qoder_cloud":
       return <QoderLogo className={className} />;
+    case "open_managed_agents":
+      return <Blocks className={className} />;
     case "antigravity":
       return <AntigravityLogo className={className} />;
     case "traecli":

@@ -15,6 +15,7 @@ import { canAssignAgentToIssue } from "@multica/core/permissions";
 import { issueDetailOptions } from "@multica/core/issues/queries";
 import { useSidebarTreeStore } from "@multica/core/issues/stores/sidebar-tree-store";
 import { useCurrentWorkspace, useWorkspacePaths } from "@multica/core/paths";
+import { isCloudAgentProvider } from "@multica/core/runtimes";
 import { runtimeListOptions } from "@multica/core/runtimes/queries";
 import { memberListOptions, skillListOptions, squadListOptions } from "@multica/core/workspace/queries";
 import { resolvePublicFileUrl } from "@multica/core/workspace/avatar-url";
@@ -275,7 +276,7 @@ export function TeamPanel() {
   const { data: runtimes = [] } = useQuery({ ...runtimeListOptions(wsId), enabled: !!wsId });
   const machineCounts = useMemo(() => {
     const machines = buildRuntimeMachines(runtimes, { now: Date.now() }).filter(
-      (machine) => !machine.runtimes.every((runtime) => runtime.provider === "qoder_cloud"),
+      (machine) => !machine.runtimes.every((runtime) => isCloudAgentProvider(runtime.provider)),
     );
     return runtimeMachineCounts(machines);
   }, [runtimes]);

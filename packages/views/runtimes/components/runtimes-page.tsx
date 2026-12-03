@@ -33,7 +33,11 @@ import {
 } from "@multica/core/paths";
 import { agentTaskSnapshotOptions } from "@multica/core/agents";
 import { chatSessionsOptions } from "@multica/core/chat/queries";
-import { runtimeProfileListOptions } from "@multica/core/runtimes";
+import {
+  OMA_PROVIDER,
+  isCloudAgentProvider,
+  runtimeProfileListOptions,
+} from "@multica/core/runtimes";
 import {
   runtimeListOptions,
   runtimeKeys,
@@ -45,6 +49,7 @@ import {
 } from "@multica/core/workspace/queries";
 import type { AgentRuntime, MemberWithUser } from "@multica/core/types";
 import type { QoderConnection } from "@multica/core/runtimes/qoder";
+import { omaOptions, type OMAConnection } from "@multica/core/runtimes/oma";
 import { Badge } from "@multica/ui/components/ui/badge";
 import { Button, buttonVariants } from "@multica/ui/components/ui/button";
 import {
@@ -86,6 +91,13 @@ import { useNavigation } from "../../navigation";
 import { getMikaOnboarding, pickContentLang } from "../../onboarding/templates";
 import { qoderOptions } from "@multica/core/runtimes/qoder";
 import { QODER_RUNTIME_LOCATOR } from "./qoder-detail-page";
+import {
+  OMA_RUNTIME_LOCATOR,
+  OMAConnectDialog,
+  omaIsOnline,
+  omaStatus,
+  omaViewFromRuntime,
+} from "./oma-detail-page";
 import { RemoteRuntimeDialog } from "./remote-runtime-dialog";
 import { ConnectRemoteDialog } from "./connect-remote-dialog";
 import { CloudRuntimeDialog } from "./cloud-runtime-dialog";
@@ -126,6 +138,7 @@ const COMING_SOON_SERVICES = [
 type RuntimeRow =
   | { kind: "machine"; id: string; machine: RuntimeMachine; agentCount: number }
   | { kind: "qoder"; id: string; connection: QoderConnection; agentCount: number }
+  | { kind: "oma"; id: string; connection: OMAConnection; agentCount: number }
   | { kind: "coming-soon"; id: string; provider: string; name: string; vendor: string }
   | {
       kind: "action";
@@ -187,6 +200,7 @@ export function RuntimesPage({
   const { data: qoderConnection, isLoading: qoderLoading } = useQuery(qoderOptions(wsId));
   const navigation = useNavigation();
   const [qoderDialogOpen, setQoderDialogOpen] = useState(false);
+  const [omaDialogOpen, setOmaDialogOpen] = useState(false);
   const [showConnectDialog, setShowConnectDialog] = useState(false);
   const [showCloudRuntimeDialog, setShowCloudRuntimeDialog] = useState(false);
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
@@ -201,6 +215,15 @@ export function RuntimesPage({
     agentListOptions(wsId),
   );
   const { data: members = [] } = useQuery(memberListOptions(wsId));
+  // The connection API is admin-only; a member sees the OMA runtime instead.
+  const isAdmin = members.some(
+    (member) =>
+      member.user_id === currentUserId &&
+      (member.role === "owner" || member.role === "admin"),
+  );
+  const { data: omaConnection, isLoading: omaLoading } = useQuery(
+    omaOptions(wsId, isAdmin),
+  );
   const { data: snapshot = [] } = useQuery(agentTaskSnapshotOptions(wsId));
   // The Mika entrypoint is per member, not per workspace: the agent alone does
   // not say whether *this* member's conversation was ever opened and kicked
@@ -266,16 +289,29 @@ export function RuntimesPage({
   const isDesktop = hasLocalMachine === true;
   const qoder = qoderConnection ?? null;
   const qoderHref = paths.runtimeDetail(QODER_RUNTIME_LOCATOR);
-  // Qoder's runtime registers like a machine, but it is listed once, as a
-  // cloud service — never as a machine, even when this server cannot run
-  // Qoder and the cloud row is hidden.
+  // A cloud agent service's runtime registers like a machine, but it is
+  // listed once, as a cloud service — never as a machine, even when this
+  // server cannot run the service and its cloud row is hidden.
   const machineList = machines.filter(
     (machine) =>
       !(
         machine.runtimes.length > 0 &&
-        machine.runtimes.every((runtime) => runtime.provider === "qoder_cloud")
+        machine.runtimes.every((runtime) => isCloudAgentProvider(runtime.provider))
       ),
   );
+  const omaRuntimes = runtimes.filter((runtime) => runtime.provider === OMA_PROVIDER);
+  const omaRuntime =
+    omaRuntimes.find((runtime) => runtime.status === "online") ?? omaRuntimes[0] ?? null;
+  const omaHref = paths.runtimeDetail(OMA_RUNTIME_LOCATOR);
+  const omaAgentCount = agents.filter((agent) =>
+    omaRuntimes.some((runtime) => runtime.id === agent.runtime_id),
+  ).length;
+  const oma =
+    omaConnection?.available === true
+      ? omaConnection
+      : omaRuntime
+        ? omaViewFromRuntime(omaRuntime)
+        : null;
   const qoderAgentCount = agents.filter((agent) =>
     runtimes.some(
       (runtime) =>
@@ -296,6 +332,11 @@ export function RuntimesPage({
     qoder !== null &&
     (statusFilter === "all" ||
       (qoderConfigured && matchesStatus(qoderIsOnline(qoder))));
+  const omaConfigured = oma?.configured === true;
+  const showOmaRow =
+    oma !== null &&
+    (statusFilter === "all" ||
+      (omaConfigured && matchesStatus(omaIsOnline(oma))));
   const visibleComingSoon = statusFilter === "all" ? COMING_SOON_SERVICES : [];
   const showThisComputerRow =
     !filtering && !isDesktop && machineList.length === 0;
@@ -303,22 +344,26 @@ export function RuntimesPage({
   const showIntro =
     !listLoading &&
     !qoderLoading &&
+    !omaLoading &&
     !filtering &&
     !isDesktop &&
     machineList.length === 0 &&
     !qoderConfigured &&
+    !omaConfigured &&
     orphanProfileRuntimes.length === 0;
   const nothingMatches =
     filtering &&
     visibleMachines.length === 0 &&
     !showQoderRow &&
+    !showOmaRow &&
     visibleComingSoon.length === 0;
 
-  const configuredCloudCount = qoderConfigured ? 1 : 0;
+  const configuredCloudCount = (qoderConfigured ? 1 : 0) + (omaConfigured ? 1 : 0);
   const totalCount = machineList.length + configuredCloudCount;
   const onlineCount =
     machineList.filter((machine) => machine.health === "online").length +
-    (qoder && qoderIsOnline(qoder) ? 1 : 0);
+    (qoder && qoderIsOnline(qoder) ? 1 : 0) +
+    (oma && omaIsOnline(oma) ? 1 : 0);
   const statusCounts: Record<StatusFilter, number> = {
     all: totalCount,
     online: onlineCount,
@@ -333,13 +378,18 @@ export function RuntimesPage({
 
   const openQoder = () =>
     qoderConfigured ? navigation.push(qoderHref) : setQoderDialogOpen(true);
+  // A member cannot connect; the Add menu lists OMA for them only to manage.
+  const openOma = () =>
+    omaConfigured || !isAdmin ? navigation.push(omaHref) : setOmaDialogOpen(true);
   const addMenuProps = {
     isDesktop,
     localMachineName: localMachineName ?? localMachine?.title ?? null,
     qoder,
+    oma,
     cloudRuntimeEnabled,
     onAddMachine: () => setShowConnectDialog(true),
     onQoder: openQoder,
+    onOMA: openOma,
     onCloudRuntime: () => setShowCloudRuntimeDialog(true),
   };
 
@@ -354,6 +404,7 @@ export function RuntimesPage({
             currentUserId={currentUserId ?? null}
             members={members}
             onConnectQoder={() => setQoderDialogOpen(true)}
+            onConnectOMA={() => setOmaDialogOpen(true)}
           />
         ),
       },
@@ -364,7 +415,7 @@ export function RuntimesPage({
         cell: (row) =>
           row.kind === "machine" ? (
             <ProviderIconStack providers={row.machine.providerNames} />
-          ) : row.kind === "qoder" ? (
+          ) : row.kind === "qoder" || row.kind === "oma" ? (
             <CollectionEmptyValue />
           ) : null,
       },
@@ -375,9 +426,10 @@ export function RuntimesPage({
         align: "end",
         className: "tabular-nums",
         cell: (row) =>
-          row.kind === "machine" || (row.kind === "qoder" && row.connection.configured)
+          row.kind === "machine" ||
+          ((row.kind === "qoder" || row.kind === "oma") && row.connection.configured)
             ? row.agentCount
-            : row.kind === "qoder"
+            : row.kind === "qoder" || row.kind === "oma"
               ? <CollectionEmptyValue />
               : null,
       },
@@ -450,6 +502,14 @@ export function RuntimesPage({
       agentCount: qoderAgentCount,
     });
   }
+  if (showOmaRow && oma) {
+    cloudRows.push({
+      kind: "oma",
+      id: "oma",
+      connection: oma,
+      agentCount: omaAgentCount,
+    });
+  }
   for (const service of visibleComingSoon) {
     cloudRows.push({ kind: "coming-soon", id: `soon:${service.provider}`, ...service });
   }
@@ -474,7 +534,9 @@ export function RuntimesPage({
       ? paths.runtimeDetail(row.machine.id)
       : row.kind === "qoder" && row.connection.configured
         ? qoderHref
-        : null;
+        : row.kind === "oma" && row.connection.configured
+          ? omaHref
+          : null;
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -527,7 +589,9 @@ export function RuntimesPage({
                 ? row.machine.title
                 : row.kind === "qoder"
                   ? t(($) => $.qoder.cloud_title)
-                  : undefined
+                  : row.kind === "oma"
+                    ? t(($) => $.oma.cloud_title)
+                    : undefined
             }
             empty={
               <CollectionNoMatches
@@ -541,11 +605,11 @@ export function RuntimesPage({
             {!agentsLoading &&
               !chatSessionsLoading &&
               memberNeedsMikaSetup(agents, chatSessions) &&
-              runtimes.some((runtime) => runtime.provider !== "qoder_cloud") && (
+              runtimes.some((runtime) => !isCloudAgentProvider(runtime.provider)) && (
                 <MikaSetupCard
                   workspaceId={wsId}
                   runtimes={runtimes.filter(
-                    (runtime) => runtime.provider !== "qoder_cloud",
+                    (runtime) => !isCloudAgentProvider(runtime.provider),
                   )}
                   runtimesLoading={runtimesLoading}
                   currentUserId={currentUserId ?? null}
@@ -564,6 +628,12 @@ export function RuntimesPage({
       {qoderDialogOpen && (
         <RemoteRuntimeDialog onClose={() => setQoderDialogOpen(false)} />
       )}
+      {omaDialogOpen && (
+        <OMAConnectDialog
+          onClose={() => setOmaDialogOpen(false)}
+          onConnected={() => qc.invalidateQueries({ queryKey: runtimeKeys.all(wsId) })}
+        />
+      )}
       {showConnectDialog && (
         <ConnectRemoteDialog onClose={() => setShowConnectDialog(false)} />
       )}
@@ -578,9 +648,11 @@ function AddRuntimeMenu({
   isDesktop,
   localMachineName,
   qoder,
+  oma,
   cloudRuntimeEnabled,
   onAddMachine,
   onQoder,
+  onOMA,
   onCloudRuntime,
   trigger,
   align = "end",
@@ -588,9 +660,11 @@ function AddRuntimeMenu({
   isDesktop: boolean;
   localMachineName: string | null;
   qoder: QoderConnection | null;
+  oma: OMAConnection | null;
   cloudRuntimeEnabled: boolean;
   onAddMachine: () => void;
   onQoder: () => void;
+  onOMA: () => void;
   onCloudRuntime: () => void;
   trigger?: ReactElement;
   align?: "start" | "end";
@@ -651,6 +725,23 @@ function AddRuntimeMenu({
                 ) : undefined
               }
               onClick={onQoder}
+            />
+          )}
+          {oma && (
+            <AddMenuItem
+              icon={<ProviderLogo provider={OMA_PROVIDER} className="size-4" />}
+              title={t(($) => $.oma.cloud_title)}
+              description={
+                oma.configured
+                  ? t(($) => $.page.add_menu.oma_manage_hint)
+                  : t(($) => $.oma.service_hint)
+              }
+              trailing={
+                oma.configured ? (
+                  <Check className="size-4 text-muted-foreground" />
+                ) : undefined
+              }
+              onClick={onOMA}
             />
           )}
           {cloudRuntimeEnabled && (
@@ -718,11 +809,13 @@ function RuntimeNameCell({
   currentUserId,
   members,
   onConnectQoder,
+  onConnectOMA,
 }: {
   row: RuntimeRow;
   currentUserId: string | null;
   members: MemberWithUser[];
   onConnectQoder: () => void;
+  onConnectOMA: () => void;
 }) {
   const { t } = useT("runtimes");
   switch (row.kind) {
@@ -767,6 +860,27 @@ function RuntimeNameCell({
           trailing={
             connection.configured ? undefined : (
               <Button variant="outline" size="xs" onClick={onConnectQoder}>
+                {t(($) => $.page.rows.connect)}
+              </Button>
+            )
+          }
+        />
+      );
+    }
+    case "oma": {
+      const { connection } = row;
+      const error =
+        connection.configured &&
+        omaStatus(connection) === "error" &&
+        connection.lastError;
+      return (
+        <CollectionNameCell
+          icon={<ProviderLogo provider={OMA_PROVIDER} className="size-4 shrink-0" />}
+          title={t(($) => $.oma.cloud_title)}
+          description={error || t(($) => $.oma.service_hint)}
+          trailing={
+            connection.configured ? undefined : (
+              <Button variant="outline" size="xs" onClick={onConnectOMA}>
                 {t(($) => $.page.rows.connect)}
               </Button>
             )
@@ -836,6 +950,13 @@ function RuntimeWorkloadCell({ row }: { row: RuntimeRow }) {
       <CollectionEmptyValue />
     );
   }
+  if (row.kind === "oma") {
+    return row.connection.configured && omaStatus(row.connection) === "online" ? (
+      <WorkloadText running={row.connection.activeRuns} queued={row.connection.queuedRuns} />
+    ) : (
+      <CollectionEmptyValue />
+    );
+  }
   return null;
 }
 
@@ -891,6 +1012,30 @@ function RuntimeStatusCell({
             )}
           >
             {t(($) => $.qoder[status])}
+          </span>
+        </>
+      );
+    }
+    case "oma": {
+      if (!row.connection.configured) {
+        return (
+          <Badge variant="secondary" className="bg-warning/10 text-warning">
+            {t(($) => $.page.rows.not_connected)}
+          </Badge>
+        );
+      }
+      const status = omaStatus(row.connection);
+      return (
+        <>
+          <span aria-hidden="true" className={cn("size-1.5 shrink-0 rounded-full", QODER_DOT[status])} />
+          <span
+            className={cn(
+              "truncate",
+              status === "online" && "text-foreground",
+              status === "error" && "text-destructive",
+            )}
+          >
+            {t(($) => $.oma[status])}
           </span>
         </>
       );

@@ -46,6 +46,7 @@ import {
 import { useIssueDraftStore, type IssueCreateDraft } from "@multica/core/issues/stores/draft-store";
 import { useCreateModeStore } from "@multica/core/issues/stores/create-mode-store";
 import {
+  isCloudAgentProvider,
   runtimeListOptions,
   checkQuickCreateCliVersion,
   checkQuickCreateFieldsCliVersion,
@@ -354,11 +355,11 @@ export function AgentCreatePanel({
   // can't pre-check, defer to the server's authoritative gate
   // (checkQuickCreateDaemonVersion, which reads the row by id regardless of
   // role) instead of failing closed in the UI.
-  // Qoder Cloud Agents runs through the managed bridge, which has no CLI.
+  // Cloud agent runtimes run through a managed bridge, which has no CLI.
   const canPrecheckVersion =
     selectedAgent?.runtime_id != null &&
     selectedRuntime != null &&
-    selectedRuntime.provider !== "qoder_cloud";
+    !isCloudAgentProvider(selectedRuntime.provider);
   const runtimeCliVersion = readRuntimeCliVersion(selectedRuntime?.metadata);
   const baseVersionCheck = useMemo(
     () => checkQuickCreateCliVersion(runtimeCliVersion),

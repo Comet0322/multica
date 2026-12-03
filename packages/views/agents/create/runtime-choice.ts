@@ -1,4 +1,5 @@
 import {
+  QODER_PROVIDER,
   isRuntimeUsableForUser,
   providerDisplayName,
 } from "@multica/core/runtimes";
@@ -7,8 +8,6 @@ import {
   runtimeRowLabel,
   type RuntimeMachine,
 } from "../../runtimes/components/runtime-machines";
-
-export const QODER_PROVIDER = "qoder_cloud";
 
 /** Harness rows shown under an open machine before the rest fold into one row. */
 export const HARNESS_PREVIEW_COUNT = 6;

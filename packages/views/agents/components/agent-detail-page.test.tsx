@@ -195,6 +195,8 @@ vi.mock("@multica/core/workspace/queries", () => ({
   },
 }));
 vi.mock("@multica/core/runtimes", () => ({
+  isCloudAgentProvider: (provider?: string) =>
+    provider === "qoder_cloud" || provider === "open_managed_agents",
   runtimeListOptions: (wsId: string) => ({
     queryKey: ["runtimes", wsId],
     queryFn: () => Promise.resolve(runtimesRef.current),
@@ -522,23 +524,26 @@ describe("AgentDetailPage layout", () => {
     expect(screen.queryByRole("tablist")).not.toBeInTheDocument();
   });
 
-  it("shows the Skills section, except on a Qoder Cloud Agents runtime", async () => {
-    const { unmount } = renderPage();
-    expect(
-      await screen.findByRole("button", { name: "manage skills" }),
-    ).toBeInTheDocument();
-    unmount();
-
-    runtimesRef.current = [{ id: "runtime-1", provider: "qoder_cloud" }];
-    renderPage();
-    await screen.findByRole("button", { name: "Assign work" });
-    await waitFor(() =>
+  it.each(["qoder_cloud", "open_managed_agents"])(
+    "shows the Skills section, except on a %s runtime",
+    async (provider) => {
+      const { unmount } = renderPage();
       expect(
-        screen.queryByRole("button", { name: "manage skills" }),
-      ).not.toBeInTheDocument(),
-    );
-    expect(screen.getByText("instructions-section")).toBeInTheDocument();
-  });
+        await screen.findByRole("button", { name: "manage skills" }),
+      ).toBeInTheDocument();
+      unmount();
+
+      runtimesRef.current = [{ id: "runtime-1", provider }];
+      renderPage();
+      await screen.findByRole("button", { name: "Assign work" });
+      await waitFor(() =>
+        expect(
+          screen.queryByRole("button", { name: "manage skills" }),
+        ).not.toBeInTheDocument(),
+      );
+      expect(screen.getByText("instructions-section")).toBeInTheDocument();
+    },
+  );
 
   it("assigns work through the quick-create modal", async () => {
     renderPage();

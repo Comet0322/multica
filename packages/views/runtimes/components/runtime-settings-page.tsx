@@ -6,6 +6,7 @@ import { useQuery } from "@tanstack/react-query";
 import type { AgentRuntime } from "@multica/core/types";
 import { useWorkspaceId } from "@multica/core/hooks";
 import { useWorkspacePaths } from "@multica/core/paths";
+import { OMA_PROVIDER } from "@multica/core/runtimes";
 import { runtimeListOptions } from "@multica/core/runtimes/queries";
 import { Skeleton } from "@multica/ui/components/ui/skeleton";
 import { cn } from "@multica/ui/lib/utils";
@@ -15,6 +16,7 @@ import { OBJECT_PAGE_BODY, ObjectPage } from "../../layout/object-page";
 import { RuntimeDetail } from "./runtime-detail";
 import { buildRuntimeMachines } from "./runtime-machines";
 import { QoderDetailPage } from "./qoder-detail-page";
+import { OMADetailPage } from "./oma-detail-page";
 import { useT } from "../../i18n";
 
 export function RuntimeSettingsPage({
@@ -90,6 +92,7 @@ export function RuntimeSettingsPage({
   }
   const { machine, runtime } = target;
   if (runtime.provider === "qoder_cloud") return <QoderDetailPage />;
+  if (runtime.provider === OMA_PROVIDER) return <OMADetailPage />;
 
   return (
     <RuntimeDetail

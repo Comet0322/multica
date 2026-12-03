@@ -138,6 +138,8 @@ export function AgentDetailInspector({
 
   const {
     qoderRuntime,
+    omaRuntime,
+    cloudAgentRuntime,
     canDiscoverRuntimeModels,
     runtimeOptions,
     changeModel,
@@ -284,7 +286,11 @@ export function AgentDetailInspector({
           <SettingsSection
             title={t(($) => $.inspector.section_execution)}
             description={
-              qoderRuntime ? t(($) => $.inspector.qoder_execution_note) : undefined
+              qoderRuntime
+                ? t(($) => $.inspector.qoder_execution_note)
+                : omaRuntime
+                  ? t(($) => $.inspector.oma_execution_note)
+                  : undefined
             }
           >
             <SettingsCard>
@@ -299,11 +305,11 @@ export function AgentDetailInspector({
                   runtimes={runtimeOptions}
                   members={members}
                   currentUserId={currentUserId}
-                  canEdit={canEdit && !qoderRuntime}
+                  canEdit={canEdit && !cloudAgentRuntime}
                   onChange={changeRuntime}
                 />
               </SettingsRow>
-              {qoderRuntime ? null : (
+              {cloudAgentRuntime ? null : (
                 <>
                   <SettingsRow
                     label={t(($) => $.inspector.prop_model)}

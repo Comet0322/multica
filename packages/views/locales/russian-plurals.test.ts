@@ -12,6 +12,8 @@ const countedMessages = [
   ["issue deletion", (count: number) => i18n.t(($) => $.batch.delete_dialog_desc, { ns: "issues", count })],
   ["Qoder pause", (count: number) => i18n.t(($) => $.qoder.stop_confirm.description_agents, { ns: "runtimes", count })],
   ["Qoder disconnect", (count: number) => i18n.t(($) => $.qoder.disconnect_confirm.description_agents, { ns: "runtimes", count })],
+  ["OMA pause", (count: number) => i18n.t(($) => $.oma.stop_confirm.description_agents, { ns: "runtimes", count })],
+  ["OMA disconnect", (count: number) => i18n.t(($) => $.oma.disconnect_confirm.description_agents, { ns: "runtimes", count })],
   ["completed runs", (count: number) => i18n.t(($) => $.activity.task_completed, { ns: "issues", count })],
   ["failed runs", (count: number) => i18n.t(($) => $.activity.task_failed, { ns: "issues", count })],
   ["stage sub-issues", (count: number) => i18n.t(($) => $.activity.wakeup_child_done_stage, { ns: "issues", count, stage: "Example" })],

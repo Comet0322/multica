@@ -11,6 +11,7 @@ import type {
 import {
   type AgentPresenceDetail,
   effectiveAccessScope,
+  omaAgentId,
   qoderAgentId,
   summarizeActivityWindow,
   useWorkspaceActivityMap,
@@ -75,7 +76,8 @@ export function AgentPropertiesPanel({
     [agent.id, onUpdate],
   );
   const {
-    qoderRuntime,
+    omaRuntime,
+    cloudAgentRuntime,
     canDiscoverRuntimeModels,
     runtimeOptions,
     changeModel,
@@ -126,7 +128,7 @@ export function AgentPropertiesPanel({
             runtimes={runtimeOptions}
             members={members}
             currentUserId={currentUserId}
-            canEdit={canEdit && !qoderRuntime}
+            canEdit={canEdit && !cloudAgentRuntime}
             onChange={changeRuntime}
           />
         </ObjectProperty>
@@ -144,13 +146,17 @@ export function AgentPropertiesPanel({
           </Value>
         </ObjectProperty>
 
-        {/* A Qoder agent's model lives on its agent in Qoder Cloud Agents; the
-            bound agent id is what identifies it here. */}
-        {qoderRuntime ? (
-          <ObjectProperty label={tr(($) => $.qoder.agent)}>
+        {/* A cloud agent's model lives on its agent in the service; the bound
+            agent id is what identifies it here. */}
+        {cloudAgentRuntime ? (
+          <ObjectProperty
+            label={omaRuntime ? tr(($) => $.oma.agent) : tr(($) => $.qoder.agent)}
+          >
             <Value>
               <span className="truncate font-mono">
-                {qoderAgentId(agent.runtime_config) || "—"}
+                {(omaRuntime
+                  ? omaAgentId(agent.runtime_config)
+                  : qoderAgentId(agent.runtime_config)) || "—"}
               </span>
             </Value>
           </ObjectProperty>

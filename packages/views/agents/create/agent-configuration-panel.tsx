@@ -2,7 +2,11 @@
 
 import { useEffect, useRef, type ReactNode } from "react";
 import {useQuery} from "@tanstack/react-query";
-import {runtimeModelsOptions} from "@multica/core/runtimes";
+import {
+  OMA_PROVIDER,
+  QODER_PROVIDER,
+  runtimeModelsOptions,
+} from "@multica/core/runtimes";
 import {findModelCapabilityEntry,thinkingLevelRequiredForProvider} from "../components/inspector/model-capability";
 import {
   AGENT_DESCRIPTION_MAX_LENGTH,
@@ -29,6 +33,7 @@ import { ServiceTierSettingField } from "../components/inspector/service-tier-se
 import { ThinkingSettingField } from "../components/inspector/thinking-prop-row";
 import { ModelDropdown } from "../components/model-dropdown";
 import { QoderAgentSelect } from "../components/qoder-agent-select";
+import { OMAAgentSelect } from "../components/oma-agent-select";
 import { RuntimePicker } from "../components/runtime-picker";
 import { SkillMultiSelect } from "../components/skill-multi-select";
 import { ConversationStartersEditor } from "../components/conversation-starters-editor";
@@ -90,9 +95,11 @@ export function AgentConfigurationPanel({
     (member) => member.user_id !== currentUserId,
   );
   const runtimeLocked = runtimeSwitchPending || runtimeSwitchInFlight;
-  // The Qoder bridge refuses tasks from agents with skills or per-agent
+  // The cloud agent bridges refuse tasks from agents with skills or per-agent
   // config, so the fields that would produce them are not offered.
-  const qoderRuntime = selectedRuntime?.provider === "qoder_cloud";
+  const qoderRuntime = selectedRuntime?.provider === QODER_PROVIDER;
+  const omaRuntime = selectedRuntime?.provider === OMA_PROVIDER;
+  const cloudAgentRuntime = qoderRuntime || omaRuntime;
   const handleRuntimeSelect = (id: string) => {
     if (id === draft.runtimeId) return;
     if (onRuntimeSelect) {
@@ -200,7 +207,7 @@ export function AgentConfigurationPanel({
               className="min-h-44 resize-y font-mono text-label leading-6"
             />
           </DraftFieldRow>
-          {qoderRuntime ? (
+          {cloudAgentRuntime ? (
             <p className="px-4 py-3 text-caption text-muted-foreground">
               {t(($) => $.creation_studio.cloud_fields_note)}
             </p>
@@ -249,6 +256,12 @@ export function AgentConfigurationPanel({
               <QoderAgentSelect
                 value={draft.qoderAgentId}
                 onChange={(value) => set("qoderAgentId", value)}
+                disabled={runtimeLocked}
+              />
+            ) : omaRuntime ? (
+              <OMAAgentSelect
+                value={draft.omaAgentId}
+                onChange={(value) => set("omaAgentId", value)}
                 disabled={runtimeLocked}
               />
             ) : (

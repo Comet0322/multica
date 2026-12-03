@@ -4,6 +4,9 @@ import { useCallback, useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import type { Agent, AgentRuntime } from "@multica/core/types";
 import {
+  OMA_PROVIDER,
+  QODER_PROVIDER,
+  isCloudAgentProvider,
   isRuntimeUsableForUser,
   runtimeModelsOptions,
 } from "@multica/core/runtimes";
@@ -26,21 +29,24 @@ export function useExecutionControls({
   currentUserId: string | null;
   update: (data: Record<string, unknown>) => Promise<void>;
 }) {
-  // A Qoder agent is bound to an agent in Qoder Cloud Agents, and the model lives there. Moving
-  // between Qoder and any other runtime would need a different configuration
-  // the server either rejects or the bridge refuses, so neither direction is
-  // offered.
-  const qoderRuntime = runtime?.provider === "qoder_cloud";
+  // A cloud agent runtime's agent is bound to an agent on that service, and the
+  // model lives there. Moving between such a runtime and any other would need a
+  // different configuration the server either rejects or the bridge refuses, so
+  // neither direction is offered.
+  const qoderRuntime = runtime?.provider === QODER_PROVIDER;
+  const omaRuntime = runtime?.provider === OMA_PROVIDER;
+  const cloudAgentRuntime = isCloudAgentProvider(runtime?.provider);
   const isOnline = runtime?.status === "online";
   const canReadRuntime =
     runtime != null && isRuntimeUsableForUser(runtime, currentUserId);
-  const canDiscoverRuntimeModels = isOnline && canReadRuntime && !qoderRuntime;
+  const canDiscoverRuntimeModels =
+    isOnline && canReadRuntime && !cloudAgentRuntime;
   const runtimeOptions = useMemo(
     () =>
-      qoderRuntime
+      cloudAgentRuntime
         ? runtimes
-        : runtimes.filter((r) => r.provider !== "qoder_cloud"),
-    [qoderRuntime, runtimes],
+        : runtimes.filter((r) => !isCloudAgentProvider(r.provider)),
+    [cloudAgentRuntime, runtimes],
   );
 
   // Same query the Thinking / Speed fields already use, so switching model
@@ -89,6 +95,8 @@ export function useExecutionControls({
 
   return {
     qoderRuntime,
+    omaRuntime,
+    cloudAgentRuntime,
     canDiscoverRuntimeModels,
     runtimeOptions,
     changeModel,

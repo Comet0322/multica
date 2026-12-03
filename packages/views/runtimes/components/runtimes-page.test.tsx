@@ -7,6 +7,7 @@ import { I18nProvider } from "@multica/core/i18n/react";
 import { agentTaskSnapshotOptions } from "@multica/core/agents";
 import { chatSessionsOptions } from "@multica/core/chat/queries";
 import { runtimeProfileListOptions } from "@multica/core/runtimes";
+import { omaOptions, type OMAConnection } from "@multica/core/runtimes/oma";
 import { qoderOptions, type QoderConnection } from "@multica/core/runtimes/qoder";
 import { runtimeListOptions } from "@multica/core/runtimes/queries";
 import type { AgentRuntime } from "@multica/core/types";
@@ -99,15 +100,41 @@ function qoder(overrides: Partial<QoderConnection> = {}): QoderConnection {
   };
 }
 
+function oma(overrides: Partial<OMAConnection> = {}): OMAConnection {
+  return {
+    configured: false,
+    available: true,
+    name: "",
+    baseUrl: "",
+    environmentId: "",
+    gitGatewayUrl: "",
+    hasApiKey: false,
+    maxConcurrency: 3,
+    enabled: false,
+    status: "",
+    lastError: "",
+    runtimeId: "",
+    activeRuns: 0,
+    queuedRuns: 0,
+    ...overrides,
+  };
+}
+
 function renderPage({
   runtimes = [makeRuntime()],
   connection = qoder(),
+  role = null,
+  omaConnection = role === "owner" ? oma() : undefined,
   desktop = false,
   cloudRuntimeEnabled = false,
 }: {
   /** `null` leaves the runtime list unseeded, so the page renders loading. */
   runtimes?: AgentRuntime[] | null;
   connection?: QoderConnection;
+  /** What the admin-only connection read returns; members never read it. */
+  omaConnection?: OMAConnection;
+  /** The signed-in member's role; `null` leaves the member list empty. */
+  role?: "owner" | "member" | null;
   desktop?: boolean;
   cloudRuntimeEnabled?: boolean;
 } = {}) {
@@ -117,7 +144,24 @@ function renderPage({
   if (runtimes) qc.setQueryData(runtimeListOptions(WS).queryKey, runtimes);
   qc.setQueryData(runtimeProfileListOptions(WS).queryKey, []);
   qc.setQueryData(agentListOptions(WS).queryKey, []);
-  qc.setQueryData(memberListOptions(WS).queryKey, []);
+  qc.setQueryData(
+    memberListOptions(WS).queryKey,
+    role
+      ? [
+          {
+            id: "member-1",
+            workspace_id: WS,
+            user_id: "user-1",
+            role,
+            created_at: "2026-01-01T00:00:00Z",
+            name: "Test User",
+            email: "test@example.com",
+            avatar_url: null,
+          },
+        ]
+      : [],
+  );
+  if (omaConnection) qc.setQueryData(omaOptions(WS).queryKey, omaConnection);
   qc.setQueryData(agentTaskSnapshotOptions(WS).queryKey, []);
   qc.setQueryData(chatSessionsOptions(WS).queryKey, []);
   qc.setQueryData(qoderOptions(WS).queryKey, connection);
@@ -335,5 +379,84 @@ describe("RuntimesPage", () => {
       ).toHaveTextContent(connection.configured ? "2" : "1");
       unmount();
     }
+  });
+
+  describe("Open Managed Agents", () => {
+    const omaRuntime = makeRuntime({
+      id: "rt-oma",
+      daemon_id: "oma-managed-ws-test",
+      name: "Open Managed Agents",
+      provider: "open_managed_agents",
+      runtime_mode: "cloud",
+      device_info: "",
+    });
+
+    it("offers an admin to connect it from the cloud services group", async () => {
+      const user = userEvent.setup();
+      renderPage({ role: "owner" });
+
+      expect(screen.getByText("Open Managed Agents")).toBeInTheDocument();
+      expect(screen.getByText("Self-hosted agent service")).toBeInTheDocument();
+      const connect = screen.getAllByRole("button", { name: "Connect" });
+      expect(connect).toHaveLength(2);
+
+      await user.click(connect[1]!);
+      expect(
+        await screen.findByRole("heading", { name: "Connect Open Managed Agents" }),
+      ).toBeInTheDocument();
+      expect(screen.getByLabelText("Server URL")).toBeInTheDocument();
+    });
+
+    it("lists a connected OMA once, as a cloud service and not as a machine", async () => {
+      const user = userEvent.setup();
+      renderPage({
+        role: "owner",
+        runtimes: [makeRuntime(), omaRuntime],
+        omaConnection: oma({
+          configured: true,
+          enabled: true,
+          status: "online",
+          runtimeId: "rt-oma",
+        }),
+      });
+
+      expect(screen.getByText("dev-machine.local")).toBeInTheDocument();
+      expect(screen.getAllByText("Open Managed Agents")).toHaveLength(1);
+      await user.click(screen.getByRole("button", { name: /All runtimes/ }));
+      expect(
+        await screen.findByRole("menuitemradio", { name: /All runtimes/ }),
+      ).toHaveTextContent("2");
+    });
+
+    it("shows a paused connection as paused", () => {
+      renderPage({
+        role: "owner",
+        runtimes: [makeRuntime(), omaRuntime],
+        omaConnection: oma({ configured: true, enabled: false, status: "stopped" }),
+      });
+      expect(screen.getByText("Paused")).toBeInTheDocument();
+    });
+
+    it("shows a member the runtime without reading the admin-only connection", () => {
+      renderPage({ role: "member", runtimes: [makeRuntime(), omaRuntime] });
+
+      expect(screen.getByText("Open Managed Agents")).toBeInTheDocument();
+      // Only Qoder's unconfigured row offers Connect.
+      expect(screen.getAllByRole("button", { name: "Connect" })).toHaveLength(1);
+    });
+
+    it("leaves a member without an OMA runtime nothing to see", () => {
+      renderPage({ role: "member" });
+      expect(screen.queryByText("Open Managed Agents")).not.toBeInTheDocument();
+    });
+
+    it("lists it in the add menu", async () => {
+      const user = userEvent.setup();
+      renderPage({ role: "owner" });
+
+      await user.click(screen.getByRole("button", { name: "Add runtime" }));
+      const menu = await screen.findByRole("menu");
+      expect(within(menu).getByText("Open Managed Agents")).toBeInTheDocument();
+    });
   });
 });
