@@ -27,37 +27,38 @@ The bridge between Multica and OMA lives on the Multica side, as a runtime provi
 flowchart LR
   subgraph M["Multica (fork, v0.11.0)"]
     Q["Issues and task queue<br/>mints task token"]
-    P["Open Managed Agents provider<br/>(bridge)"]
-    C["Task context API (new)"]
-    MM["Multica MCP (new)<br/>replaces the CLI"]
+    P["Open Managed Agents provider<br/>bridge, lease-elected"]
+    C["Task context API<br/>task token, or service key + task_id"]
+    MM["Multica MCP /api/mcp<br/>the CLI as tools"]
   end
   subgraph O["OMA (Comet0322 fork)"]
-    S["Sessions API / Environment Work"]
-    V["Vault per issue<br/>bearer = task token"]
-    IP["Inference proxy<br/>+ task ID header"]
+    S["Sessions API / Environment Work<br/>metadata multica_task_id"]
+    V["Vault per issue<br/>bearer = task token, rotated per run"]
+    IP["Inference proxy<br/>+ x-oma-multica-task-id"]
     MP["MCP proxy<br/>+ vault bearer"]
-    AD["OpenSandbox adapter<br/>+ managed launch"]
+    AD["OpenSandbox adapter<br/>managed launch, oma-session-id"]
   end
   subgraph X["Company services"]
     L["LLM gateway<br/>key per person, own DB"]
-    G["git gateway<br/>bot account"]
+    G["git gateway<br/>smart HTTP + MR MCP, bot account"]
   end
-  subgraph B["Sandbox pod: only OMA's session token"]
-    CC["Claude Code (claude-agent-acp)"]
+  subgraph B["Sandbox pod, SA oma-sandbox: only OMA's session token"]
+    CC["Claude Code (claude-agent-acp)<br/>git insteadOf → gateway"]
   end
-  SS["sandbox service"]
+  SS["sandbox service<br/>/v1/resolve"]
   H["GitLab / Azure DevOps"]
   A["Model provider"]
 
-  Q -->|1 claim| P -->|2 create session| S
+  Q -->|1 claim| P -->|2 session, vault, MCP| S
   S --> AD -->|3 allocate, launch| SS --> B
   CC -->|4 model calls| IP -->|task ID header| L --> A
   CC -->|5 MCP| MP -->|task token| MM
   MP -->|task token| G
-  CC -->|6 git over HTTPS, no credential| G -->|bot key| H
-  G -->|7 sandbox → session → task| SS
-  G -->|7 scope| C
   MM --> C
+  CC -->|6 git, no credential| G -->|bot key| H
+  G -->|7a mTLS SA + source IP| SS
+  G -->|7b session → task| S
+  G -->|7c service key + task_id| C
   S -->|8 events| P
 ```
 
@@ -66,8 +67,8 @@ flowchart LR
 3. OMA allocates a sandbox through the sandbox service; the trusted launcher starts OMA's runner, which starts Claude Code.
 4. Model calls go to OMA's inference proxy with OMA's session token; the proxy forwards to the LLM gateway with the task ID header; the gateway uses the requester's key.
 5. MCP calls go to OMA's MCP proxy, which attaches the vault's bearer (the task token) outside the sandbox: Multica MCP for Multica operations, the git gateway's MCP for merge requests.
-6. `git clone/fetch/push` go straight to the git gateway carrying no credential.
-7. The git gateway resolves which sandbox called, hence which task; it and Multica MCP check scope through the task context API.
+6. The agent finds repositories through Multica MCP (or takes a URL from the user) and runs plain `git`; the image's `insteadOf` rule sends company Git URLs to the git gateway, carrying no credential.
+7. The git gateway identifies the caller: (a) the mTLS service account must be `oma-sandbox` and the source IP resolves through the sandbox service's `/v1/resolve` to a sandbox and its `oma-session-id`; (b) the OMA session's metadata gives `multica_task_id`; (c) the task context API, with the gateway's service key, gives the task's project repositories. Only those are allowed, pushes only to `multica/*`. Its MR MCP calls come through OMA's MCP proxy with the task token instead.
 8. The bridge reads the session's events and reports messages and the result to Multica.
 
 ## Credentials
