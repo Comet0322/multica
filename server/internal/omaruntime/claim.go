@@ -5,6 +5,7 @@ import "encoding/json"
 // ClaimedTask is the part of Multica's claim payload the runtime reads. Keep
 // this HTTP boundary independent of the local daemon and its CLI.
 type ClaimedTask struct {
+	TurnClaim
 	ID                    string            `json:"id"`
 	RuntimeID             string            `json:"runtime_id"`
 	WorkspaceID           string            `json:"workspace_id"`
@@ -29,6 +30,7 @@ type ClaimedTask struct {
 }
 
 type ClaimedAgent struct {
+	ID            string            `json:"id,omitempty"`
 	Instructions  string            `json:"instructions"`
 	Skills        []ClaimedSkill    `json:"skills,omitempty"`
 	SkillRefs     []json.RawMessage `json:"skill_refs,omitempty"`

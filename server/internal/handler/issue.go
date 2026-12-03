@@ -28,9 +28,7 @@ import (
 	"github.com/multica-ai/multica/server/internal/logger"
 	obsmetrics "github.com/multica-ai/multica/server/internal/metrics"
 	"github.com/multica-ai/multica/server/internal/middleware"
-	"github.com/multica-ai/multica/server/internal/omaruntime"
 	"github.com/multica-ai/multica/server/internal/projectaccess"
-	"github.com/multica-ai/multica/server/internal/qoderruntime"
 	"github.com/multica-ai/multica/server/internal/service"
 	"github.com/multica-ai/multica/server/internal/util"
 	agentpkg "github.com/multica-ai/multica/server/pkg/agent"
@@ -3131,19 +3129,20 @@ func (h *Handler) checkQuickCreateDaemonVersion(ctx context.Context, source stri
 	return h.checkQuickCreateDaemonVersionAtLeast(ctx, source, runtimeID, agentpkg.MinQuickCreateCLIVersion)
 }
 
-// checkQuickCreateQoderLimits keeps attachment-backed quick-create blocked:
-// the bridge can run squad leaders, but cannot draft from these attachments.
+// checkQuickCreateQoderLimits keeps attachment-backed quick-create blocked on
+// the cloud agent runtimes: they can run squad leaders, but cannot draft from
+// these attachments.
 func (h *Handler) checkQuickCreateQoderLimits(ctx context.Context, source string, runtimeID pgtype.UUID, attachments bool) (int, map[string]any) {
 	if !attachments {
 		return 0, nil
 	}
 	rt, err := h.getAgentRuntime(ctx, source, runtimeID)
-	if err != nil || rt.Provider != qoderruntime.Provider {
+	if err != nil || !isCloudAgentProvider(rt.Provider) {
 		return 0, nil
 	}
 	return http.StatusUnprocessableEntity, map[string]any{
 		"code":   "agent_unavailable",
-		"reason": "Qoder Cloud Agents cannot read attachments; remove them or pick another agent",
+		"reason": cloudAgentServiceName(rt.Provider) + " cannot read attachments; remove them or pick another agent",
 	}
 }
 
@@ -3157,15 +3156,9 @@ func (h *Handler) checkQuickCreateDaemonVersionAtLeast(ctx context.Context, sour
 			"reason": "agent's runtime is no longer registered",
 		}
 	}
-	// The Qoder bridge creates the issue itself instead of running the CLI.
-	if rt.Provider == qoderruntime.Provider {
+	// The cloud agent bridges create the issue themselves instead of running the CLI.
+	if isCloudAgentProvider(rt.Provider) {
 		return 0, nil
-	}
-	if rt.Provider == omaruntime.Provider {
-		return http.StatusUnprocessableEntity, map[string]any{
-			"code":   "agent_unavailable",
-			"reason": "Open Managed Agents runs existing issues only; create the issue and assign it to this agent",
-		}
 	}
 	current := readRuntimeCLIVersion(rt.Metadata)
 	switch err := agentpkg.CheckMinCLIVersionFor(current, minimum); {

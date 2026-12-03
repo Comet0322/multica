@@ -102,6 +102,10 @@ type SessionPlan struct {
 	Attachments []FileResource    `json:"attachments,omitempty"`
 	Metadata    map[string]string `json:"metadata"`
 	Prompt      string            `json:"prompt"`
+	// Leader and QuickCreate say what the bridge owes Multica when the turn
+	// ends: a squad leader's delegation, or the issue a quick-create drafted.
+	Leader      *LeaderPlan      `json:"leader,omitempty"`
+	QuickCreate *QuickCreatePlan `json:"quick_create,omitempty"`
 	// PriorSession is the agent's previous session on the issue, continued
 	// when it is idle and has the same Fingerprint.
 	PriorSession string `json:"prior_session,omitempty"`
@@ -141,8 +145,9 @@ func BuildPlan(task ClaimedTask, conn Connection, agent AgentConfig, tc TaskCont
 	if task.ID == "" || task.WorkspaceID == "" {
 		return SessionPlan{}, fmt.Errorf("claim has no task or workspace ID")
 	}
-	if task.IssueID == "" || task.ChatSessionID != "" || task.IsLeaderTask {
-		return SessionPlan{}, fmt.Errorf("the Open Managed Agents runtime runs issue tasks only")
+	kind, err := task.Kind()
+	if err != nil {
+		return SessionPlan{}, err
 	}
 	if len(task.RemoteMCPConnections) > 0 || len(task.ConnectedApps) > 0 || len(task.PluginHookTools) > 0 {
 		return SessionPlan{}, fmt.Errorf("Multica connected apps and runtime MCP tools are not supported by the Open Managed Agents runtime")
@@ -160,7 +165,6 @@ func BuildPlan(task ClaimedTask, conn Connection, agent AgentConfig, tc TaskCont
 		Metadata: map[string]string{
 			MetaTaskID:      task.ID,
 			MetaWorkspaceID: task.WorkspaceID,
-			MetaIssueID:     task.IssueID,
 		},
 	}
 	if tc.RequesterID != "" {
@@ -175,6 +179,9 @@ func BuildPlan(task ClaimedTask, conn Connection, agent AgentConfig, tc TaskCont
 			return SessionPlan{}, fmt.Errorf("%s MCP server: %w", s.Name, err)
 		}
 		plan.MCPServers = append(plan.MCPServers, MCPServer{Name: s.Name, URL: u})
+	}
+	if err := shapePlan(&plan, task, kind); err != nil {
+		return SessionPlan{}, err
 	}
 	mounted := map[string]bool{}
 	for _, f := range tc.Attachments {

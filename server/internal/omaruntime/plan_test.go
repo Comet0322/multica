@@ -156,8 +156,9 @@ func TestFingerprint(t *testing.T) {
 func TestBuildPlanRefusals(t *testing.T) {
 	agent := AgentConfig{OMAAgentID: "agent_1"}
 	for name, mutate := range map[string]func(*ClaimedTask, *AgentConfig, *TaskContext){
-		"chat task":   func(t *ClaimedTask, _ *AgentConfig, _ *TaskContext) { t.ChatSessionID = "chat-1"; t.IssueID = "" },
-		"leader task": func(t *ClaimedTask, _ *AgentConfig, _ *TaskContext) { t.IsLeaderTask = true },
+		"chat task that also has an issue": func(t *ClaimedTask, _ *AgentConfig, _ *TaskContext) { t.ChatSessionID = "chat-1" },
+		"leader task without an issue":     func(t *ClaimedTask, _ *AgentConfig, _ *TaskContext) { t.IsLeaderTask, t.IssueID = true, "" },
+		"autopilot task":                   func(t *ClaimedTask, _ *AgentConfig, _ *TaskContext) { t.IssueID = "" },
 		"connected apps": func(t *ClaimedTask, _ *AgentConfig, _ *TaskContext) {
 			t.ConnectedApps = []json.RawMessage{[]byte(`{}`)}
 		},

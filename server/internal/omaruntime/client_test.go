@@ -148,3 +148,30 @@ func TestErrorClassification(t *testing.T) {
 		})
 	}
 }
+
+func TestAPIErrorKeepsOnlyAShortCodeOf4xxAnswers(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		status     int
+		body, want string
+	}{
+		{"coded conflict", 409, `{"code":"active_duplicate_issue","error":"leaks a title"}`, "active_duplicate_issue"},
+		{"not JSON", 409, `<html>`, ""},
+		{"code with other characters", 409, `{"code":"Bad Code!"}`, ""},
+		{"code too long", 409, `{"code":"` + strings.Repeat("a", 65) + `"}`, ""},
+		{"5xx", 503, `{"code":"overloaded"}`, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.WriteHeader(tc.status)
+				w.Write([]byte(tc.body))
+			}))
+			defer s.Close()
+			err := newClient("Multica", s.URL, "k", "").call(context.Background(), http.MethodPost, "/x", map[string]string{}, nil)
+			var ae *APIError
+			if !errors.As(err, &ae) || ae.Status != tc.status || ae.Code != tc.want || strings.Contains(err.Error(), "leaks") {
+				t.Fatalf("err = %v, code = %q", err, ae.Code)
+			}
+		})
+	}
+}

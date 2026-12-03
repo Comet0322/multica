@@ -51,6 +51,9 @@ type Bridge struct {
 	turn   int
 	// files is what the bridge holds for each task's uploads (attachments.go).
 	files map[string]*taskFiles
+	// tickets holds the task token of each leader and quick-create task until
+	// its result is delivered. Never journaled: a restart loses it.
+	tickets map[string]string
 }
 
 func NewBridge(cfg BridgeConfig) (*Bridge, error) {
@@ -76,7 +79,7 @@ func NewBridge(cfg BridgeConfig) (*Bridge, error) {
 	if cfg.Sessions.Log == nil {
 		cfg.Sessions.Log = slog.Default()
 	}
-	return &Bridge{cfg: cfg, multica: newClient("Multica", base, cfg.MulticaTicket, cfg.WorkspaceID), log: cfg.Sessions.Log, pinned: map[string]string{}, files: map[string]*taskFiles{}}, nil
+	return &Bridge{cfg: cfg, multica: newClient("Multica", base, cfg.MulticaTicket, cfg.WorkspaceID), log: cfg.Sessions.Log, pinned: map[string]string{}, files: map[string]*taskFiles{}, tickets: map[string]string{}}, nil
 }
 
 // Run registers the runtime and runs until ctx ends or the bridge cannot
@@ -242,7 +245,11 @@ func (b *Bridge) claim(ctx context.Context) (*Run, error) {
 		return b.sessions.Refuse(t.ID, err.Error())
 	}
 	b.holdTaskFiles(t)
-	return b.sessions.Start(t.ID, plan)
+	r, err := b.sessions.Start(t.ID, plan)
+	if err == nil && plan.needsTicket() {
+		b.tickets[t.ID] = t.AuthTicket
+	}
+	return r, err
 }
 
 func (b *Bridge) plan(ctx context.Context, t *ClaimedTask) (SessionPlan, error) {
@@ -256,23 +263,34 @@ func (b *Bridge) plan(ctx context.Context, t *ClaimedTask) (SessionPlan, error) 
 	if err != nil {
 		return SessionPlan{}, err
 	}
+	kind, err := t.Kind()
+	if err != nil {
+		return SessionPlan{}, err
+	}
 	tc := TaskContext{MulticaMCPURL: b.cfg.MulticaMCPURL}
-	if t.IssueID == "" {
+	if kind == KindQuickCreate {
+		if t.AuthTicket == "" {
+			return SessionPlan{}, fmt.Errorf("claim is missing a task-scoped credential")
+		}
 		return BuildPlan(*t, b.cfg.Conn, agent, tc)
 	}
 	if t.AuthTicket == "" {
 		return SessionPlan{}, fmt.Errorf("claim is missing a task-scoped credential")
 	}
 	asTask := newClient("Multica", b.multica.base, t.AuthTicket, b.cfg.WorkspaceID)
-	var issue struct {
-		Title       string              `json:"title"`
-		Description string              `json:"description"`
-		Attachments []multicaAttachment `json:"attachments"`
+	var issueAttachments []multicaAttachment
+	if t.IssueID != "" {
+		var issue struct {
+			Title       string              `json:"title"`
+			Description string              `json:"description"`
+			Attachments []multicaAttachment `json:"attachments"`
+		}
+		if err := asTask.call(ctx, http.MethodGet, "/api/issues/"+url.PathEscape(t.IssueID), nil, &issue); err != nil {
+			return SessionPlan{}, fmt.Errorf("read issue: %w", err)
+		}
+		tc.IssueTitle, tc.IssueDescription = issue.Title, issue.Description
+		issueAttachments = issue.Attachments
 	}
-	if err := asTask.call(ctx, http.MethodGet, "/api/issues/"+url.PathEscape(t.IssueID), nil, &issue); err != nil {
-		return SessionPlan{}, fmt.Errorf("read issue: %w", err)
-	}
-	tc.IssueTitle, tc.IssueDescription = issue.Title, issue.Description
 	var taskContext struct {
 		Requester *struct {
 			ID string `json:"id"`
@@ -295,7 +313,7 @@ func (b *Bridge) plan(ctx context.Context, t *ClaimedTask) (SessionPlan, error) 
 			return SessionPlan{}, err
 		}
 	}
-	attached, err := b.inbound(ctx, asTask, t, issue.Attachments)
+	attached, err := b.inbound(ctx, asTask, t, issueAttachments)
 	if err != nil {
 		return SessionPlan{}, err
 	}
@@ -310,11 +328,8 @@ func (b *Bridge) plan(ctx context.Context, t *ClaimedTask) (SessionPlan, error) 
 // continued session picks the new token up.
 func (b *Bridge) prepareVault(ctx context.Context, t *ClaimedTask, servers []MCPServer) (string, error) {
 	client := b.sessions.Client()
-	spec := VaultSpec{
-		DisplayName: "Multica " + firstNonEmpty(t.IssueIdentifier, t.IssueID),
-		Metadata:    map[string]string{MetaWorkspaceID: t.WorkspaceID, MetaIssueID: t.IssueID},
-		Ticket:      t.AuthTicket,
-	}
+	name, metadata := vaultLabel(t)
+	spec := VaultSpec{DisplayName: name, Metadata: metadata, Ticket: t.AuthTicket}
 	for _, s := range servers {
 		spec.URLs = append(spec.URLs, s.URL)
 	}
@@ -358,6 +373,7 @@ func (b *Bridge) stepRun(ctx context.Context, r *Run) error {
 		}
 		delete(b.pinned, r.TaskID)
 		delete(b.files, r.TaskID)
+		delete(b.tickets, r.TaskID)
 		if status.Status == "cancelled" {
 			return b.taskCall(ctx, r.TaskID, "/cancel-ack", map[string]any{})
 		}
@@ -394,6 +410,13 @@ func (b *Bridge) stepRun(ctx context.Context, r *Run) error {
 }
 
 func (b *Bridge) deliver(ctx context.Context, r *Run) error {
+	// A delivery that began stays this run's to finish, even after it failed
+	// the run, so the evaluation of a blocked delegation is still recorded.
+	if r.Completed() || r.Delivery != nil {
+		if err := b.deliverTurn(ctx, r); err != nil {
+			return err
+		}
+	}
 	body := map[string]any{}
 	if r.SessionID != "" {
 		body["session_id"] = r.SessionID
@@ -420,5 +443,6 @@ func (b *Bridge) deliver(ctx context.Context, r *Run) error {
 	}
 	delete(b.pinned, r.TaskID)
 	delete(b.files, r.TaskID)
+	delete(b.tickets, r.TaskID)
 	return b.sessions.Done(r)
 }

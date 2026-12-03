@@ -30,6 +30,9 @@ type Client struct {
 type APIError struct {
 	Service string
 	Status  int
+	// Code is the machine-readable "code" of a 4xx JSON error body, such as
+	// Multica's active_duplicate_issue; empty when there is none.
+	Code string
 	// RetryAfter is the server's Retry-After hint; zero when absent or unparsable.
 	RetryAfter time.Duration
 }
@@ -96,7 +99,7 @@ func (c *Client) call(ctx context.Context, method, path string, in, out any) err
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return &APIError{Service: c.service, Status: resp.StatusCode, RetryAfter: parseRetryAfter(resp.Header.Get("Retry-After"), time.Now())}
+		return &APIError{Service: c.service, Status: resp.StatusCode, Code: errorCode(resp), RetryAfter: parseRetryAfter(resp.Header.Get("Retry-After"), time.Now())}
 	}
 	b, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseBytes+1))
 	if err != nil {
@@ -111,6 +114,22 @@ func (c *Client) call(ctx context.Context, method, path string, in, out any) err
 		}
 	}
 	return nil
+}
+
+// errorCode reads the "code" field of a 4xx JSON body, as short lowercase
+// words; the body itself is never kept.
+func errorCode(resp *http.Response) string {
+	if resp.StatusCode < 400 || resp.StatusCode >= 500 {
+		return ""
+	}
+	var coded struct {
+		Code string `json:"code"`
+	}
+	b, err := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
+	if err != nil || json.Unmarshal(b, &coded) != nil || len(coded.Code) > 64 || strings.Trim(coded.Code, "abcdefghijklmnopqrstuvwxyz_") != "" {
+		return ""
+	}
+	return coded.Code
 }
 
 const defaultRetryDelay = 30 * time.Second

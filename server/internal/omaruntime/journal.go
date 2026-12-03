@@ -89,6 +89,9 @@ type Run struct {
 	// Output is the last agent message; Failure is set when the run failed.
 	Output  string `json:"output,omitempty"`
 	Failure string `json:"failure,omitempty"`
+	// Delivery is how far the bridge got with what it owes Multica after the
+	// turn (the leader's delegation, the quick-created issue).
+	Delivery *Delivery `json:"delivery,omitempty"`
 
 	Deadline           time.Time `json:"deadline"`
 	SubmissionDeadline time.Time `json:"submission_deadline,omitempty"`

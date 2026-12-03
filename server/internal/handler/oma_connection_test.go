@@ -11,7 +11,9 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/multica-ai/multica/server/internal/auth"
 	"github.com/multica-ai/multica/server/internal/middleware"
+	"github.com/multica-ai/multica/server/internal/service"
 	"github.com/multica-ai/multica/server/internal/testutil"
+	agentpkg "github.com/multica-ai/multica/server/pkg/agent"
 )
 
 const omaTestKey = "oma-test-key"
@@ -258,13 +260,81 @@ func TestOMAAgentBindingIsValidatedWithOMA(t *testing.T) {
 	update(map[string]any{"description": "still bound"}).Want(200)
 }
 
-func TestOMARefusesQuickCreate(t *testing.T) {
+// Quick-create, squad quick-create and chat reach an agent on OMA: the bridge
+// drafts the issue and answers the chat. Only quick-create attachments, which
+// the runtime cannot read yet, are refused.
+func TestOMAQuickCreateLimits(t *testing.T) {
 	if testHandler == nil {
 		t.Skip("database not available")
 	}
-	runtimeID := dbfx.Runtime(t, "OMA chat runtime", testutil.Cols{"provider": "open_managed_agents"})
-	code, body := testHandler.checkQuickCreateDaemonVersionAtLeast(context.Background(), "test", parseUUID(runtimeID), "0.0.1")
-	if code != http.StatusUnprocessableEntity || body["code"] != "agent_unavailable" {
-		t.Fatalf("quick-create on OMA = %d %v", code, body)
+	ctx := context.Background()
+	runtimeID := parseUUID(dbfx.Runtime(t, "OMA quick-create limits", testutil.Cols{"provider": "open_managed_agents", "runtime_mode": "cloud", "metadata": `{}`}))
+	for _, minimum := range []string{agentpkg.MinQuickCreateCLIVersion, agentpkg.MinQuickCreateFieldsCLIVersion} {
+		if status, payload := testHandler.checkQuickCreateDaemonVersionAtLeast(ctx, "test", runtimeID, minimum); status != 0 {
+			t.Fatalf("quick-create on OMA needs no CLI version, got %d: %v", status, payload)
+		}
+	}
+	if status, payload := testHandler.checkQuickCreateQoderLimits(ctx, "test", runtimeID, false); status != 0 {
+		t.Fatalf("plain quick-create on OMA should be accepted, got %d: %v", status, payload)
+	}
+	status, payload := testHandler.checkQuickCreateQoderLimits(ctx, "test", runtimeID, true)
+	if status != http.StatusUnprocessableEntity || payload["code"] != "agent_unavailable" || payload["reason"] != "Open Managed Agents cannot read attachments; remove them or pick another agent" {
+		t.Fatalf("quick-create attachments on OMA = %d %v", status, payload)
+	}
+	if status, payload := testHandler.checkQuickCreateQoderLimits(ctx, "test", parseUUID(testRuntimeID), true); status != 0 {
+		t.Fatalf("a daemon runtime should be accepted, got %d: %v", status, payload)
+	}
+}
+
+func TestOMASquadQuickCreateRoutesToItsLeader(t *testing.T) {
+	if testHandler == nil {
+		t.Skip("database not available")
+	}
+	runtimeID := dbfx.Runtime(t, "OMA squad quick-create", testutil.Cols{"provider": "open_managed_agents", "runtime_mode": "cloud", "metadata": `{}`})
+	leaderID := dbfx.Agent(t, "OMA squad leader", runtimeID, testutil.Cols{"runtime_config": `{"oma_agent_id":"agent_1"}`})
+	squadID := dbfx.Squad(t, "OMA quick-create squad", leaderID)
+	dbfx.Cleanup(t, `DELETE FROM agent_task_queue WHERE agent_id=$1`, leaderID)
+
+	var response QuickCreateIssueResponse
+	testutil.Call(t, testHandler.QuickCreateIssue, newRequest(http.MethodPost, "/api/issues/quick-create", map[string]any{
+		"squad_id": squadID, "prompt": "Add a settings page",
+	})).Want(http.StatusAccepted).JSON(&response)
+
+	var agentID string
+	var raw []byte
+	dbfx.QueryRow(t, `SELECT agent_id::text, context FROM agent_task_queue WHERE id=$1`, response.TaskID).Scan(&agentID, &raw)
+	var qc service.QuickCreateContext
+	if err := json.Unmarshal(raw, &qc); err != nil {
+		t.Fatal(err)
+	}
+	if agentID != leaderID || qc.SquadID != squadID {
+		t.Fatalf("quick-create must route to the OMA leader and retain the squad: agent=%s context=%+v", agentID, qc)
+	}
+
+	testutil.Call(t, testHandler.QuickCreateIssue, newRequest(http.MethodPost, "/api/issues/quick-create", map[string]any{
+		"squad_id": squadID, "prompt": "Read the screenshot", "attachment_ids": []string{"019ec09d-6222-722b-bdfa-427b105d80be"},
+	})).Want(http.StatusUnprocessableEntity)
+}
+
+func TestOMAAgentTakesChatMessages(t *testing.T) {
+	if testHandler == nil {
+		t.Skip("database not available")
+	}
+	runtimeID := dbfx.Runtime(t, "OMA chat runtime", testutil.Cols{"provider": "open_managed_agents", "runtime_mode": "cloud", "metadata": `{}`})
+	agentID := dbfx.Agent(t, "OMA chat agent", runtimeID, testutil.Cols{"runtime_config": `{"oma_agent_id":"agent_1"}`})
+	sessionID := createHandlerTestChatSession(t, agentID)
+	dbfx.Cleanup(t, `DELETE FROM agent_task_queue WHERE agent_id=$1`, agentID)
+
+	req := newRequest(http.MethodPost, "/api/chat-sessions/"+sessionID+"/messages", map[string]any{"content": "hello"})
+	req = withChatTestWorkspaceCtx(t, withURLParam(req, "sessionId", sessionID))
+	w := httptest.NewRecorder()
+	testHandler.SendChatMessage(w, req)
+	if w.Code != http.StatusCreated {
+		t.Fatalf("SendChatMessage on an OMA agent = %d: %s", w.Code, w.Body.String())
+	}
+	var runtime string
+	dbfx.QueryRow(t, `SELECT runtime_id::text FROM agent_task_queue WHERE agent_id=$1 AND chat_session_id=$2`, agentID, sessionID).Scan(&runtime)
+	if runtime != runtimeID {
+		t.Fatalf("the chat task was queued for runtime %q, want the OMA runtime %q", runtime, runtimeID)
 	}
 }
