@@ -184,6 +184,8 @@ Built in the spike (`oma-sandbox-claude:spike`): `node:22-slim`, git, `@agentcli
 
 ## Capacity and availability
 
+- **An OMA restart fails the turns in flight.** With the OMA fork's fix the failure is clean: the turn ends `retries_exhausted`, the session keeps working, and the bridge resubmits the turn once. The same turn cannot survive a restart: the in-sandbox runner treats a broken connection to OMA as fatal (its Work inputs feed and turn finalization), shown on kind on 2026-12-04. Survival would need the harness runtime to retry its Work transport and the model calls to ride out the gap; not planned.
+
 - The bridge runs at most `max_concurrency` tasks per connection; the rest wait in Multica's queue. OMA claims work FIFO across tenants. Nothing balances workspaces the way the sandbox manager's policy does.
 - Server-managed bridges are safe with several Multica server replicas. Every replica starts the supervisor, and a Postgres session advisory lock elects one (`pg_try_advisory_lock(71243, 8191)` for Qoder, `(71243, 8192)` for Claude, `handler/qoder_connection.go:388`, `claude_connection.go:397`; the same in v0.11.0); losers retry every 5 s. The bridge journal is stored encrypted in `cloud_agent_connection`, so failover resumes from the database. Task claims are row-locked (`FOR UPDATE SKIP LOCKED`). That lock needs a direct or session-pooled database connection; the company's Multica database goes through PgBouncer, pool mode unknown, and in `transaction` mode two replicas could both run the bridge and overwrite each other's journal.
 
