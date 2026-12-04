@@ -76,6 +76,7 @@ function runtime(id: string, provider: string): AgentRuntime {
 
 const claude = runtime("rt-claude", "claude");
 const qoder = runtime("rt-qoder", "qoder_cloud");
+const oma = runtime("rt-oma", "open_managed_agents");
 
 const owner = { user_id: "user-2", name: "Ada" } as MemberWithUser;
 
@@ -214,6 +215,23 @@ describe("AgentPropertiesPanel", () => {
     expect(screen.queryByText("Model")).not.toBeInTheDocument();
     expect(screen.getByText("Remote agent")).toBeInTheDocument();
     expect(screen.getByText("qa-42")).toBeInTheDocument();
+    expect(mockInitiateListModels).not.toHaveBeenCalled();
+  });
+
+  it("locks the runtime but keeps the model and thinking level on Open Managed Agents", () => {
+    renderPanel(oma, {
+      agent: agentOn(oma, {
+        runtime_config: { oma_agent_id: "oa-7" },
+        model: "claude-opus",
+        thinking_level: "high",
+      }),
+    });
+
+    expect(pickers.runtime?.canEdit).toBe(false);
+    expect(pickers.model).toMatchObject({ value: "claude-opus", canEdit: true, runtimeOnline: false });
+    expect(screen.getByText("oa-7")).toBeInTheDocument();
+    expect(screen.getByText("Thinking")).toBeInTheDocument();
+    expect(screen.getByText("High")).toBeInTheDocument();
     expect(mockInitiateListModels).not.toHaveBeenCalled();
   });
 

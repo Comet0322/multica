@@ -328,8 +328,7 @@ it("binds an Open Managed Agents runtime to its OMA agent only", () => {
     ...draft(),
     qoderAgentId: "agent_qca",
     omaAgentId: "agent_oma",
-    thinkingLevel: "high",
-    skillIds: new Set(["skill-1"]),
+    serviceTier: "priority",
   };
   const request = buildCreateAgentRequest({
     draft: current,
@@ -338,10 +337,63 @@ it("binds an Open Managed Agents runtime to its OMA agent only", () => {
     duplicateSource: sourceAgent(),
   });
   expect(request.runtime_config).toEqual({ oma_agent_id: "agent_oma" });
-  expect(request.thinking_level).toBeUndefined();
-  expect(request.skill_ids).toEqual([]);
+  expect(request.service_tier).toBeUndefined();
   expect(request).not.toHaveProperty("custom_args");
   expect(applyDraftRuntimeChange(current, "another-runtime").omaAgentId).toBe("");
+});
+
+it("keeps an OMA agent's model, thinking level and skills", () => {
+  const current: AgentDraft = {
+    ...draft(),
+    omaAgentId: "agent_oma",
+    model: "claude-opus",
+    thinkingLevel: "high",
+    skillIds: new Set(["skill-1", "skill-2"]),
+  };
+  const request = buildCreateAgentRequest({
+    draft: current,
+    runtimeId: "rt-oma",
+    runtimeProvider: "open_managed_agents",
+  });
+  expect(request).toMatchObject({
+    model: "claude-opus",
+    thinking_level: "high",
+    skill_ids: ["skill-1", "skill-2"],
+  });
+});
+
+it("duplicating an OMA agent keeps its model, thinking level and skills", () => {
+  const source = sourceAgent({
+    runtime_id: "rt-oma",
+    runtime_config: { oma_agent_id: "agent_oma" },
+    model: "claude-opus",
+    thinking_level: "high",
+    service_tier: "",
+    custom_args: [],
+    skills: [
+      { id: "skill-1", name: "Review", description: "" },
+      { id: "skill-2", name: "Ship", description: "" },
+    ],
+  });
+  const omaRuntime = { ...CODEX_RUNTIME, id: "rt-oma", provider: "open_managed_agents" } as RuntimeDevice;
+  const duplicate = buildDuplicateDraft(source, {
+    runtimes: [omaRuntime],
+    currentUserId: "user-1",
+    fallbackRuntimeId: "runtime-2",
+    nameSuffix: " (Copy)",
+  });
+  const request = buildCreateAgentRequest({
+    draft: duplicate,
+    runtimeId: "rt-oma",
+    runtimeProvider: "open_managed_agents",
+    duplicateSource: source,
+  });
+  expect(request).toMatchObject({
+    runtime_config: { oma_agent_id: "agent_oma" },
+    model: "claude-opus",
+    thinking_level: "high",
+    skill_ids: ["skill-1", "skill-2"],
+  });
 });
 
 it("keeps no OMA binding on another provider's runtime", () => {

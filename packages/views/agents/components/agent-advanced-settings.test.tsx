@@ -287,6 +287,11 @@ describe("AgentAdvancedSettings section lists", () => {
     expect(sectionNames()).toEqual(["General", "Access", "Qoder Cloud Agents"]);
   });
 
+  it("keeps Skills, and drops what the OMA bridge rejects, on Open Managed Agents", () => {
+    renderDialog([makeRuntime("open_managed_agents")]);
+    expect(sectionNames()).toEqual(["General", "Access", "Open Managed Agents", "Skills"]);
+  });
+
   it("keeps channel management out of Qoder advanced settings", async () => {
     larkListingRef.current = { installations: [], configured: true };
     renderDialog([makeRuntime("qoder_cloud")]);

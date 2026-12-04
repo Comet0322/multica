@@ -153,7 +153,9 @@ export function AgentAdvancedSettings({
   );
 
   const capabilitySections = useMemo(() => {
-    if (cloudAgentRuntime) return [];
+    // Open Managed Agents takes skills and refuses per-agent MCP servers.
+    if (qoderRuntime) return [];
+    if (omaRuntime) return CAPABILITY_SECTIONS.filter((item) => item.id === "skills");
     const showMcp = runtime ? providerSupportsMcpConfig(runtime.provider) : true;
     const showComposioMcp = composioMCPAppsEnabled && canEdit;
     return CAPABILITY_SECTIONS.filter((item) => {
@@ -164,7 +166,8 @@ export function AgentAdvancedSettings({
   }, [
     canEdit,
     composioMCPAppsEnabled,
-    cloudAgentRuntime,
+    omaRuntime,
+    qoderRuntime,
     runtime,
   ]);
 

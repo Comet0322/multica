@@ -76,6 +76,7 @@ export function AgentPropertiesPanel({
     [agent.id, onUpdate],
   );
   const {
+    qoderRuntime,
     omaRuntime,
     cloudAgentRuntime,
     canDiscoverRuntimeModels,
@@ -146,8 +147,10 @@ export function AgentPropertiesPanel({
           </Value>
         </ObjectProperty>
 
-        {/* A cloud agent's model lives on its agent in the service; the bound
-            agent id is what identifies it here. */}
+        {/* A cloud agent is bound to an agent in its service; the bound agent
+            id is what identifies it here. Open Managed Agents also takes the
+            Multica agent's own model and thinking level; Qoder's live in
+            the service. */}
         {cloudAgentRuntime ? (
           <ObjectProperty
             label={omaRuntime ? tr(($) => $.oma.agent) : tr(($) => $.qoder.agent)}
@@ -160,7 +163,8 @@ export function AgentPropertiesPanel({
               </span>
             </Value>
           </ObjectProperty>
-        ) : (
+        ) : null}
+        {qoderRuntime ? null : (
           <>
             <ObjectProperty label={t(($) => $.inspector.prop_model)}>
               <ModelPicker

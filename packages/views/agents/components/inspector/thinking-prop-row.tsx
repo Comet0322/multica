@@ -2,8 +2,12 @@
 
 import { useQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
-import type { RuntimeModel } from "@multica/core/types";
-import { runtimeModelsOptions } from "@multica/core/runtimes";
+import type { RuntimeModel, RuntimeModelThinkingLevel } from "@multica/core/types";
+import {
+  OMA_PROVIDER,
+  OMA_THINKING_LEVELS,
+  runtimeModelsOptions,
+} from "@multica/core/runtimes";
 import { ObjectProperty } from "../../../layout/object-page";
 import { SettingsRow } from "../../../settings/components/settings-layout";
 import { useT } from "../../../i18n";
@@ -51,13 +55,7 @@ export function ThinkingPropRow({
   onChange: (next: string) => Promise<void> | void;
 }) {
   const { t } = useT("agents");
-  const modelsQuery = useQuery(
-    runtimeModelsOptions(runtimeOnline ? runtimeId : null),
-  );
-
-  const models = modelsQuery.data?.models ?? [];
-  const entry = pickModelEntry(models, model, provider);
-  const levels = entry?.thinking?.supported_levels ?? [];
+  const levels = useThinkingLevels({ runtimeId, runtimeOnline, provider, model });
   if (levels.length === 0 && !value) return null;
 
   return (
@@ -93,12 +91,7 @@ export function ThinkingSettingField({
   canEdit: boolean;
   onChange: (next: string) => Promise<void> | void;
 }) {
-  const modelsQuery = useQuery(
-    runtimeModelsOptions(runtimeOnline ? runtimeId : null),
-  );
-  const models = modelsQuery.data?.models ?? [];
-  const entry = pickModelEntry(models, model, provider);
-  const levels = entry?.thinking?.supported_levels ?? [];
+  const levels = useThinkingLevels({ runtimeId, runtimeOnline, provider, model });
 
   if (levels.length === 0 && !value) return null;
 
@@ -115,6 +108,30 @@ export function ThinkingSettingField({
       />
     </SettingsRow>
   );
+}
+
+/**
+ * The efforts the model on this runtime takes: its catalog entry's, or, for
+ * Open Managed Agents, which has no runtime-side catalog, its fixed set.
+ */
+function useThinkingLevels({
+  runtimeId,
+  runtimeOnline,
+  provider,
+  model,
+}: {
+  runtimeId: string | null;
+  runtimeOnline: boolean;
+  provider: string;
+  model: string;
+}): RuntimeModelThinkingLevel[] {
+  const fixed = provider === OMA_PROVIDER;
+  const modelsQuery = useQuery(
+    runtimeModelsOptions(runtimeOnline && !fixed ? runtimeId : null),
+  );
+  if (fixed) return OMA_THINKING_LEVELS;
+  const models = modelsQuery.data?.models ?? [];
+  return pickModelEntry(models, model, provider)?.thinking?.supported_levels ?? [];
 }
 
 function pickModelEntry(

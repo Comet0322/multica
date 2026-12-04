@@ -236,15 +236,14 @@ export function buildCreateAgentRequest(options: {
   const { runtimeId, runtimeProvider, template, duplicateSource } = options;
   const qoder = runtimeProvider === QODER_PROVIDER;
   const oma = runtimeProvider === OMA_PROVIDER;
-  // Cloud agent bridges refuse skills and execution overrides, and the form
-  // hides them once one is chosen. Each keeps only its own remote agent.
+  // Cloud agent bridges refuse speed overrides, and the form hides them once
+  // one is chosen. Each keeps only its own remote agent. Qoder also refuses
+  // skills, model and thinking level; Open Managed Agents takes all three.
   const draft: AgentDraft = isCloudAgentProvider(runtimeProvider)
     ? {
         ...options.draft,
-        model: "",
-        thinkingLevel: "",
+        ...(oma ? {} : { model: "", thinkingLevel: "", skillIds: new Set<string>() }),
         serviceTier: "",
-        skillIds: new Set(),
         qoderAgentId: qoder ? options.draft.qoderAgentId : "",
         omaAgentId: oma ? options.draft.omaAgentId : "",
       }

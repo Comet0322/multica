@@ -38,7 +38,7 @@ import {
   memberListOptions,
   workspaceKeys,
 } from "@multica/core/workspace/queries";
-import { isCloudAgentProvider, runtimeListOptions } from "@multica/core/runtimes";
+import { QODER_PROVIDER, runtimeListOptions } from "@multica/core/runtimes";
 import { useAgentPermissions } from "@multica/core/permissions";
 import { Button } from "@multica/ui/components/ui/button";
 import { IconButton } from "@multica/ui/components/common/icon-button";
@@ -705,8 +705,9 @@ export function AgentDetailPage({ agentId }: AgentDetailPageProps) {
             onUpdate={handleUpdate}
           />
 
-          {/* Cloud agents take their skills from their service. */}
-          {isCloudAgentProvider(runtime?.provider) ? null : (
+          {/* Qoder agents take their skills from the service; OMA takes the
+              Multica agent's own. */}
+          {runtime?.provider === QODER_PROVIDER ? null : (
             <AgentSkillsSection
               agent={agent}
               canEdit={canEdit.allowed}

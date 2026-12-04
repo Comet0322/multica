@@ -309,7 +309,7 @@ export function AgentDetailInspector({
                   onChange={changeRuntime}
                 />
               </SettingsRow>
-              {cloudAgentRuntime ? null : (
+              {qoderRuntime ? null : (
                 <>
                   <SettingsRow
                     label={t(($) => $.inspector.prop_model)}
@@ -337,18 +337,20 @@ export function AgentDetailInspector({
                       update({ thinking_level: thinkingLevel })
                     }
                   />
-                  <ServiceTierSettingField
-                    label={t(($) => $.inspector.prop_speed)}
-                    runtimeId={agent.runtime_id}
-                    runtimeOnline={canDiscoverRuntimeModels}
-                    provider={runtime?.provider ?? ""}
-                    model={agent.model ?? ""}
-                    value={agent.service_tier ?? ""}
-                    canEdit={canEdit}
-                    onChange={(serviceTier) =>
-                      update({ service_tier: serviceTier })
-                    }
-                  />
+                  {omaRuntime ? null : (
+                    <ServiceTierSettingField
+                      label={t(($) => $.inspector.prop_speed)}
+                      runtimeId={agent.runtime_id}
+                      runtimeOnline={canDiscoverRuntimeModels}
+                      provider={runtime?.provider ?? ""}
+                      model={agent.model ?? ""}
+                      value={agent.service_tier ?? ""}
+                      canEdit={canEdit}
+                      onChange={(serviceTier) =>
+                        update({ service_tier: serviceTier })
+                      }
+                    />
+                  )}
                 </>
               )}
               <SettingsRow

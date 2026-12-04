@@ -357,7 +357,7 @@ When you edit a saved connection, leave **API key** empty to keep the saved key.
 
 ### Add an agent
 
-Open Open Managed Agents from the Runtimes page and click **Create an agent with it**, or create an agent as usual and choose the Open Managed Agents runtime. In the agent form, select the agent under **OMA agent**. For an existing agent, change the linked agent in the agent's **Open Managed Agents** tab. Several Multica agents can share one connection, each linked to a different agent in OMA.
+Open Open Managed Agents from the Runtimes page and click **Create an agent with it**, or create an agent as usual and choose the Open Managed Agents runtime. In the agent form, select the agent under **OMA agent**. For an existing agent, change the linked agent in the agent's **Open Managed Agents** tab. Several Multica agents can share one connection, each linked to a different agent in OMA. A Multica agent on this runtime can also have its own model (an ID OMA knows), thinking level (low to max) and skills, which replace the OMA agent's own for its sessions; environment variables, custom arguments, MCP servers and service tier are not supported.
 
 The API key is encrypted and shared within the workspace. It is never returned to the browser after saving. Administrators manage the connection. Any member who can create or edit an agent can list the OMA agents to pick one.
 

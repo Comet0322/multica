@@ -149,6 +149,22 @@ describe("AgentExecutionOverrides", () => {
     );
   });
 
+  it("offers Open Managed Agents' fixed efforts without reading a model catalog", async () => {
+    const { onChange } = renderOverrides({
+      runtime: { ...ONLINE_RUNTIME, provider: "open_managed_agents" },
+      draft: { ...baseDraft, model: "claude-opus" },
+    });
+
+    await screen.findByText("Thinking");
+    expect(screen.queryByText("Speed")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /thinking/i }));
+    fireEvent.click(await screen.findByText("Extra high"));
+    expect(onChange).toHaveBeenCalledWith(
+      expect.objectContaining({ model: "claude-opus", thinkingLevel: "xhigh" }),
+    );
+    expect(mockInitiateListModels).not.toHaveBeenCalled();
+  });
+
   it("prefills ZCode's advertised reasoning level without changing other providers", async () => {
     const model: RuntimeModel = {
       id: "desktop/glm", label: "GLM",

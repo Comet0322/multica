@@ -95,11 +95,11 @@ export function AgentConfigurationPanel({
     (member) => member.user_id !== currentUserId,
   );
   const runtimeLocked = runtimeSwitchPending || runtimeSwitchInFlight;
-  // The cloud agent bridges refuse tasks from agents with skills or per-agent
-  // config, so the fields that would produce them are not offered.
+  // The cloud agent bridges refuse tasks from agents with per-agent config, so
+  // the fields that would produce it are not offered. Qoder also refuses
+  // skills and a model; Open Managed Agents takes both, and a thinking level.
   const qoderRuntime = selectedRuntime?.provider === QODER_PROVIDER;
   const omaRuntime = selectedRuntime?.provider === OMA_PROVIDER;
-  const cloudAgentRuntime = qoderRuntime || omaRuntime;
   const handleRuntimeSelect = (id: string) => {
     if (id === draft.runtimeId) return;
     if (onRuntimeSelect) {
@@ -207,7 +207,7 @@ export function AgentConfigurationPanel({
               className="min-h-44 resize-y font-mono text-label leading-6"
             />
           </DraftFieldRow>
-          {cloudAgentRuntime ? (
+          {qoderRuntime ? (
             <p className="px-4 py-3 text-caption text-muted-foreground">
               {t(($) => $.creation_studio.cloud_fields_note)}
             </p>
@@ -281,6 +281,20 @@ export function AgentConfigurationPanel({
               />
             )}
           </div>
+          {omaRuntime ? (
+            <div className="px-4 pb-4">
+              <ModelDropdown
+                runtimeId={selectedRuntime?.id ?? null}
+                runtimeOnline={false}
+                value={draft.model}
+                onChange={(value) => onChange(applyDraftModelChange(draft, value))}
+                onAutomaticChange={(value) =>
+                  onAutomaticChange(applyDraftModelChange(draft, value))
+                }
+                disabled={runtimeSwitchInFlight}
+              />
+            </div>
+          ) : null}
           {/* Both fields fail closed: they render only when the exact selected
               model's live catalog advertises the capability (or a value is
               already set and needs clearing), so an offline runtime, a failed
@@ -473,16 +487,18 @@ export function AgentExecutionOverrides({
         canEdit={!disabled}
         onChange={(thinkingLevel) => onChange({ ...draft, thinkingLevel })}
       />
-      <ServiceTierSettingField
-        label={t(($) => $.creation_studio.speed_label)}
-        runtimeId={runtime?.id ?? null}
-        runtimeOnline={runtimeOnline}
-        provider={runtime?.provider ?? ""}
-        model={draft.model}
-        value={draft.serviceTier}
-        canEdit={!disabled}
-        onChange={(serviceTier) => onChange({ ...draft, serviceTier })}
-      />
+      {runtime?.provider === OMA_PROVIDER ? null : (
+        <ServiceTierSettingField
+          label={t(($) => $.creation_studio.speed_label)}
+          runtimeId={runtime?.id ?? null}
+          runtimeOnline={runtimeOnline}
+          provider={runtime?.provider ?? ""}
+          model={draft.model}
+          value={draft.serviceTier}
+          canEdit={!disabled}
+          onChange={(serviceTier) => onChange({ ...draft, serviceTier })}
+        />
+      )}
     </>
   );
 }
