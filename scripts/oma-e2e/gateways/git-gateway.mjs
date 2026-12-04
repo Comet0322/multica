@@ -77,7 +77,11 @@ function repoAllowed(ctx, host, path) {
   for (const r of ctx.repositories ?? []) {
     try {
       const u = new URL(r.url);
-      if ((r.host ?? u.host).toLowerCase() === host && norm(u.pathname.replace(/^\//, "")) === norm(path)) return null;
+      // Multica's task context gives "host" as the hostname without the port; the
+      // gateway's host is "host:port" for a nonstandard port.
+      const rh = (r.host ?? u.host).toLowerCase();
+      const hostOk = rh === host || (rh === host.replace(/:\d+$/, "") && u.host.toLowerCase() === host);
+      if (hostOk && norm(u.pathname.replace(/^\//, "")) === norm(path)) return null;
     } catch {}
   }
   return "repository not in the task's project";
