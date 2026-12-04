@@ -1,5 +1,7 @@
 -- name: LockQoderTaskIssue :one
--- The task row is locked by the lifecycle transition before locking its issue.
+-- Start locks the task row, then the issue. Completion locks the issue first,
+-- because a run's own issue write advances its marker on the task row while
+-- holding the issue (migration 690).
 -- Qoder Cloud Agents and Open Managed Agents runs move their issue.
 SELECT sqlc.embed(i), r.provider FROM issue i
 JOIN agent_task_queue t ON t.issue_id = i.id

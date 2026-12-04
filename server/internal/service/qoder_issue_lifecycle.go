@@ -6,6 +6,7 @@ import (
 	"errors"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/multica-ai/multica/server/internal/util"
 	db "github.com/multica-ai/multica/server/pkg/db/generated"
 	"github.com/multica-ai/multica/server/pkg/dbid"
@@ -17,9 +18,23 @@ type qoderIssueChange struct {
 	activity wakeupActivity
 }
 
+// lockQoderIssueFirst takes the issue's row lock before completion writes the
+// task row. A run's own write holds the issue and then advances the run's
+// revision marker on the task row (migration 690); completion locking the two
+// the other way round could deadlock with it.
+func lockQoderIssueFirst(ctx context.Context, q *db.Queries, taskID pgtype.UUID) error {
+	if _, err := q.LockQoderTaskIssue(ctx, taskID); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return err
+	}
+	return nil
+}
+
 // syncQoderIssue runs inside the task transition transaction. Only a status
-// this run took ownership of can advance to review. A revision mismatch also
-// protects edits away and back, reassignment, and concurrent human decisions.
+// this run took ownership of can advance to review. The marker is the issue
+// revision the run owns: the run's own writes carry it along (migration 690),
+// anyone else's leave it behind. A revision mismatch therefore protects edits
+// away and back, reassignment, and concurrent human decisions, and ignores
+// the run's own comments and changes.
 func syncQoderIssue(ctx context.Context, q *db.Queries, task db.AgentTaskQueue, completing bool) (*qoderIssueChange, error) {
 	if !task.IssueID.Valid || !task.RuntimeID.Valid {
 		return nil, nil

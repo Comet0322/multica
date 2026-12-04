@@ -55,8 +55,8 @@ func (r *mockRow) Scan(dest ...any) error {
 	return nil
 }
 
-// mockDBTX routes QueryRow calls: complete/fail queries return ErrNoRows,
-// getAgentTask returns the stored task.
+// mockDBTX routes QueryRow calls: complete/fail queries and the cloud-agent
+// issue lock return ErrNoRows, getAgentTask returns the stored task.
 type mockDBTX struct {
 	task db.AgentTaskQueue
 }
@@ -71,7 +71,7 @@ func (m *mockDBTX) Query(_ context.Context, _ string, _ ...interface{}) (pgx.Row
 
 func (m *mockDBTX) QueryRow(_ context.Context, sql string, _ ...interface{}) pgx.Row {
 	// CompleteAgentTask and FailAgentTask SQL contain "SET status ="
-	if strings.Contains(sql, "SET status =") {
+	if strings.Contains(sql, "SET status =") || strings.Contains(sql, "FOR UPDATE OF i") {
 		return &mockRow{err: pgx.ErrNoRows}
 	}
 	// GetAgentTask — return the existing task

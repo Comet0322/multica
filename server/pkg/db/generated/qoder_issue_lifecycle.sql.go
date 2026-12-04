@@ -29,7 +29,9 @@ type LockQoderTaskIssueRow struct {
 	Provider string `json:"provider"`
 }
 
-// The task row is locked by the lifecycle transition before locking its issue.
+// Start locks the task row, then the issue. Completion locks the issue first,
+// because a run's own issue write advances its marker on the task row while
+// holding the issue (migration 690).
 // Qoder Cloud Agents and Open Managed Agents runs move their issue.
 func (q *Queries) LockQoderTaskIssue(ctx context.Context, taskID pgtype.UUID) (LockQoderTaskIssueRow, error) {
 	row := q.db.QueryRow(ctx, lockQoderTaskIssue, taskID)
