@@ -215,3 +215,114 @@ The earlier rows for cancel → idle and file resources ran on wip builds (`c755
 
 After any interrupt the next Work emits `acp_semantic_recovery`: the interrupted turn leaves no native checkpoint, so the follow-up continues from OMA's canonical history. Expected.
 
+
+# Final run
+
+Run 2026-12-04, kind cluster `sandbox-dev`, through Multica (no `--direct`) after the round of fixes (migration 690, no `listChanged`, streamed MCP proxy, file resources at `/data/attachments`, execd from the OpenSandbox security fork, egress per runtime). `OMA_E2E_TASK_CONTEXT_FAKE=0`: scenario e used Multica's real task context API. The model key lives only in the LLM gateway stand-in. No key, token or `mat_` value is in this file.
+
+## Versions (final run)
+
+| Part | Version |
+|---|---|
+| Multica, `oma/final` | `79e1c4ebe` ran; the branch has since moved to `efe0c9f56`, which only adds two docs files (`run-log.md`, `security-scan.md`) |
+| OMA fork, `fix/opensandbox-work-reconnect` | `398abe3` (`398abe3dc780`), built in a separate worktree of the repository (`oma-e2e-state/src/oma`) |
+| sandbox-service `main` | `c9914f1` |
+| Harness, `oma/e2e-harness` (`scripts/oma-e2e/`) | `f5d1e212a` (scenarios c and h strengthened; `b27a3e387` for `--take-kind` and the egress rule) |
+| Sandbox image | `oma-e2e-sandbox:398abe3dc780`, id `sha256:f0651b176816314f17dc8920ba45b2b45df23df4d345b4ecf5f8e80b3adcc44e` (Claude Code over `claude-agent-acp` 0.94.0, procps), loaded into kind |
+| Model | `claude-sonnet-5-5` through the LLM gateway; `claude-haiku-4-5` for the override agent |
+
+The cluster's earlier sandbox-service deployment (another checkout, other secrets) was removed first (`up.sh --take-kind`). sandbox-service renders one egress policy per runtime in `sbx-b`: the oma pods reach the host on 8792 only (OMA), and the harness's additive policy now selects only the oma runtime's pods and adds the git gateway for them. No other change was needed for per-runtime egress: the LLM stand-in is on the host and only OMA calls it.
+
+## Result (final run)
+
+| | Result | In one line |
+|---|---|---|
+| a | PASS | `in_review`, the agent's own MCP comment present, 17 s (repeats: 19 s, 17 s) |
+| a1 | PASS | `in_review`, reply comment posted by the bridge, 15 s (also 15 s, 15 s) |
+| b | PASS | Follow-up ran in the same OMA session and remembered the word |
+| c | **FAIL** (product) | The process dies in 4 to 5 s, but the OMA session never returns to `idle` through Multica; the same check passes with one direct `user.interrupt` |
+| d | PASS | No `mat_`, `sk-ant-`, provider key or OMA key in the agent's `env` |
+| e | PASS | Git gateway allowed the project's repository and refused the other, with the pod IP (real task context) |
+| f | PASS | The LLM gateway saw `x-oma-multica-task-id` of the run |
+| g | PASS | Custom skill code word came back, the control did not; the override model ran |
+| h | PASS | The agent read the PNG at `/data/attachments`, with no `attachment_download`; its report file landed on the issue |
+| i | PASS | Chat turn 2 recalled turn 1, one OMA session |
+
+Perf for a and a1 (the plan's number): **17 s, 19 s, 17 s** (a) and **15 s, 15 s, 15 s** (a1). Baseline 15 s, limit 30 s. Previous run: 42 s and 38 s. The 25 s MCP connect is gone, so the time is the baseline again (a pays 2 to 4 s for its extra MCP tool call: inferred from the difference, not isolated). Wall time from issue creation to the task's `completed`, measured by the harness.
+
+## Evidence per scenario (final run)
+
+Full output: `../oma-e2e-state/logs/final/run-<s>.out`, `perf-repeat.out`.
+
+```
+a   PASS  session session_pnyPEDa0VyZeyUbWgsTeS stop=completed in 17s; issue status in_review; agent comments ["e2e-ok-9099"]; comments carrying the token (posted through Multica MCP): 1
+a1  PASS  session session_pdHDQ1VjGerIGXaqZUQxI stop=completed in 15s; issue status in_review; agent comments ["e2e-ok-7521"]
+b   PASS  follow-up reused session session_FB018i6llVQzbF3KmlRcN, agent: word31265
+d   PASS  pod dev-a18db5a7ee: 40 variables; credential-like names: ANTHROPIC_AUTH_TOKEN CLAUDE_CODE_MESSAGING_TOKEN HOSTED_INFERENCE_TOKEN
+          absent: mat_ token, sk-ant- key, the provider key's value, the OMA API key's value
+e   PASS  allowed_exit=0 denied_exit=128; pod dev-80e02f6d82 ip 10.244.0.139
+          gateway allow: {"decision":"allow","src_ip":"10.244.0.139","repo":"company/oma-e2e-allowed.git","service":"git-upload-pack","context_source":"multica task-context"}
+          gateway deny:  {"decision":"deny","src_ip":"10.244.0.139","repo":"company/oma-e2e-denied.git","reason":"repository not in the task's project"}
+f   PASS  2 LLM requests carried x-oma-multica-task-id=01a23f2a-42ce-7483-995d-2cd3704c4287; none other in the window
+g   PASS  skill agent: ZEPHYR-12662, its OMA session skills 2; control: "no skill"; override session agent_model claude-haiku-4-5; its 2 model calls: claude-haiku-4-5
+i   PASS  turn 1 15 s OK; turn 2 14 s tangerine13308; 2 chat tasks, 1 OMA session (session_NlPWLBL9Q-y_WbMM_6CQv)
+```
+
+### h. PASS, read from `/data/attachments`
+
+```
+OMA session resources: [{"type":"file","mount_path":"/data/attachments/e2e-probe.png","file_id":"file_NN8mljqNyCA8alNENTzeJ"}]
+pod dev-836c45c833: ls /data/attachments: -rw-r--r-- 1 node node 102 e2e-probe.png
+tool calls: Read /data/attachments/e2e-probe.png; python3 ... open('/data/attachments/e2e-probe.png','rb'); od -An -tu1 -j16 -N8 /data/attachments/e2e-probe.png
+calls to attachment_download: 0; calls that touch /data/attachments: 3
+agent: The image is 40x30 pixels and split into two colours: red on the left half and blue on the right half.
+report run: completed in 16s; issue attachments [{"filename":"e2e-report.md","uploader_type":"agent","size_bytes":17}]; content e2e-report-31771
+```
+
+Product finding 3 of the earlier run (no `/data`) is fixed. The harness now fails h unless the session's tool calls touch `/data/attachments` and none is `attachment_download`.
+
+### c. FAIL: the cancelled session stays `running`
+
+```
+FAIL c: the OMA session did not return to idle (status running)
+  sleep 300 (under trap '' TERM) running in pod dev-d4a4aa0475
+  cancel task 01a23f2c-8251-7be6-a466-cec08c9b81e9: HTTP 200
+  process with 'sleep 300' gone after 4s: yes
+  session session_p_TajQzJRNgCCR4pyDcTl status running after 61s more, last stop null
+  task status cancelled
+  session events: [... "user.interrupt" x21]
+```
+
+Direct, the same scenario on the same stack passes (`run-c-direct.out`):
+
+```
+PASS c (direct): sent user.interrupt; process gone after 2s; session status idle after 8s more, last stop end_turn; next message: stop=end_turn agent: pong
+```
+
+**Product finding 5: Multica's cancel retries interrupt a session whose finalization each interrupt invalidates, so the session never reaches `idle` (Multica `omaruntime` cleanup retry, with OMA `fix/opensandbox-work-reconnect` `398abe3`).**
+`CancelSession` posts one `user.interrupt` and waits 3 s for `idle` (`cancelConfirmWait`). OMA needs about 3 s after the process is gone to finalize the turn (`finalize-capture` 0.5 s, `finalize-synchronize` 2.3 s). The wait expires, Multica logs `OMA session cleanup will retry error="waiting for OMA cancellation"` and sends the next interrupt 3 s later, and again. Each new interrupt event changes the turn's revision, so OMA rejects the finalization in flight:
+
+```
+03:50:23.977 work-recovery   409 gap      consumed_turn_without_terminal
+03:50:23.981 work-finalize   started
+03:50:27.003 work-finalize   409 rejected turn_revision        (session_p_TajQzJRNgCCR4pyDcTl)
+```
+
+(`../oma-e2e-state/logs/final/c-finalize-rejections.out`; the same pair for `session_J07q2OZs6z5p-ZYVDx_cO` at 03:48:12 and 03:48:15.) The loop does not end: a cancelled task's session was still `running` after 300 s with 97 interrupts (`interrupts=97`), and `multica.log` holds 603 retry warnings. It does not depend on the SIGTERM-ignoring tool: a plain `sleep 300` cancelled through Multica was `running` after 56 s with 19 interrupts. Direct reproduction without Multica: after the tool starts, send `user.interrupt` every 3 s eight times: the session is `running` after every one, and `idle` 10 s after the last (`GAP=3`); one interrupt gives `idle` in 8 s.
+
+Consequence seen: a comment posted on the issue while the loop runs starts a new task (new session), which ran for more than 3 minutes with no agent message (task `01a23f35-4392-7ebb-8a40-402390a9240e` `running`, then `failed` when the harness deleted the sessions). The scenario's last step, "the next comment completes", cannot be reached through Multica, so it was not measured there; direct, it completes.
+
+Two causes, either fix ends the loop: OMA should treat a repeated interrupt of an already interrupted turn as a no-op that does not change the revision a finalization is waiting on (`turn_revision`), or Multica should not re-send an interrupt to a session whose last interrupt it has already accepted (it should poll the status for longer than the finalization takes, 3 s is shorter than the 3.1 s measured). The earlier run's note "last stop null, not shown idle" was this same condition: the harness did not wait for `idle`; the strengthened c does.
+
+## Harness commits (final run)
+
+| Commit | Fix |
+|---|---|
+| `b27a3e387` | `--take-kind` removes another checkout's sandbox-service first (its Postgres password does not match this checkout's secrets: the new pods crash-looped on password authentication); the git gateway's additive NetworkPolicy selects the oma runtime's pods only |
+| `f5d1e212a` | c: `trap '' TERM; sleep 300`, then process gone, session `idle`, next comment (direct: message) completes, session events printed on failure. h: tool calls must touch `/data/attachments` and none may be `attachment_download` |
+
+Not product: the run's `up.sh` first failed on that password mismatch (cluster left by another checkout); fixed in the harness as above.
+
+## Stopped
+
+`down.sh` ran at the end: nothing of the harness keeps running (output in `../oma-e2e-state/logs/final/down.out`).
