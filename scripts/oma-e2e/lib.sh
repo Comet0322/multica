@@ -150,3 +150,14 @@ multica() { # multica METHOD PATH [JSON]  (as the e2e user, in the e2e workspace
 	curl -sS -X "$m" "http://127.0.0.1:$MULTICA_PORT$p" -H "authorization: Bearer $(cat "$ST/secrets/multica-jwt")" \
 		-H "X-Workspace-ID: ${MULTICA_WORKSPACE_ID:-}" -H 'content-type: application/json' ${1:+--data-binary "$1"}
 }
+
+# ensure_model_card MODEL: an OMA model card for MODEL that goes through the LLM gateway.
+ensure_model_card() {
+	local m=$1 card r
+	if oma GET /v1/oma/model_cards | jq -e --arg m "$m" '(if type=="array" then . else (.data // .items // []) end)[] | select(.model_id==$m and .archived_at==null)' >/dev/null; then return 0; fi
+	card=$(jq -n --arg m "$m" --arg b "http://127.0.0.1:$LLM_GW_PORT" \
+		'{model_id:$m,provider:"ant",api_key:"key-is-held-by-the-llm-gateway",base_url:$b,display_name:"e2e via LLM gateway",
+		  custom_headers:{"x-oma-multica-task-id":"{{session.metadata.multica_task_id}}"}}')
+	r=$(oma POST /v1/oma/model_cards "$card"); echo "$r" | jq -e '.probe.ok == true' >/dev/null || die "model card $m probe failed: $(echo "$r" | jq -c '{error,probe}')"
+	log "OMA model card $m -> LLM gateway"
+}

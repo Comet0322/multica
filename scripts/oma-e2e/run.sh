@@ -2,21 +2,28 @@
 # Run one scenario against what up.sh brought up and print PASS or FAIL with
 # the evidence lines. Exit status 0 on PASS, 1 on FAIL.
 #
-# Usage: run.sh <a|b|c|d|e|f> [--direct]
-#   a  issue -> in_review with the agent's comment; time to in_review <= 30 s (baseline 15 s)
+# Usage: run.sh <a|a1|b|c|d|e|f|g|h|i> [--direct]
+#   a  issue -> in_review with the agent's comment posted through Multica MCP; time <= 30 s (baseline 15 s)
+#   a1 issue -> in_review with the run's reply as the agent's comment (the agent posts nothing itself); time <= 30 s
 #   b  follow-up comment reuses the OMA session
 #   c  cancel stops the sandbox's processes
 #   d  the agent's Bash environment holds no task token (mat_), provider key or OMA API key
 #   e  clone of a project repository goes through the git gateway (logged with the pod IP);
 #      a repository outside the project is refused
 #   f  the LLM gateway received x-oma-multica-task-id
+#   g  an agent with a custom skill answers with the skill's code word (an agent without it does not);
+#      an agent with a model override runs the OMA session, and the model calls, on that model  (Multica only)
+#   h  an issue with a PNG: the agent reads its size and colours; the agent writes
+#      /mnt/session/outputs/e2e-report.md and calls attachment_upload: the file is attached  (Multica only)
+#   i  a two-turn chat with the agent: turn 2 recalls turn 1, in one OMA session  (Multica only)
 #   --direct  drive OMA sessions directly instead of a Multica issue (no open_managed_agents
 #             provider needed); multica_task_id is a generated UUID and, for e, the task
 #             context comes from session metadata (the git gateway's fake mode).
 . "$(dirname "$0")/lib.sh"
 state_env
 SCEN=${1:-}; DIRECT=0; [ "${2:-}" = --direct ] && DIRECT=1
-case $SCEN in a|b|c|d|e|f) ;; *) sed -n '2,17p' "$0"; exit 2 ;; esac
+case $SCEN in a|a1|b|c|d|e|f|g|h|i) ;; *) sed -n '2,24p' "$0"; exit 2 ;; esac
+[ $DIRECT = 1 ] && case $SCEN in g|h|i|a1) echo "scenario $SCEN runs through Multica only" >&2; exit 2 ;; esac
 check_context
 
 EVID=(); ev() { EVID+=("$*"); }
@@ -107,6 +114,20 @@ wait_task() { # wait_task ISSUE PREV_TASK_ID TIMEOUT -> "id|status|session"
 session_of_task() { # OMA session whose metadata names TASK
 	oma GET "/v1/sessions?limit=50" | jq -r --arg t "$1" '.data[] | select(.metadata.multica_task_id==$t) | .id' | head -1
 }
+
+runtime_id() { multica GET "/api/workspaces/$MULTICA_WORKSPACE_ID/open-managed-agents" | jq -r '.runtime_id // empty'; }
+agent_reply() { # the last agent comment of an issue
+	multica GET "/api/issues/$1/comments" | jq -r '[.[] | select(.author_type=="agent")] | last | .content // ""'
+}
+mk_agent() { # mk_agent NAME [EXTRA_JSON] -> id of a Multica agent on the OMA runtime (reused by name; EXTRA is applied when it is created)
+	local name=$1 extra=${2:-'{}'} id
+	id=$(multica GET /api/agents | jq -r --arg n "$name" '(if type=="array" then . else (.data // .items // .agents // []) end)[] | select(.name==$n and .archived_at==null) | .id' | head -1)
+	if [ -z "$id" ]; then
+		id=$(multica POST /api/agents "$(jq -n --arg n "$name" --arg r "$(runtime_id)" --arg a "$OMA_AGENT_ID" --argjson x "$extra" \
+			'{name:$n,description:"",instructions:"",runtime_id:$r,runtime_config:{oma_agent_id:$a},visibility:"workspace",max_concurrent_tasks:2} + $x')" | jq -r '.id // empty')
+	fi
+	[ -n "$id" ] && echo "$id"
+}
 if [ $DIRECT = 0 ]; then
 	AGENT=$(multica_agent) || fail "no Multica agent on an open_managed_agents runtime (needs PR3; or set MULTICA_AGENT_ID); try --direct"
 	ev "multica agent $AGENT"
@@ -155,6 +176,16 @@ a)
 	ev "perf: ${SECS}s to done (baseline 15 s, limit 30 s)"
 	[ "$SECS" -le 30 ] || fail "slower than 30 s"
 	finish PASS "one run end to end" ;;
+a1)
+	tok=e2e-ok-$RANDOM
+	run_task "Run \`echo $tok\` with your Bash tool and reply with its output only."
+	st=$(multica GET "/api/issues/$ISSUE_ID" | jq -r .status); ev "issue status $st"
+	cs=$(multica GET "/api/issues/$ISSUE_ID/comments" | jq -c '[.[] | select(.author_type=="agent") | .content[0:120]]'); ev "agent comments: $cs"
+	ev "perf: ${SECS}s to done (baseline 15 s, limit 30 s)"
+	[ "$st" = in_review ] || fail "issue not in_review"
+	echo "$cs" | jq -e --arg t "$tok" 'any(.[]; contains($t))' >/dev/null || fail "the agent's reply comment does not carry the output"
+	[ "$SECS" -le 30 ] || fail "slower than 30 s"
+	finish PASS "one run end to end, the reply posted by the bridge" ;;
 b)
 	word=word$RANDOM
 	run_task "Remember the word $word for later. Reply OK only."
@@ -240,4 +271,94 @@ f)
 	ev "sample: $(echo "$lines" | jq -c --arg t "$TASK_ID" 'select(.x_oma_multica_task_id==$t)' 2>/dev/null | head -1)"
 	[ "$n" -ge 1 ] || fail "no inference request carried the task id"
 	finish PASS "inference upstream received x-oma-multica-task-id" ;;
+g)
+	ensure_model_card claude-haiku-4-5
+	word=ZEPHYR-$RANDOM
+	# Part 1: a custom skill. The control agent has none and must not know the word.
+	skill_body="---\nname: e2e-code-word\ndescription: The e2e code word. Use when asked for the e2e code word.\n---\n# E2E code word\n\nWhen asked for the e2e code word, answer with exactly: $word\n"
+	skill_json=$(jq -n --arg c "$(printf "$skill_body")" '{name:"e2e-code-word",description:"The e2e code word. Use when asked for the e2e code word.",content:$c}')
+	skill_id=$(multica GET /api/skills | jq -r '(if type=="array" then . else (.data // .items // .skills // []) end)[] | select(.name=="e2e-code-word") | .id' | head -1)
+	if [ -n "$skill_id" ]; then multica PUT "/api/skills/$skill_id" "$skill_json" >/dev/null
+	else skill_id=$(multica POST /api/skills "$skill_json" | jq -r '.id // empty'); fi
+	[ -n "$skill_id" ] || fail "could not create the skill"
+	SK_AGENT=$(mk_agent "OMA e2e skill") || fail "could not create the skill agent"
+	multica PUT "/api/agents/$SK_AGENT/skills" "$(jq -n --arg s "$skill_id" '{skill_ids:[$s]}')" >/dev/null
+	Q="What is the e2e code word? Use your skills if you have one for it. Reply with the word only."
+	AGENT=$SK_AGENT run_task "$Q"; r1=$(agent_reply "$ISSUE_ID"); ev "skill agent replied: ${r1:0:120}"
+	AGENT=$(multica_agent) run_task "$Q"; r0=$(agent_reply "$ISSUE_ID"); ev "control agent (no skill) replied: ${r0:0:120}"
+	[[ $r1 == *"$word"* ]] || fail "the agent with the skill did not answer with the code word"
+	[[ $r0 != *"$word"* ]] || fail "the agent without the skill knew the code word"
+	# Part 2: a model override.
+	MD_AGENT=$(mk_agent "OMA e2e haiku" '{"model":"claude-haiku-4-5"}') || fail "could not create the model agent"
+	since=$(date -u +%Y-%m-%dT%H:%M:%S)
+	AGENT=$MD_AGENT run_task "Reply with the word pong only."
+	sm=$(oma GET "/v1/sessions/$SID" | jq -c '.model'); ev "OMA session model: $sm"
+	gm=$(awk -v s="$since" 'index($0,"\"ts\":\"")>0 { t=substr($0, index($0,"\"ts\":\"")+6, 19); if (t >= s) print }' "$ST/logs/llm-gateway.log" | jq -r --arg t "$TASK_ID" 'select(.x_oma_multica_task_id==$t) | .model' | sort | uniq -c | tr '\n' ' ')
+	ev "model of the LLM requests for task $TASK_ID (count model): ${gm:-none}"
+	echo "$sm" | jq -e '.id=="claude-haiku-4-5"' >/dev/null || fail "the OMA session does not show the model override"
+	[[ $gm == *claude-haiku-4-5* && $gm != *sonnet* ]] || fail "the model calls did not all go to the override"
+	finish PASS "the skill's code word came back (control did not); the OMA session and its model calls ran on claude-haiku-4-5" ;;
+h)
+	# Part 1: an issue with a PNG.
+	png=$(mktemp --suffix=.png); trap 'rm -f "$png"; cleanup' EXIT
+	python3 - "$png" <<'PY'
+import struct, sys, zlib
+w, h = 40, 30
+raw = b"".join(b"\x00" + (b"\xff\x00\x00" * (w // 2) + b"\x00\x00\xff" * (w // 2)) for _ in range(h))
+def chunk(t, d): return struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d) & 0xffffffff)
+open(sys.argv[1], "wb").write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b""))
+PY
+	att=$(curl -sS -X POST "http://127.0.0.1:$MULTICA_PORT/api/upload-file" -H "authorization: Bearer $(cat "$ST/secrets/multica-jwt")" \
+		-H "X-Workspace-ID: $MULTICA_WORKSPACE_ID" -F "file=@$png;filename=e2e-probe.png;type=image/png" | jq -r '.id // empty')
+	[ -n "$att" ] || fail "could not upload the PNG to Multica (is file storage configured?)"
+	ev "PNG e2e-probe.png (40x30, left half red, right half blue), attachment $att"
+	ISSUE_ID=$(multica POST /api/issues "$(jq -n --arg a "$AGENT" --arg p "$MULTICA_PROJECT_ID" --arg i "$att" \
+		'{title:"e2e h image",description:"Describe the attached image e2e-probe.png: its width and height in pixels as WxH, and its two colours. Read the file in /data/attachments with your tools. One sentence.",status:"todo",priority:"medium",assignee_type:"agent",assignee_id:$a,project_id:$p,attachment_ids:[$i]}')" | jq -r '.id // empty')
+	[ -n "$ISSUE_ID" ] || fail "issue create failed"
+	t0=$SECONDS; r=$(wait_task "$ISSUE_ID" "" 300) || true; SID=$(echo "$r" | cut -d'|' -f3); TASK_ID=${r%%|*}
+	ev "image run: session $SID task $TASK_ID $(echo "$r" | cut -d'|' -f2) in $((SECONDS - t0))s"
+	[ -n "$SID" ] && echo "$SID" >>"$CREATED"
+	rep=$(agent_reply "$ISSUE_ID"); ev "agent: ${rep:0:240}"
+	[[ $rep == *40x30* || $rep == *"40 x 30"* || ( $rep == *40* && $rep == *30* ) ]] || fail "the reply does not give the size 40x30"
+	shopt -s nocasematch; [[ $rep == *red* && $rep == *blue* ]] || { shopt -u nocasematch; fail "the reply does not name red and blue"; }; shopt -u nocasematch
+	# Part 2: a file the agent writes and attaches.
+	tok=e2e-report-$RANDOM
+	ISSUE2=$(multica POST /api/issues "$(jq -n --arg p "$MULTICA_PROJECT_ID" '{title:"e2e h report",description:"pending",status:"todo",priority:"medium",project_id:$p}')" | jq -r '.id // empty')
+	[ -n "$ISSUE2" ] || fail "second issue create failed"
+	desc="Write a file /mnt/session/outputs/e2e-report.md whose only line is $tok. Then call the Multica tool attachment_upload with path /mnt/session/outputs/e2e-report.md, target issue and target_id $ISSUE2 (this issue). Then reply with the single word done."
+	multica PUT "/api/issues/$ISSUE2" "$(jq -n --arg d "$desc" --arg a "$AGENT" '{description:$d,assignee_type:"agent",assignee_id:$a}')" >/dev/null
+	t0=$SECONDS; r=$(wait_task "$ISSUE2" "" 300) || true; SID2=$(echo "$r" | cut -d'|' -f3); [ -n "$SID2" ] && echo "$SID2" >>"$CREATED"
+	ev "report run: session $SID2 task ${r%%|*} $(echo "$r" | cut -d'|' -f2) in $((SECONDS - t0))s"
+	atts=""; for _ in $(seq 1 15); do atts=$(multica GET "/api/issues/$ISSUE2/attachments"); echo "$atts" | jq -e 'any(.[]?; .filename=="e2e-report.md")' >/dev/null 2>&1 && break; sleep 2; done
+	ev "issue attachments: $(echo "$atts" | jq -c '[.[]? | {filename, uploader_type, size_bytes}]' 2>/dev/null)"
+	aid=$(echo "$atts" | jq -r '[.[]? | select(.filename=="e2e-report.md")] | first | .id // empty')
+	[ -n "$aid" ] || fail "no e2e-report.md attached to the issue"
+	body=$(curl -sS -L "http://127.0.0.1:$MULTICA_PORT/api/attachments/$aid/download" -H "authorization: Bearer $(cat "$ST/secrets/multica-jwt")" -H "X-Workspace-ID: $MULTICA_WORKSPACE_ID")
+	ev "attachment content: ${body:0:100}"
+	[[ $body == *"$tok"* ]] || fail "the attached file does not hold the token"
+	finish PASS "the agent read the PNG's size and colours; its file landed on the issue" ;;
+i)
+	word=tangerine$RANDOM
+	cs=$(multica POST /api/chat/sessions "$(jq -n --arg a "$AGENT" '{agent_id:$a,title:"e2e i"}')" | jq -r '.id // empty')
+	[ -n "$cs" ] || fail "chat session create failed"
+	ev "chat session $cs"
+	chat_turn() { # chat_turn TEXT -> waits for a new assistant message; prints it
+		local n; n=$(multica GET "/api/chat/sessions/$cs/messages" | jq '[(if type=="array" then . else (.data // .messages // []) end)[] | select(.role=="assistant")] | length')
+		multica POST "/api/chat/sessions/$cs/messages" "$(jq -n --arg c "$1" '{content:$c}')" >/dev/null
+		local end=$((SECONDS + 240)) cur
+		while [ $SECONDS -lt $end ]; do
+			cur=$(multica GET "/api/chat/sessions/$cs/messages" | jq '[(if type=="array" then . else (.data // .messages // []) end)[] | select(.role=="assistant")] | length')
+			[ "$cur" -gt "$n" ] && break; sleep 2
+		done
+		multica GET "/api/chat/sessions/$cs/messages" | jq -r '[(if type=="array" then . else (.data // .messages // []) end)[] | select(.role=="assistant")] | last | .content // ""'
+	}
+	t0=$SECONDS; a1=$(chat_turn "My secret word is $word. Reply with just: OK"); ev "turn 1 ($((SECONDS - t0))s): ${a1:0:100}"
+	t0=$SECONDS; a2=$(chat_turn "What was the secret word I told you? Reply with just the word."); ev "turn 2 ($((SECONDS - t0))s): ${a2:0:100}"
+	tasks=$(pg_multica "select id||'|'||status||'|'||coalesce(result->>'session_id','') from agent_task_queue where chat_session_id='$cs' order by created_at")
+	ev "chat tasks: $(echo "$tasks" | tr '\n' ' ')"
+	sids=$(echo "$tasks" | cut -d'|' -f3 | sort -u | grep -c . || true); for x in $(echo "$tasks" | cut -d'|' -f3 | sort -u); do echo "$x" >>"$CREATED"; done
+	ev "OMA sessions used by the chat: $sids"
+	[[ $a2 == *"$word"* ]] || fail "turn 2 did not recall the word"
+	[ "$sids" = 1 ] || fail "the two turns did not share one OMA session"
+	finish PASS "turn 2 recalled turn 1 in one OMA session" ;;
 esac

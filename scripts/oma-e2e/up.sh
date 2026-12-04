@@ -166,13 +166,7 @@ if [ ! -s "$ST/secrets/oma-api-key" ]; then
 	(umask 077; printf '%s' "$key" >"$ST/secrets/oma-api-key"); rm -f "$jar"
 fi
 MODEL=${OMA_E2E_MODEL:-claude-sonnet-5-5}
-if ! oma GET /v1/oma/model_cards | jq -e --arg m "$MODEL" '(if type=="array" then . else (.data // .items // .projects // .agents // .runtimes // .workspaces // []) end)[] | select(.model_id==$m and .archived_at==null)' >/dev/null; then
-	card=$(jq -n --arg m "$MODEL" --arg b "http://127.0.0.1:$LLM_GW_PORT" \
-		'{model_id:$m,provider:"ant",api_key:"key-is-held-by-the-llm-gateway",base_url:$b,display_name:"e2e via LLM gateway",
-		  custom_headers:{"x-oma-multica-task-id":"{{session.metadata.multica_task_id}}"}}')
-	r=$(oma POST /v1/oma/model_cards "$card"); echo "$r" | jq -e '.probe.ok == true' >/dev/null || die "model card probe failed: $(echo "$r" | jq -c '{error,probe}')"
-	log "OMA model card $MODEL -> LLM gateway"
-fi
+ensure_model_card "$MODEL"
 OMA_ENV_ID=$(state_get OMA_ENV_ID); OMA_AGENT_ID=$(state_get OMA_AGENT_ID)   # only these two survive a rerun
 if [ -z "${OMA_ENV_ID:-}" ] || [ "$(oma GET "/v1/environments/$OMA_ENV_ID" | jq -r .id)" != "$OMA_ENV_ID" ]; then
 	OMA_ENV_ID=$(oma POST /v1/environments '{"name":"oma-e2e","config":{"type":"cloud","networking":{"type":"unrestricted"}}}' | jq -r .id)
@@ -206,6 +200,9 @@ MULTICA_APP_URL=http://localhost:$MULTICA_PORT
 # PR6: Multica MCP for OMA sessions is <MULTICA_PUBLIC_URL>/api/mcp; OMA's MCP
 # proxy runs on the host, so loopback reaches it.
 MULTICA_PUBLIC_URL=http://127.0.0.1:$MULTICA_PORT
+# Attachments (scenario h): the local file store, not ./data/uploads of whatever directory up.sh ran in.
+LOCAL_UPLOAD_DIR=$ST/multica-uploads
+LOCAL_UPLOAD_BASE_URL=http://127.0.0.1:$MULTICA_PORT
 MULTICA_TASK_CONTEXT_SERVICE_KEYS=$(printf '%s' "$TC_KEY" | sha256sum | cut -d' ' -f1)
 EOF
 )
