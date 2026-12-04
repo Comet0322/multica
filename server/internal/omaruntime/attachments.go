@@ -176,7 +176,7 @@ func (c *Client) upload(ctx context.Context, apiPath, filename string, data []by
 	if err := w.Close(); err != nil {
 		return err
 	}
-	return c.send(ctx, http.MethodPost, apiPath, w.FormDataContentType(), &body, out)
+	return c.sendOn(c.bulk(false), ctx, http.MethodPost, apiPath, w.FormDataContentType(), &body, out)
 }
 
 var errFileTooLarge = errors.New("file too large")
@@ -203,13 +203,12 @@ func (c *Client) download(ctx context.Context, rawURL string, limit int64) ([]by
 			req.Header.Set("X-Workspace-ID", c.workspaceID)
 		}
 	}
-	client := &http.Client{Timeout: 2 * time.Minute, Transport: c.http.Transport}
-	resp, err := client.Do(req)
+	resp, err := c.bulk(true).Do(req)
 	if err != nil {
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
 		}
-		return nil, fmt.Errorf("%s download transport failed", c.service)
+		return nil, &TransportError{c.service, "download transport failed"}
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
@@ -217,7 +216,7 @@ func (c *Client) download(ctx context.Context, rawURL string, limit int64) ([]by
 	}
 	b, err := io.ReadAll(io.LimitReader(resp.Body, limit+1))
 	if err != nil {
-		return nil, fmt.Errorf("read %s download failed", c.service)
+		return nil, &TransportError{c.service, "download read failed"}
 	}
 	if int64(len(b)) > limit {
 		return nil, errFileTooLarge
@@ -382,7 +381,9 @@ func (b *Bridge) inbound(ctx context.Context, asTask *Client, t *ClaimedTask, li
 		total += int64(len(data))
 		res.Files = append(res.Files, UploadedFile{FileID: file.ID, Filename: name, MountPath: mountPath(name, used)})
 	}
-	return res, nil
+	// The last file's transfer may have been cut off by the end of ctx, which
+	// the loop does not check again.
+	return res, ctx.Err()
 }
 
 func megabytes(n int64) string { return fmt.Sprintf("%.1f MB", float64(n)/(1<<20)) }

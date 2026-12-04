@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 )
@@ -56,7 +57,48 @@ type Bridge struct {
 	tickets map[string]string
 	// skills keeps OMA's copies of Multica's skills; made on first use.
 	skills *SkillSync
+	// root is the context Run was given. Attachment transfers take their own
+	// budget from it, outside the step's deadline.
+	root context.Context
+	// pending holds the tasks whose planning hit an error that may pass. They
+	// stay claimed in Multica; planning is retried on later steps. Not
+	// journaled: a restart drops them, and Multica hands them out again once
+	// their prepare lease lapses.
+	pending []*pendingClaim
 }
+
+// pendingClaim is a claimed task whose planning is to be retried.
+type pendingClaim struct {
+	task *ClaimedTask
+	// deadline ends the retries: the run's overall budget, counted from the claim.
+	deadline time.Time
+	attempts int
+	retryAt  time.Time
+	// leasedAt is when Multica was last told the task is still being prepared.
+	leasedAt time.Time
+}
+
+var (
+	// stepTimeout bounds one step's calls to Multica and OMA. A heartbeat
+	// follows every step and the runtime goes stale after 150 s, so a step
+	// must end well before.
+	stepTimeout = 30 * time.Second
+	// prepareLeaseEvery is how often a task kept for retry is reported as
+	// still being prepared (Multica's lease lasts 45 s). Without it Multica
+	// fails a dispatched task after five minutes.
+	prepareLeaseEvery = 15 * time.Second
+	// transferBudget is the time one task's attachments get to move, in or
+	// out. It is fixed, not proportional to the size, because sizes are only
+	// learned file by file, and it fits the 100 MB a task may carry in at
+	// about 0.7 MB/s in each direction, download then upload. The step's
+	// 30 s covered 25 MB only on a 7 Mbit/s link, and then the whole task
+	// failed.
+	transferBudget = 5 * time.Minute
+	// A task whose planning keeps failing is retried after planRetryBase,
+	// doubling up to planRetryMax.
+	planRetryBase = 5 * time.Second
+	planRetryMax  = time.Minute
+)
 
 func NewBridge(cfg BridgeConfig) (*Bridge, error) {
 	if cfg.WorkspaceID == "" || cfg.DaemonID == "" {
@@ -85,13 +127,14 @@ func NewBridge(cfg BridgeConfig) (*Bridge, error) {
 	// The brief names the merged platform skill, not the per-domain built-ins
 	// the server would otherwise redirect a client that does not say so.
 	multica.capabilities = "platform-skill-v1"
-	return &Bridge{cfg: cfg, multica: multica, log: cfg.Sessions.Log, pinned: map[string]string{}, files: map[string]*taskFiles{}, tickets: map[string]string{}}, nil
+	return &Bridge{cfg: cfg, multica: multica, log: cfg.Sessions.Log, root: context.Background(), pinned: map[string]string{}, files: map[string]*taskFiles{}, tickets: map[string]string{}}, nil
 }
 
 // Run registers the runtime and runs until ctx ends or the bridge cannot
 // continue: lost runtime access, a journal it cannot write, or an OMA key
 // that no longer may stop sessions. It resumes its journal on start.
 func (b *Bridge) Run(ctx context.Context) error {
+	b.root = ctx
 	s, err := Open(ctx, b.cfg.Conn, b.cfg.LoadJournal, b.cfg.SaveJournal, b.cfg.Sessions)
 	if err != nil {
 		return err
@@ -123,7 +166,7 @@ func (b *Bridge) Run(ctx context.Context) error {
 			b.log.WarnContext(ctx, "OMA session cleanup will retry", "error", err)
 		}
 		// The heartbeat runs even while steps fail, so the runtime stays online.
-		if err := b.multica.call(ctx, http.MethodPost, "/api/daemon/heartbeat", map[string]any{"runtime_id": b.runtimeID}, nil); err != nil {
+		if err := b.heartbeat(ctx); err != nil {
 			var denied *APIError
 			if errors.As(err, &denied) && (denied.Status == 401 || denied.Status == 403 || denied.Status == 404) {
 				return fmt.Errorf("runtime access lost: %w", err)
@@ -169,10 +212,34 @@ func (b *Bridge) register(ctx context.Context) error {
 	return nil
 }
 
+func (b *Bridge) heartbeat(ctx context.Context) error {
+	return b.multica.call(ctx, http.MethodPost, "/api/daemon/heartbeat", map[string]any{"runtime_id": b.runtimeID}, nil)
+}
+
 func (b *Bridge) boundedStep(ctx context.Context) error {
-	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, stepTimeout)
 	defer cancel()
 	return b.step(ctx)
+}
+
+// transfer returns the context for moving a task's attachments. It outlives
+// the step's deadline, ends with the budget or the bridge, and heartbeats
+// while it lasts, since the loop that normally does is busy.
+func (b *Bridge) transfer() (context.Context, context.CancelFunc) {
+	ctx, cancel := context.WithTimeout(b.root, transferBudget)
+	go func() {
+		tick := time.NewTicker(b.cfg.PollInterval)
+		defer tick.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-tick.C:
+				_ = b.heartbeat(ctx)
+			}
+		}
+	}()
+	return ctx, cancel
 }
 
 // step advances every run, then claims work while capacity remains. A
@@ -202,24 +269,46 @@ func (b *Bridge) step(ctx context.Context) error {
 		}
 	}
 	b.turn++
-	for len(b.sessions.Runs()) < b.cfg.Conn.MaxConcurrency && ctx.Err() == nil {
-		r, err := b.claim(ctx)
+	// admitted settles what a planning attempt came to. It reports whether
+	// claiming should stop for this step.
+	admitted := func(r *Run, err error) (stop bool, fatalErr error) {
 		if err != nil {
 			if fatal(err) {
-				return err
+				return true, err
 			}
 			if firstErr == nil {
 				firstErr = err
 			}
-			break
+			return true, nil
 		}
 		if r == nil {
-			break
+			return false, nil
 		}
 		if err := b.stepRun(ctx, r); err != nil {
-			if err := keep(r.TaskID, err); err != nil {
-				return err
-			}
+			return false, keep(r.TaskID, err)
+		}
+		return false, nil
+	}
+	b.extendLeases(ctx)
+	for _, p := range b.duePending() {
+		if ctx.Err() != nil {
+			break
+		}
+		r, err := b.admit(ctx, p)
+		if _, err := admitted(r, err); err != nil {
+			return err
+		}
+	}
+	for len(b.sessions.Runs())+len(b.pending) < b.cfg.Conn.MaxConcurrency && ctx.Err() == nil {
+		r, err := b.claim(ctx)
+		stop, err := admitted(r, err)
+		if err != nil {
+			return err
+		}
+		// No run is a task kept for a retry or no task at all, and a failed
+		// step means OMA or Multica is likely struggling: take no more work.
+		if stop || r == nil {
+			break
 		}
 	}
 	return firstErr
@@ -229,8 +318,8 @@ func (b *Bridge) taskCall(ctx context.Context, taskID, suffix string, body any) 
 	return b.multica.call(ctx, http.MethodPost, "/api/daemon/tasks/"+url.PathEscape(taskID)+suffix, body, nil)
 }
 
-// claim takes the runtime's next task and records its run. A task the
-// runtime cannot run is recorded as failed, so it is reported like any run.
+// claim takes the runtime's next task and admits it; nil when there is no
+// task, or when planning it is kept for a retry.
 func (b *Bridge) claim(ctx context.Context) (*Run, error) {
 	var response struct {
 		Task *ClaimedTask `json:"task"`
@@ -245,17 +334,105 @@ func (b *Bridge) claim(ctx context.Context) (*Run, error) {
 	if t.ID == "" {
 		return nil, fmt.Errorf("claimed task has no ID")
 	}
+	p := &pendingClaim{task: t, deadline: time.Now().Add(b.sessions.opts.RunTimeout), leasedAt: time.Now()}
+	if i := slices.IndexFunc(b.pending, func(q *pendingClaim) bool { return q.task.ID == t.ID }); i >= 0 {
+		// Multica handed a kept task out again, with a fresh credential.
+		p = b.pending[i]
+		p.task = t
+	}
+	return b.admit(ctx, p)
+}
+
+// admit plans a claimed task and records its run. A task the runtime cannot
+// run, because of its settings or what OMA or Multica answers for it, is
+// recorded as failed, so it is reported like any run. An error that may pass
+// (transientPlanError) fails nothing: the task stays claimed and admit
+// returns no run, to be called again once p.retryAt has passed, until the
+// task's overall deadline.
+func (b *Bridge) admit(ctx context.Context, p *pendingClaim) (*Run, error) {
+	t := p.task
 	plan, err := b.plan(ctx, t)
 	if err != nil {
+		if transientPlanError(err) && time.Now().Before(p.deadline) {
+			p.attempts++
+			p.retryAt = time.Now().Add(planRetryDelay(p.attempts, err))
+			if !slices.Contains(b.pending, p) {
+				b.pending = append(b.pending, p)
+			}
+			b.log.WarnContext(ctx, "OMA runtime will retry planning a task", "task_id", t.ID, "attempt", p.attempts, "error", err)
+			return nil, nil
+		}
+		b.pending = slices.DeleteFunc(b.pending, func(q *pendingClaim) bool { return q == p })
+		if transientPlanError(err) {
+			err = fmt.Errorf("planning did not succeed before the run's deadline: %w", err)
+		}
 		b.log.WarnContext(ctx, "OMA runtime refused a task", "task_id", t.ID, "error", err)
 		return b.sessions.Refuse(t.ID, err.Error())
 	}
+	b.pending = slices.DeleteFunc(b.pending, func(q *pendingClaim) bool { return q == p })
 	b.holdTaskFiles(t)
 	r, err := b.sessions.Start(t.ID, plan)
 	if err == nil && plan.needsTicket() {
 		b.tickets[t.ID] = t.AuthTicket
 	}
 	return r, err
+}
+
+// transientPlanError reports whether a planning error may pass by itself: an
+// answer of 5xx, 429 or 408, no answer, or the end of a deadline. Anything
+// else, a refused setting or an answer such as 401 or 404, would come out the
+// same next time.
+func transientPlanError(err error) bool {
+	if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
+		return true
+	}
+	var transport *TransportError
+	if errors.As(err, &transport) {
+		return true
+	}
+	var api *APIError
+	return errors.As(err, &api) && (api.Status >= 500 || api.Status == http.StatusTooManyRequests || api.Status == http.StatusRequestTimeout)
+}
+
+// planRetryDelay doubles from planRetryBase up to planRetryMax, or waits as
+// long as the server asked.
+func planRetryDelay(attempts int, err error) time.Duration {
+	delay := planRetryBase
+	for i := 1; i < attempts && delay < planRetryMax; i++ {
+		delay *= 2
+	}
+	delay = min(delay, planRetryMax)
+	var api *APIError
+	if errors.As(err, &api) {
+		delay = max(delay, api.RetryAfter)
+	}
+	return delay
+}
+
+// duePending lists the kept tasks whose retry time has come.
+func (b *Bridge) duePending() []*pendingClaim {
+	var due []*pendingClaim
+	for _, p := range b.pending {
+		if !time.Now().Before(p.retryAt) {
+			due = append(due, p)
+		}
+	}
+	return due
+}
+
+// extendLeases tells Multica the kept tasks are still being prepared. The
+// answer does not matter: a lost lease costs a re-delivery, which planning
+// handles like any claim.
+func (b *Bridge) extendLeases(ctx context.Context) {
+	for _, p := range b.pending {
+		if time.Since(p.leasedAt) < prepareLeaseEvery {
+			continue
+		}
+		p.leasedAt = time.Now()
+		if err := b.multica.call(ctx, http.MethodPost, "/api/daemon/runtimes/"+url.PathEscape(b.runtimeID)+"/tasks/"+url.PathEscape(p.task.ID)+"/prepare-lease", map[string]any{}, nil); err != nil {
+			b.log.WarnContext(ctx, "OMA runtime could not extend a task's prepare lease", "task_id", p.task.ID, "error", err)
+		}
+	}
 }
 
 func (b *Bridge) plan(ctx context.Context, t *ClaimedTask) (SessionPlan, error) {
@@ -328,7 +505,9 @@ func (b *Bridge) plan(ctx context.Context, t *ClaimedTask) (SessionPlan, error) 
 			return SessionPlan{}, err
 		}
 	}
-	attached, err := b.inbound(ctx, asTask, t, issueAttachments)
+	transferCtx, endTransfer := b.transfer()
+	attached, err := b.inbound(transferCtx, asTask, t, issueAttachments)
+	endTransfer()
 	if err != nil {
 		return SessionPlan{}, err
 	}
@@ -474,7 +653,9 @@ func (b *Bridge) deliver(ctx context.Context, r *Run) error {
 	if r.Completed() {
 		// The agent's files go to Multica before the task completes: the task
 		// credential that uploads them ends with the task.
-		notes, done, err := b.sendFiles(ctx, r)
+		transferCtx, endTransfer := b.transfer()
+		notes, done, err := b.sendFiles(transferCtx, r)
+		endTransfer()
 		if err != nil {
 			return err
 		}

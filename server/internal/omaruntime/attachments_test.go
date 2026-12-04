@@ -35,6 +35,9 @@ type attMultica struct {
 	settleFails  int // settles answered 500 before they succeed
 	settleCalls  int
 	nextID       int
+	// The first slowDownloads downloads take downloadDelay to answer.
+	slowDownloads int
+	downloadDelay time.Duration
 }
 
 type attUpload struct {
@@ -92,7 +95,19 @@ func (f *attMultica) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		json.NewEncoder(w).Encode(a)
 	case r.Method == http.MethodGet && len(parts) == 2 && parts[0] == "dl":
 		f.downloadAuth = append(f.downloadAuth, auth)
-		w.Write(f.content[parts[1]])
+		var delay time.Duration
+		if f.slowDownloads > 0 {
+			f.slowDownloads--
+			delay = f.downloadDelay
+		}
+		data := f.content[parts[1]]
+		f.mu.Unlock()
+		select {
+		case <-time.After(delay):
+		case <-r.Context().Done():
+		}
+		f.mu.Lock()
+		w.Write(data)
 	case r.Method == http.MethodPost && r.URL.Path == "/api/upload-file":
 		up := f.readUpload(r)
 		if f.uploadStatus != 0 {

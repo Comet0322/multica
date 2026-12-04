@@ -41,6 +41,13 @@ type APIError struct {
 
 func (e *APIError) Error() string { return fmt.Sprintf("%s API returned HTTP %d", e.Service, e.Status) }
 
+// TransportError is a request that got no answer, or no whole one: refused,
+// reset, timed out. Like APIError it carries no URL, which may name hosts and
+// task content.
+type TransportError struct{ Service, What string }
+
+func (e *TransportError) Error() string { return e.Service + " " + e.What }
+
 // NewClient builds a client for an OMA base URL such as http://oma:8787/v1.
 // Plain http is accepted on any host: in-cluster traffic is protected by the mesh.
 func NewClient(baseURL, apiTicket string) (*Client, error) {
@@ -87,6 +94,25 @@ func (c *Client) call(ctx context.Context, method, path string, in, out any) err
 // send runs one request. out is decoded from the JSON answer, or, when it is
 // a *[]byte, receives the answer as it came.
 func (c *Client) send(ctx context.Context, method, path, contentType string, body io.Reader, out any) error {
+	return c.sendOn(c.http, ctx, method, path, contentType, body, out)
+}
+
+// bulkTimeout bounds one request that moves a file, which the 30 s of an
+// ordinary call cannot cover.
+const bulkTimeout = 2 * time.Minute
+
+// bulk is the client for requests that move a file. It follows redirects
+// only when asked to: a download may be redirected to storage, an API call
+// may not.
+func (c *Client) bulk(followRedirects bool) *http.Client {
+	client := &http.Client{Timeout: bulkTimeout, Transport: c.http.Transport}
+	if !followRedirects {
+		client.CheckRedirect = c.http.CheckRedirect
+	}
+	return client
+}
+
+func (c *Client) sendOn(client *http.Client, ctx context.Context, method, path, contentType string, body io.Reader, out any) error {
 	req, err := http.NewRequestWithContext(ctx, method, c.base+path, body)
 	if err != nil {
 		return fmt.Errorf("build %s request: %w", c.service, err)
@@ -102,12 +128,12 @@ func (c *Client) send(ctx context.Context, method, path, contentType string, bod
 	if contentType != "" {
 		req.Header.Set("Content-Type", contentType)
 	}
-	resp, err := c.http.Do(req)
+	resp, err := client.Do(req)
 	if err != nil {
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
-		return fmt.Errorf("%s API transport failed", c.service)
+		return &TransportError{c.service, "API transport failed"}
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
@@ -115,7 +141,7 @@ func (c *Client) send(ctx context.Context, method, path, contentType string, bod
 	}
 	b, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseBytes+1))
 	if err != nil {
-		return fmt.Errorf("read %s response failed", c.service)
+		return &TransportError{c.service, "response read failed"}
 	}
 	if len(b) > maxResponseBytes {
 		return fmt.Errorf("%s response exceeds 8 MiB", c.service)

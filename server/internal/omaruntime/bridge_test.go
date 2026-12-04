@@ -23,7 +23,14 @@ type fakeMultica struct {
 	issueKey string
 	// claimCaps is the X-Client-Capabilities of each claim.
 	claimCaps []string
+	// issueFaults of the next issue reads fail first, each with issueFault: an
+	// HTTP status, or dropConnection for a connection closed without an answer.
+	issueFaults, issueFault int
+	issueReads              int
 }
+
+// dropConnection is an issueFault that closes the connection unanswered.
+const dropConnection = -1
 
 func newFakeMultica(t *testing.T) (*fakeMultica, *httptest.Server) {
 	f := &fakeMultica{status: map[string]string{}, bodies: map[string][]map[string]any{}}
@@ -61,11 +68,24 @@ func (f *fakeMultica) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		json.NewEncoder(w).Encode(map[string]any{"requester": map[string]string{"id": "user-7"}})
 	case len(parts) == 3 && parts[1] == "issues":
+		f.issueReads++
+		if f.issueFaults > 0 {
+			f.issueFaults--
+			if f.issueFault == dropConnection {
+				conn, _, _ := w.(http.Hijacker).Hijack()
+				conn.Close()
+				return
+			}
+			w.WriteHeader(f.issueFault)
+			return
+		}
 		if !f.authorized(r) {
 			w.WriteHeader(http.StatusUnauthorized)
 			return
 		}
 		json.NewEncoder(w).Encode(map[string]string{"title": "Fix the build", "description": "It is red."})
+	case len(parts) == 7 && parts[2] == "runtimes" && parts[6] == "prepare-lease":
+		w.Write([]byte(`{}`))
 	case len(parts) == 5 && parts[2] == "tasks":
 		id, action := parts[3], parts[4]
 		switch action {
