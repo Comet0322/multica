@@ -190,7 +190,9 @@ fi
 # ── Multica server ────────────────────────────────────────────────────────
 log "Multica: build from $MULTICA_SRC"
 mkdir -p "$ST/multica-bin"
-( cd "$MULTICA_SRC/server" && go build -o "$ST/multica-bin/server" ./cmd/server && go build -o "$ST/multica-bin/migrate" ./cmd/migrate ) \
+# /api/mcp runs the CLI that sits next to the server binary, so build it too.
+( cd "$MULTICA_SRC/server" && go build -o "$ST/multica-bin/server" ./cmd/server && go build -o "$ST/multica-bin/migrate" ./cmd/migrate \
+	  && go build -o "$ST/multica-bin/multica" ./cmd/multica ) \
 	>"$ST/logs/multica-build.log" 2>&1 || die "Multica build failed: $ST/logs/multica-build.log"
 TC_KEY=$(secret task-context-key)
 (umask 077; cat >"$ST/multica.env" <<EOF
