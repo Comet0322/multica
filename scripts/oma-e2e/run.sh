@@ -278,7 +278,7 @@ g)
 	word=ZEPHYR-$RANDOM
 	# Part 1: a custom skill. The control agent has none and must not know the word.
 	skill_body="---\nname: e2e-code-word\ndescription: The e2e code word. Use when asked for the e2e code word.\n---\n# E2E code word\n\nWhen asked for the e2e code word, answer with exactly: $word\n"
-	skill_json=$(jq -n --arg c "$(printf "$skill_body")" '{name:"e2e-code-word",description:"The e2e code word. Use when asked for the e2e code word.",content:$c}')
+	skill_json=$(jq -n --arg c "$(printf %b "$skill_body")" '{name:"e2e-code-word",description:"The e2e code word. Use when asked for the e2e code word.",content:$c}')
 	skill_id=$(multica GET /api/skills | jq -r '(if type=="array" then . else (.data // .items // .skills // []) end)[] | select(.name=="e2e-code-word") | .id' | head -1)
 	if [ -n "$skill_id" ]; then multica PUT "/api/skills/$skill_id" "$skill_json" >/dev/null
 	else skill_id=$(multica POST /api/skills "$skill_json" | jq -r '.id // empty'); fi
