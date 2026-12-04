@@ -84,6 +84,13 @@ flowchart LR
 | OMA session token (`OPENMA_SANDBOX_TOKEN`, given to Claude Code as `ANTHROPIC_AUTH_TOKEN`) | sandbox; reaches only this session's model proxy, MCP proxy and sandbox API; dies with the execution lease (`packages/sandbox-gateway/src/sandbox-token-routes.ts:1-4`, `sandbox-token-authority.ts:50-54`) | Yes, accepted. The agent's Bash can read it. |
 | OMA Work secret (`ANTHROPIC_WORK_SECRET`) | runner only; removed from the agent's environment (`packages/harness-runtime-acp/src/node-supervisor.ts:71-79`) | Runner only. Whether `@openma/common`'s spawner honours the removal is not verified. |
 
+Variables in the agent's environment that look like credentials (seen on kind, scenario d):
+
+- `ANTHROPIC_AUTH_TOKEN` and `HOSTED_INFERENCE_TOKEN`: the same value, OMA's session token (`oma_sbx_…`) under the names Claude Code and OMA's runner read. Issued by OMA per execution attempt; valid while that attempt holds its lease and the session is not archived; replaced on rotation, with no grace period (`packages/sandbox-gateway/src/sandbox-token-authority.ts:50-71`). It reaches only this session's model proxy, MCP proxy and sandbox API (skills, files, memory reads); other sessions, session events and Work lifecycle are refused (`sandbox-token-routes.ts`). Through the model proxy the task ID header is filled from this session's metadata and caller `x-oma-*` headers are dropped, so it cannot claim another task's ID; through the MCP proxy it acts as this task (that is its purpose).
+- `CLAUDE_CODE_MESSAGING_TOKEN`: Claude Code's own, authenticating messages to its local UNIX socket (`CLAUDE_CODE_MESSAGING_SOCKET`) inside the pod. Not a network credential; it lets a process in the same sandbox inject a message into that Claude Code, which is already within the sandbox's trust boundary.
+
+The task ID header only protects the LLM gateway if the gateway is reachable from OMA and not from the sandbox: a process in the sandbox that reached the LLM gateway directly could send any task ID. Required in deployment: the sandbox namespaces' NetworkPolicy allows egress to OMA and the git gateway only, and the LLM gateway accepts requests only from OMA's identity (Istio `AuthorizationPolicy` on OMA's service account).
+
 Rules that follow:
 
 - MCP servers are URL servers only. A stdio MCP server's `env` is copied into the sandbox verbatim (`packages/acp-runtime/src/sandbox-agent.ts:264-266`), so no credential may be configured on one.
