@@ -325,6 +325,8 @@ PY
 	ev "image run: session $SID task $TASK_ID $(echo "$r" | cut -d'|' -f2) in $((SECONDS - t0))s"
 	[ -n "$SID" ] && echo "$SID" >>"$CREATED"
 	rep=$(agent_reply "$ISSUE_ID"); ev "agent: ${rep:0:240}"
+	ev "OMA session resources: $(oma GET "/v1/sessions/$SID/resources" | jq -c '[(.data // [])[] | {type, mount_path, file_id}]' 2>/dev/null)"
+	pod=$(pod_for_session "$SID"); [ -n "$pod" ] && ev "pod $pod: ls /data/attachments: $(pod_exec "$pod" 'ls -la /data/attachments 2>&1' | tr '\n' ' ' | cut -c1-200)"
 	release_session "$SID"
 	[[ $rep == *40x30* || $rep == *"40 x 30"* || ( $rep == *40* && $rep == *30* ) ]] || fail "the reply does not give the size 40x30"
 	shopt -s nocasematch; [[ $rep == *red* && $rep == *blue* ]] || { shopt -u nocasematch; fail "the reply does not name red and blue"; }; shopt -u nocasematch
