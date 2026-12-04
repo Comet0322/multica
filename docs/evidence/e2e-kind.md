@@ -211,4 +211,7 @@ Everything the harness started is stopped (`down.sh`): no listener on its ports,
 | OMA delivery head re-proof without the idle-exit code: cancel → idle (sleep gone in 2 s, idle in 8 s, next message works) and file placement at `/data/attachments` with one warning for an unwritable path | `Comet0322/open-managed-agents`, `fix/opensandbox-work-reconnect`, `f93e57e` | `docs/evidence/kind-delivery-head.md` |
 
 The earlier rows for cancel → idle and file resources ran on wip builds (`c755736`, `26567da`); their files now live on the delivery branch as `4a32571` and `e47477c` and name those builds.
+| OMA code-review fixes M1–M3, L1–L4: an interrupt during a SIGTERM-ignoring tool (`trap '' TERM; sleep 300` under setsid) leaves nothing running; an agent's edit to a placed file survives the next Work; the session never reads terminated | `Comet0322/open-managed-agents`, `fix/opensandbox-work-reconnect`, `398abe3` | `docs/evidence/kind-review-fixes.md`, review `docs/evidence/code-review.md` |
+
+After any interrupt the next Work emits `acp_semantic_recovery`: the interrupted turn leaves no native checkpoint, so the follow-up continues from OMA's canonical history. Expected.
 
