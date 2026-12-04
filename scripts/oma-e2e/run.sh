@@ -79,6 +79,7 @@ pod_for_session() { # the pod whose launcher state records SID
 		pod_exec "$p" 'cat /tmp/oma-managed-state/state.json 2>/dev/null' | jq -e --arg s "$1" 'any(.records[]?; .identity.sessionId==$s)' >/dev/null 2>&1 && { echo "$p"; return; }
 	done
 }
+has_proc() { local out; out=$(procs "$1") || true; grep -q "$2" <<<"$out"; }   # not "procs | grep -q": grep's early exit makes pipefail fail the test
 procs() { pod_exec "$1" 'for d in /proc/[0-9]*; do tr "\0" " " < $d/cmdline 2>/dev/null; echo; done' 2>/dev/null; }
 
 # ── Multica helpers (scenarios without --direct) ──────────────────────────
@@ -208,7 +209,7 @@ c)
 	else
 		ISSUE_ID=$(new_issue "$AGENT" "e2e c $(date +%T)" "Run exactly this with your Bash tool: sleep 300; echo done")
 	fi
-	pod=; for _ in $(seq 1 60); do for p in $(oma_pods); do procs "$p" | grep -q '^sleep 300' && pod=$p; done; [ -n "$pod" ] && break; sleep 3; done
+	pod=; for _ in $(seq 1 60); do for p in $(oma_pods); do has_proc "$p" '^sleep 300' && pod=$p; done; [ -n "$pod" ] && break; sleep 3; done
 	[ -n "$pod" ] || fail "sleep 300 never started in a sandbox"
 	ev "sleep 300 running in pod $pod"
 	if [ $DIRECT = 1 ]; then
@@ -221,7 +222,7 @@ c)
 		ev "cancel task $TASK_ID: HTTP $code"
 	fi
 	t0=$SECONDS; gone=0
-	for _ in $(seq 1 30); do procs "$pod" | grep -q '^sleep 300' || { gone=1; break; }; sleep 2; done
+	for _ in $(seq 1 30); do has_proc "$pod" '^sleep 300' || { gone=1; break; }; sleep 2; done
 	ev "sleep gone after $((SECONDS - t0))s: $([ $gone = 1 ] && echo yes || echo no)"
 	[ -n "${SID:-}" ] && ev "session $SID status $(oma GET "/v1/sessions/$SID" | jq -r .status), last stop $(last_stop "$SID")"
 	[ $DIRECT = 0 ] && ev "task status $(latest_task "$ISSUE_ID" | cut -d'|' -f2)"
