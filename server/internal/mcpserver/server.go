@@ -57,17 +57,33 @@ func (s *Server) load(ctx context.Context) (http.Handler, error) {
 	if err != nil {
 		return nil, err
 	}
-	srv := mcp.NewServer(&mcp.Implementation{Name: "multica", Version: "1"}, nil)
+	srv := newMCPServer()
 	for _, t := range BuildTools(cmds) {
 		srv.AddTool(&mcp.Tool{Name: t.Name, Description: t.Description + toolNotes[t.Name], InputSchema: t.InputSchema}, cliHandler(t, runner))
 	}
 	addIntentTools(srv, s.queries)
-	s.handler = mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return srv }, &mcp.StreamableHTTPOptions{
+	s.handler = newHandler(srv)
+	return s.handler, nil
+}
+
+func newMCPServer() *mcp.Server {
+	return mcp.NewServer(&mcp.Implementation{Name: "multica", Version: "1"}, &mcp.ServerOptions{
+		// The tool set is fixed once loaded, so the server never sends
+		// tools/list_changed. Advertising it (the SDK's default) makes a
+		// 2026-07-28 client open a subscriptions/listen stream and wait for
+		// its first event before it reports the connection ready; a proxy
+		// that buffers response bodies never delivers that event, and the
+		// client gives up after 25 s.
+		Capabilities: &mcp.ServerCapabilities{Tools: &mcp.ToolCapabilities{}},
+	})
+}
+
+func newHandler(srv *mcp.Server) http.Handler {
+	return mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return srv }, &mcp.StreamableHTTPOptions{
 		// Every request carries its own task token; nothing is kept between requests.
 		Stateless:    true,
 		JSONResponse: true,
 	})
-	return s.handler, nil
 }
 
 // runnerFromEnv finds the CLI next to the server binary unless
