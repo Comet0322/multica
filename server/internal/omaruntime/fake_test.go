@@ -80,7 +80,13 @@ type fakeSession struct {
 	mcpServers     []any
 	metadata       map[string]string
 	statuses       []string // successive GET statuses; the last one repeats
-	events         []map[string]any
+	// settleAfter models OMA finalizing an interrupted turn: the session
+	// reads running until settleAfter has passed since its last accepted
+	// interrupt, and every further interrupt restarts the clock (OMA rejects
+	// the finalization in flight).
+	settleAfter time.Duration
+	idleAt      time.Time
+	events      []map[string]any
 }
 
 func newFakeOMA(t *testing.T) (*fakeOMA, *httptest.Server) {
@@ -167,6 +173,9 @@ func (f *fakeOMA) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			status := s.statuses[0]
 			if len(s.statuses) > 1 {
 				s.statuses = s.statuses[1:]
+			}
+			if !s.idleAt.IsZero() && !time.Now().Before(s.idleAt) {
+				status = "idle"
 			}
 			json.NewEncoder(w).Encode(map[string]any{"id": s.id, "status": status, "environment_id": s.env, "metadata": s.metadata, "vault_ids": append([]string{}, s.vaultIDs...), "agent": map[string]any{"id": s.agent, "type": "agent", "mcp_servers": append([]any{}, s.mcpServers...)}})
 		case len(parts) == 2 && r.Method == http.MethodPost:
@@ -275,6 +284,9 @@ func (f *fakeOMA) send(w http.ResponseWriter, r *http.Request, s *fakeSession) {
 		if f.interruptStatus != 0 {
 			w.WriteHeader(f.interruptStatus)
 			return
+		}
+		if s.settleAfter > 0 {
+			s.idleAt = time.Now().Add(s.settleAfter)
 		}
 	case "user.message":
 		text := e["content"].([]any)[0].(map[string]any)["text"].(string)

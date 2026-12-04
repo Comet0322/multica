@@ -387,17 +387,23 @@ func TestCleanupContinuesPastFailingEntry(t *testing.T) {
 	fastCancelPolling(t, time.Second)
 	h := setup(t)
 	h.oma.addSession("sess_1", testAgent, testEnv, "running", nil).statuses = []string{"running", "idle"}
-	h.s.j.Cleanup = []string{"sess_down_1", "sess_1", "sess_down_2"}
+	h.s.j.Cleanup = []CleanupEntry{{SessionID: "sess_down_1"}, {SessionID: "sess_1"}, {SessionID: "sess_down_2"}}
 	h.oma.mu.Lock()
 	h.oma.sessions["sess_down_1"] = &fakeSession{id: "sess_down_1", statuses: []string{"running"}}
 	h.oma.sessions["sess_down_2"] = &fakeSession{id: "sess_down_2", statuses: []string{"running"}}
 	h.oma.mu.Unlock()
 	fastCancelPolling(t, 20*time.Millisecond)
-	if err := h.s.Cleanup(context.Background()); err == nil {
-		t.Fatal("cleanup error not surfaced")
+	// The two sessions that stay running are settling, not failing: no error,
+	// and the entries after them are still handled.
+	if err := h.s.Cleanup(context.Background()); err != nil {
+		t.Fatal(err)
 	}
 	h.restart()
-	if got := strings.Join(h.s.j.Cleanup, ","); got != "sess_down_1,sess_down_2" {
+	var ids []string
+	for _, e := range h.s.j.Cleanup {
+		ids = append(ids, e.SessionID)
+	}
+	if got := strings.Join(ids, ","); got != "sess_down_1,sess_down_2" {
 		t.Fatalf("persisted cleanup = %s", got)
 	}
 }
@@ -447,7 +453,7 @@ func TestUnresolvedCreateSurvivesRejectedLookup(t *testing.T) {
 
 func TestCleanupReportsUnauthorizedKey(t *testing.T) {
 	h := setup(t)
-	h.s.j.Cleanup = []string{"sess_1"}
+	h.s.j.Cleanup = []CleanupEntry{{SessionID: "sess_1"}}
 	h.oma.addSession("sess_1", testAgent, testEnv, "running", nil)
 	h.s.client.ticket = "revoked"
 	srv := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusUnauthorized) })
@@ -494,7 +500,7 @@ func TestCancelSessionStates(t *testing.T) {
 			h := setup(t)
 			h.oma.addSession("sess_1", testAgent, testEnv, "", nil).statuses = tc.statuses
 			h.oma.interruptStatus = tc.interrupt
-			err := h.s.Client().CancelSession(context.Background(), "sess_1")
+			_, err := h.s.Client().CancelSession(context.Background(), "sess_1")
 			if (err == nil) != tc.ok || h.oma.interrupts != tc.interrupts {
 				t.Fatalf("err = %v, interrupts = %d", err, h.oma.interrupts)
 			}
@@ -529,5 +535,110 @@ func TestDoneDropsTheRunAfterARestart(t *testing.T) {
 	h.restart()
 	if len(h.s.Runs()) != 0 {
 		t.Fatal("the run read before the restart was not dropped")
+	}
+}
+
+func fastSettleWindow(t *testing.T, window time.Duration) {
+	t.Helper()
+	old := cancelSettleWindow
+	cancelSettleWindow = window
+	t.Cleanup(func() { cancelSettleWindow = old })
+}
+
+func TestSettlingSessionIsInterruptedAgainOnlyAfterTheWindow(t *testing.T) {
+	fastCancelPolling(t, 10*time.Millisecond)
+	fastSettleWindow(t, 150*time.Millisecond)
+	h, r := startOnLog(t, 100) // the session never turns idle
+	if err := h.s.Cancel(context.Background(), r); err != nil {
+		t.Fatal(err)
+	}
+	tick := func() {
+		t.Helper()
+		if err := h.s.Cleanup(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for range 5 {
+		tick()
+	}
+	if got := h.interrupts(); got != 1 {
+		t.Fatalf("interrupts inside the window = %d, want 1", got)
+	}
+	time.Sleep(160 * time.Millisecond)
+	tick()
+	if got := h.interrupts(); got != 2 {
+		t.Fatalf("interrupts after the window = %d, want 2", got)
+	}
+	// The second window is twice as long.
+	time.Sleep(160 * time.Millisecond)
+	tick()
+	if got := h.interrupts(); got != 2 {
+		t.Fatalf("interrupts inside the backed-off window = %d, want 2", got)
+	}
+	time.Sleep(150 * time.Millisecond)
+	tick()
+	if got := h.interrupts(); got != 3 {
+		t.Fatalf("interrupts after the backed-off window = %d, want 3", got)
+	}
+}
+
+func TestRestartWhileSettlingDoesNotInterruptAgain(t *testing.T) {
+	fastCancelPolling(t, 10*time.Millisecond)
+	fastSettleWindow(t, time.Minute)
+	h, r := startOnLog(t, 100)
+	if err := h.s.Cancel(context.Background(), r); err != nil {
+		t.Fatal(err)
+	}
+	h.restart()
+	if cleanup, _ := h.s.Pending(); cleanup != 1 || h.s.j.Cleanup[0].InterruptedAt.IsZero() {
+		t.Fatalf("accepted interrupt was not journaled: %+v", h.s.j.Cleanup)
+	}
+	if err := h.s.Cleanup(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if cleanup, _ := h.s.Pending(); cleanup != 1 || h.interrupts() != 1 {
+		t.Fatalf("cleanup = %d, interrupts = %d", cleanup, h.interrupts())
+	}
+	h.oma.mu.Lock()
+	h.oma.sessions["sess_1"].statuses = []string{"idle"}
+	h.oma.mu.Unlock()
+	if err := h.s.Cleanup(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if cleanup, _ := h.s.Pending(); cleanup != 0 || h.interrupts() != 1 {
+		t.Fatalf("cleanup = %d, interrupts = %d", cleanup, h.interrupts())
+	}
+}
+
+func TestRefusedInterruptIsRetriedEveryTick(t *testing.T) {
+	fastCancelPolling(t, 10*time.Millisecond)
+	fastSettleWindow(t, time.Minute)
+	for name, status := range map[string]int{"refused": http.StatusConflict, "unavailable": http.StatusServiceUnavailable} {
+		t.Run(name, func(t *testing.T) {
+			h, r := startOnLog(t, 100)
+			h.oma.interruptStatus = status
+			if err := h.s.Cancel(context.Background(), r); err != nil {
+				t.Fatal(err)
+			}
+			if err := h.s.Cleanup(context.Background()); err == nil {
+				t.Fatal("refused interrupt was not surfaced")
+			}
+			if got := h.interrupts(); got != 2 {
+				t.Fatalf("interrupts = %d, want one per tick", got)
+			}
+			if e := h.s.j.Cleanup[0]; !e.InterruptedAt.IsZero() || e.Interrupts != 0 {
+				t.Fatalf("an interrupt OMA refused was recorded as accepted: %+v", e)
+			}
+		})
+	}
+}
+
+func TestDecodeJournalReadsBareCleanupSessionIDs(t *testing.T) {
+	j, err := DecodeJournal([]byte(`{"cleanup":["sess_1",{"session_id":"sess_2","interrupted_at":"2026-12-04T03:48:01Z","interrupts":1}]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(j.Cleanup) != 2 || j.Cleanup[0].SessionID != "sess_1" || j.Cleanup[1].Interrupts != 1 || j.Cleanup[1].InterruptedAt.IsZero() {
+		t.Fatalf("cleanup = %+v", j.Cleanup)
 	}
 }

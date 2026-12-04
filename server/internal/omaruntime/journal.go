@@ -40,12 +40,37 @@ const (
 type Journal struct {
 	// Cleanup lists sessions to interrupt; an entry stays until OMA confirms
 	// the session stopped.
-	Cleanup []string `json:"cleanup,omitempty"`
+	Cleanup []CleanupEntry `json:"cleanup,omitempty"`
 	// Unresolved lists creations whose lookup failed while their run was
 	// being dropped. They stay until the lookup settles, outside Runs so they
 	// take no execution capacity.
 	Unresolved []UnresolvedCreate `json:"unresolved,omitempty"`
 	Runs       []*Run             `json:"runs,omitempty"`
+}
+
+// CleanupEntry is one session to stop. After OMA accepts an interrupt the
+// session needs seconds to finalize the interrupted turn, and another
+// interrupt in that time makes OMA reject the finalization, so the entry
+// records the acceptance and later ticks only read the session's status until
+// the settle window passes (see settleWindow).
+type CleanupEntry struct {
+	SessionID string `json:"session_id"`
+	// InterruptedAt is when OMA last accepted an interrupt; zero while none
+	// was. A refused or unconfirmed send leaves it unchanged.
+	InterruptedAt time.Time `json:"interrupted_at,omitzero"`
+	// Interrupts counts the accepted interrupts; each doubles the next window.
+	Interrupts int `json:"interrupts,omitempty"`
+}
+
+// UnmarshalJSON also reads the bare session ID that earlier journals held.
+func (e *CleanupEntry) UnmarshalJSON(b []byte) error {
+	var id string
+	if json.Unmarshal(b, &id) == nil {
+		*e = CleanupEntry{SessionID: id}
+		return nil
+	}
+	type plain CleanupEntry
+	return json.Unmarshal(b, (*plain)(e))
 }
 
 // UnresolvedCreate identifies a session OMA may have created for a task
@@ -134,6 +159,11 @@ func DecodeJournal(b []byte) (*Journal, error) {
 			return nil, fmt.Errorf("OMA runtime journal has an unknown run state %q", r.State)
 		}
 	}
+	for _, c := range j.Cleanup {
+		if c.SessionID == "" {
+			return nil, fmt.Errorf("OMA runtime journal has a cleanup entry without a session ID")
+		}
+	}
 	return &j, nil
 }
 
@@ -157,11 +187,11 @@ func (j *Journal) remove(r *Run) {
 
 func (j *Journal) queueCleanup(sessionID string) {
 	for _, existing := range j.Cleanup {
-		if existing == sessionID {
+		if existing.SessionID == sessionID {
 			return
 		}
 	}
-	j.Cleanup = append(j.Cleanup, sessionID)
+	j.Cleanup = append(j.Cleanup, CleanupEntry{SessionID: sessionID})
 }
 
 func (j *Journal) queueUnresolved(u UnresolvedCreate) {

@@ -601,14 +601,17 @@ func (s *Sessions) Cleanup(ctx context.Context) error {
 		}
 	}
 	s.j.Unresolved = unresolved
-	var cleanup []string
-	for _, id := range s.j.Cleanup {
+	var cleanup []CleanupEntry
+	for _, e := range s.j.Cleanup {
 		if ctx.Err() != nil {
-			cleanup = append(cleanup, id)
+			cleanup = append(cleanup, e)
 			continue
 		}
-		if err := s.client.CancelSession(ctx, id); err != nil {
-			cleanup = append(cleanup, id)
+		stopped, err := s.settle(ctx, &e)
+		if !stopped {
+			cleanup = append(cleanup, e)
+		}
+		if err != nil {
 			errs = errors.Join(errs, cleanupError(err))
 		}
 	}
@@ -617,6 +620,24 @@ func (s *Sessions) Cleanup(ctx context.Context) error {
 		return errors.Join(errs, err)
 	}
 	return errs
+}
+
+// settle moves one queued session toward stopped. While an accepted interrupt
+// is settling it only reads the session's status; once the window passes with
+// the session still running, it sends one more interrupt. Waiting on a
+// session that is still running is not an error.
+func (s *Sessions) settle(ctx context.Context, e *CleanupEntry) (stopped bool, err error) {
+	if !e.InterruptedAt.IsZero() && time.Since(e.InterruptedAt) < settleWindow(e.Interrupts) {
+		return s.client.sessionStopped(ctx, sessionPath(e.SessionID))
+	}
+	accepted, err := s.client.CancelSession(ctx, e.SessionID)
+	if accepted {
+		e.InterruptedAt, e.Interrupts = time.Now(), e.Interrupts+1
+	}
+	if errors.Is(err, errStillRunning) && accepted {
+		return false, nil
+	}
+	return err == nil, err
 }
 
 func cleanupError(err error) error {
@@ -633,28 +654,50 @@ func cleanupError(err error) error {
 var (
 	cancelConfirmWait = 3 * time.Second
 	cancelConfirmPoll = 250 * time.Millisecond
+	// cancelSettleWindow is how long a session may stay running after OMA
+	// accepted an interrupt before another is sent. OMA needs about 3 s after
+	// the process dies to finalize the interrupted turn (measured on kind:
+	// idle after about 8 s), and an interrupt in that time makes it reject
+	// the finalization, so the session never turns idle.
+	cancelSettleWindow = 60 * time.Second
 )
 
-// CancelSession interrupts a session and waits until it reads as stopped. A
-// missing session counts as stopped. A stopped session is not sent an
-// interrupt, and a refused interrupt counts once the session reads as stopped.
-func (c *Client) CancelSession(ctx context.Context, sessionID string) error {
-	path := "/sessions/" + url.PathEscape(sessionID)
+// maxSettleDoublings caps the backoff at 8 times cancelSettleWindow.
+const maxSettleDoublings = 3
+
+// settleWindow is how long to leave a session alone after its nth accepted
+// interrupt; every further one doubles it.
+func settleWindow(interrupts int) time.Duration {
+	return cancelSettleWindow << min(max(interrupts-1, 0), maxSettleDoublings)
+}
+
+var errStillRunning = errors.New("waiting for OMA cancellation")
+
+func sessionPath(sessionID string) string { return "/sessions/" + url.PathEscape(sessionID) }
+
+// CancelSession interrupts a session and waits until it reads as stopped,
+// reporting whether OMA accepted an interrupt. A session still running when
+// the wait ends returns errStillRunning: it is settling, and the caller must
+// not interrupt it again at once. A missing session counts as stopped. A
+// stopped session is not sent an interrupt, and a refused interrupt counts
+// once the session reads as stopped.
+func (c *Client) CancelSession(ctx context.Context, sessionID string) (accepted bool, err error) {
+	path := sessionPath(sessionID)
 	if stopped, err := c.sessionStopped(ctx, path); err != nil || stopped {
-		return err
+		return false, err
 	}
 	interrupt := map[string]any{"events": []map[string]string{{"type": "user.interrupt"}}}
 	if err := c.call(ctx, http.MethodPost, path+"/events", interrupt, nil); err != nil {
 		if notFound(err) {
-			return nil
+			return false, nil
 		}
 		if !definitelyRejected(err) {
-			return err
+			return false, err
 		}
 		if stopped, checkErr := c.sessionStopped(ctx, path); checkErr == nil && stopped {
-			return nil
+			return false, nil
 		}
-		return err
+		return false, err
 	}
 	ctx, cancel := context.WithTimeout(ctx, cancelConfirmWait)
 	defer cancel()
@@ -662,16 +705,16 @@ func (c *Client) CancelSession(ctx context.Context, sessionID string) error {
 		stopped, err := c.sessionStopped(ctx, path)
 		if err != nil {
 			if ctx.Err() != nil {
-				return fmt.Errorf("waiting for OMA cancellation")
+				return true, errStillRunning
 			}
-			return err
+			return true, err
 		}
 		if stopped {
-			return nil
+			return true, nil
 		}
 		select {
 		case <-ctx.Done():
-			return fmt.Errorf("waiting for OMA cancellation")
+			return true, errStillRunning
 		case <-time.After(cancelConfirmPoll):
 		}
 	}
