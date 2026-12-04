@@ -298,6 +298,21 @@ func TestMCPRecordsUploadIntentsOncePerTarget(t *testing.T) {
 	if out, isErr := mcpCall(t, session, "skill_import_path", map[string]any{"path": "/mnt/session/outputs/my-skill"}); isErr {
 		t.Fatalf("skill_import_path: %s", out)
 	}
+	// The bridge collects only files directly in the outputs directory, so a
+	// path in a subfolder, or the directory itself, is refused when recorded
+	// instead of being reported as skipped after the turn.
+	for tool, bad := range map[string]map[string]any{
+		"attachment_upload": {"path": "/mnt/session/outputs/reports/q3.md", "target": "chat_reply"},
+		"skill_import_path": {"path": "/mnt/session/outputs/skills/my-skill.zip"},
+	} {
+		out, isErr := mcpCall(t, session, tool, bad)
+		if !isErr || !strings.Contains(out, "directly in /mnt/session/outputs/") {
+			t.Errorf("%s %v: isError=%v, %q; want a refusal that names the directory", tool, bad, isErr, out)
+		}
+	}
+	if out, isErr := mcpCall(t, session, "attachment_upload", map[string]any{"path": "/mnt/session/outputs/", "target": "chat_reply"}); !isErr {
+		t.Errorf("the outputs directory itself was recorded: %s", out)
+	}
 	for _, bad := range []map[string]any{
 		{"path": "/etc/passwd", "target": "chat_reply"},
 		{"path": "/mnt/session/outputs/../../../etc/passwd", "target": "chat_reply"},

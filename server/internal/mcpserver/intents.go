@@ -102,6 +102,11 @@ func recordIntent(ctx context.Context, queries *db.Queries, req *mcp.CallToolReq
 	if p != path.Clean(p) || !strings.HasPrefix(p, OutputsDir) {
 		return toolError("path must be an absolute, clean path under " + OutputsDir), nil
 	}
+	// The bridge collects only files directly in the directory; a path deeper
+	// down would be recorded and then never uploaded.
+	if strings.Contains(strings.TrimPrefix(p, OutputsDir), "/") {
+		return toolError("path must be a file directly in " + OutputsDir + ", not in a subdirectory; move the file there"), nil
+	}
 	taskID, err := util.ParseUUID(caller.TaskID)
 	if err != nil {
 		return nil, err
