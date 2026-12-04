@@ -100,7 +100,9 @@ func TestMain(m *testing.M) {
 	}
 	dbfx = testutil.New(pool, testWorkspaceID, testUserID)
 
+	stopHeartbeat := keepFixtureRuntimeAlive(pool, testRuntimeID)
 	code := m.Run()
+	stopHeartbeat()
 	if err := cleanupHandlerTestFixture(context.Background(), pool); err != nil {
 		fmt.Printf("Failed to clean up handler test fixture: %v\n", err)
 		if code == 0 {
@@ -109,6 +111,34 @@ func TestMain(m *testing.M) {
 	}
 	pool.Close()
 	os.Exit(code)
+}
+
+// keepFixtureRuntimeAlive heartbeats the fixture runtime the way a live daemon
+// does. The claim queries only serve a runtime whose last_seen_at is younger
+// than service.RuntimeClaimFreshnessSeconds, and the fixture stamps it once at
+// setup, so without this every test that claims on it fails once the package
+// has run longer than that window. The returned function stops the heartbeat.
+func keepFixtureRuntimeAlive(pool *pgxpool.Pool, runtimeID string) (stop func()) {
+	every := time.Duration(service.RuntimeClaimFreshnessSeconds/5) * time.Second
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		tick := time.NewTicker(every)
+		defer tick.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-tick.C:
+				pool.Exec(ctx, `UPDATE agent_runtime SET last_seen_at = now() WHERE id = $1`, runtimeID)
+			}
+		}
+	}()
+	return func() {
+		cancel()
+		<-done
+	}
 }
 
 func setupHandlerTestFixture(ctx context.Context, pool *pgxpool.Pool) (string, string, error) {
