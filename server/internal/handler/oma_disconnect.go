@@ -48,7 +48,10 @@ func (h *Handler) DisconnectOMAConnection(w http.ResponseWriter, r *http.Request
 	if !h.stopOMAForDisconnect(w, r, ws, expected) {
 		return
 	}
-	if err := h.cleanupOMAJournal(r.Context(), wsID); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+	if err := h.cleanupOMAJournal(r.Context(), wsID); errors.Is(err, errOMAConnectionActive) {
+		writeError(w, http.StatusConflict, "Open Managed Agents was resumed while disconnecting; stop it and disconnect again")
+		return
+	} else if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		slog.Warn("OMA disconnect waiting on remote cleanup", "workspace_id", wsID, "error", err)
 		writeError(w, http.StatusConflict, "Open Managed Agents is stopped and still stopping OMA sessions; retry shortly")
 		return
@@ -175,7 +178,7 @@ func (h *Handler) checkOMADisconnectPlan(w http.ResponseWriter, ctx context.Cont
 // cleanupInactiveOMA stops the OMA sessions of retired connections, which
 // keep their journal until every session is stopped.
 func (h *Handler) cleanupInactiveOMA(ctx context.Context) {
-	rows, err := h.DB.Query(ctx, `SELECT c.workspace_id::text FROM cloud_agent_connection c WHERE c.provider=$1 AND c.journal_encrypted<>'' AND (NOT c.enabled OR NOT EXISTS(SELECT 1 FROM member m WHERE m.workspace_id=c.workspace_id AND m.user_id=c.owner_id AND m.role IN ('owner','admin')))`, omaruntime.Provider)
+	rows, err := h.DB.Query(ctx, `SELECT c.workspace_id::text FROM cloud_agent_connection c WHERE c.provider=$1 AND c.journal_encrypted<>'' AND `+omaRetired, omaruntime.Provider)
 	if err != nil {
 		return
 	}
@@ -196,10 +199,47 @@ func (h *Handler) cleanupInactiveOMA(ctx context.Context) {
 	}
 }
 
-// cleanupOMAJournal fails the tasks of a stopped connection's runs, stops
-// their sessions, and empties the journal once nothing is left to stop. The
-// caller has stopped the connection, so no bridge writes the journal.
+// omaRetired selects a connection (aliased c) whose bridge nothing runs: it
+// is stopped, or its owner is no longer an admin, which the supervisor treats
+// the same way.
+const omaRetired = `(NOT c.enabled OR NOT EXISTS(SELECT 1 FROM member m WHERE m.workspace_id=c.workspace_id AND m.user_id=c.owner_id AND m.role IN ('owner','admin')))`
+
+var (
+	// errOMAConnectionActive means a bridge may run the connection's journal,
+	// because it was resumed, so cleanup must leave it alone.
+	errOMAConnectionActive = errors.New("Open Managed Agents connection is active")
+	// errOMATasksActive means tasks still run on the connection's runtime.
+	errOMATasksActive = errors.New("Open Managed Agents has active tasks")
+)
+
+// cleanupOMAJournal fails the tasks of a retired connection's runs, stops
+// their sessions, and empties the journal once nothing is left to stop.
+//
+// It runs under the connection's advisory lock, the one Save, Resume and Stop
+// take, so none of them starts a bridge on the journal while it is being
+// cleaned, and it finds the connection still retired once the lock is held.
+// Its writes also name the revision it read and the retired state, so a
+// connection that changed anyway keeps its journal. The lock is
+// transaction-scoped, safe under transaction pooling, and holds one
+// connection for as long as the OMA calls take.
 func (h *Handler) cleanupOMAJournal(ctx context.Context, ws string) error {
+	tx, err := h.TxStarter.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1,$2))`, ws, omaConnectionLockSeed); err != nil {
+		return err
+	}
+	var revision int64
+	var retired bool
+	err = tx.QueryRow(ctx, `SELECT c.revision, `+omaRetired+` FROM cloud_agent_connection c WHERE c.provider=$2 AND c.workspace_id=$1`, ws, omaruntime.Provider).Scan(&revision, &retired)
+	if err != nil {
+		return err
+	}
+	if !retired {
+		return errOMAConnectionActive
+	}
 	cfg, _, _, _, err := h.readOMASettings(ctx, ws)
 	if err != nil {
 		return err
@@ -208,13 +248,24 @@ func (h *Handler) cleanupOMAJournal(ctx context.Context, ws string) error {
 	if err != nil || len(raw) == 0 {
 		return err
 	}
+	// write replaces the journal only if the connection is still the retired
+	// one that was read.
+	write := func(ctx context.Context, encrypted string) error {
+		tag, err := h.DB.Exec(ctx, `UPDATE cloud_agent_connection c SET journal_encrypted=$2 WHERE c.provider=$3 AND c.workspace_id=$1 AND c.revision=$4 AND `+omaRetired, ws, encrypted, omaruntime.Provider, revision)
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() == 0 {
+			return errOMAConnectionActive
+		}
+		return nil
+	}
 	save := func(ctx context.Context, raw []byte) error {
 		encrypted, err := h.sealVCSSecret(string(raw))
 		if err != nil {
 			return err
 		}
-		_, err = h.DB.Exec(ctx, `UPDATE cloud_agent_connection SET journal_encrypted=$2 WHERE provider=$3 AND workspace_id=$1`, ws, encrypted, omaruntime.Provider)
-		return err
+		return write(ctx, encrypted)
 	}
 	sessions, err := omaruntime.Open(ctx, cfg.Connection, func(context.Context) ([]byte, error) { return raw, nil }, save, omaruntime.Options{})
 	if err != nil {
@@ -238,15 +289,37 @@ func (h *Handler) cleanupOMAJournal(ctx context.Context, ws string) error {
 	if cleanup, unresolved := sessions.Pending(); cleanup > 0 || unresolved > 0 {
 		return fmt.Errorf("remote cleanup pending")
 	}
-	_, err = h.DB.Exec(ctx, `UPDATE cloud_agent_connection SET journal_encrypted='' WHERE provider=$2 AND workspace_id=$1`, ws, omaruntime.Provider)
-	return err
+	return write(ctx, "")
 }
 
 // prepareOMAWorkspaceDeletion stops the workspace's connection and its OMA
-// sessions before the workspace and its connection rows are deleted.
+// sessions before the workspace and its connection rows are deleted. Like
+// Qoder's, it leaves the workspace alone while remote work is active, and
+// takes the connection's lock so a Resume cannot slip in between.
 func (h *Handler) prepareOMAWorkspaceDeletion(ctx context.Context, ws string) error {
-	tag, err := h.DB.Exec(ctx, `UPDATE cloud_agent_connection SET enabled=false,revision=revision+1,status='stopped' WHERE provider=$2 AND workspace_id=$1`, ws, omaruntime.Provider)
-	if err != nil || tag.RowsAffected() == 0 {
+	wsUUID, err := util.ParseUUID(ws)
+	if err != nil {
+		return err
+	}
+	tx, err := h.TxStarter.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1,$2))`, ws, omaConnectionLockSeed); err != nil {
+		return err
+	}
+	if active, err := h.omaTasksActive(ctx, tx, wsUUID); err != nil || active {
+		if err != nil {
+			return err
+		}
+		return errOMATasksActive
+	}
+	tag, err := tx.Exec(ctx, `UPDATE cloud_agent_connection SET enabled=false,revision=revision+1,status='stopped' WHERE provider=$2 AND workspace_id=$1`, ws, omaruntime.Provider)
+	if err != nil {
+		return err
+	}
+	if err = tx.Commit(ctx); err != nil || tag.RowsAffected() == 0 {
 		return err
 	}
 	return h.cleanupOMAJournal(ctx, ws)

@@ -1161,6 +1161,10 @@ func (h *Handler) DeleteWorkspace(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := h.prepareOMAWorkspaceDeletion(r.Context(), uuidToString(requester.WorkspaceID)); err != nil {
+		if errors.Is(err, errOMATasksActive) {
+			writeError(w, http.StatusConflict, "wait for or cancel active Open Managed Agents tasks before deleting the workspace")
+			return
+		}
 		writeError(w, http.StatusConflict, "Open Managed Agents cleanup is pending; retry workspace deletion shortly")
 		return
 	}
