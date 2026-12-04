@@ -208,4 +208,7 @@ Everything the harness started is stopped (`down.sh`): no listener on its ports,
 | File resources placed at `/data/attachments`; a file OMA cannot place yields one `session.warning` (OMA side) | `Comet0322/open-managed-agents`, `wip/opensandbox-work-idle-exit`, `8efb2e4` (fix `26567da`) | `docs/evidence/kind-file-resources.md` |
 | `oma` pod template volumes at `/data` and `/mnt/session/uploads` (sandbox-service side) | sandbox-service `main`, `4e2c993` (fix `d2bd0b0`) | `docs/evidence/kind-oma-file-resources.md` |
 | Egress per runtime: an OMA pod cannot reach the LLM stand-in, a multica pod in the same namespace can; config refuses mixing model-egress runtimes with others in a namespace | sandbox-service `main`, `a8200b3` (fixes `81e71c1`, `457807e`) | `docs/evidence/kind-egress-per-runtime.md` |
+| OMA delivery head re-proof without the idle-exit code: cancel → idle (sleep gone in 2 s, idle in 8 s, next message works) and file placement at `/data/attachments` with one warning for an unwritable path | `Comet0322/open-managed-agents`, `fix/opensandbox-work-reconnect`, `f93e57e` | `docs/evidence/kind-delivery-head.md` |
+
+The earlier rows for cancel → idle and file resources ran on wip builds (`c755736`, `26567da`); their files now live on the delivery branch as `4a32571` and `e47477c` and name those builds.
 
