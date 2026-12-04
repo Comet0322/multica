@@ -147,6 +147,7 @@ run_task() {
 		local r; r=$(wait_task "$ISSUE_ID" "" "${2:-240}") || true
 		TASK_ID=${r%%|*}; STOP=$(echo "$r" | cut -d'|' -f2); SID=$(echo "$r" | cut -d'|' -f3)
 		[ -n "$SID" ] || SID=$(session_of_task "$TASK_ID")
+		[ -n "$SID" ] && echo "$SID" >>"$CREATED"   # an idle session keeps its sandbox: delete it on exit
 	fi
 	SECS=$((SECONDS - t0))
 	ev "session $SID task ${TASK_ID:-?} stop=$STOP in ${SECS}s"

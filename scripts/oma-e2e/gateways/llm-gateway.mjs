@@ -14,7 +14,7 @@ const keyFile = process.env.ANTHROPIC_KEY_FILE;
 if (!keyFile) throw new Error("ANTHROPIC_KEY_FILE is required");
 const key = () => fs.readFileSync(keyFile, "utf8").trim();
 
-const drop = new Set(["host", "authorization", "x-api-key", "connection", "content-length"]);
+const drop = new Set(["host", "authorization", "x-api-key", "connection", "content-length", "transfer-encoding"]);
 
 http.createServer((req, res) => {
   const taskId = req.headers["x-oma-multica-task-id"];
