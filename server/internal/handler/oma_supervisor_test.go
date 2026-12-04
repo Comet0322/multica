@@ -253,3 +253,44 @@ func TestOMAMulticaMCPURL(t *testing.T) {
 		}
 	}
 }
+
+// After a streak of failures the wait is at its longest. A bridge that then
+// ran healthily and ended must not keep it: the next restart is at once, and
+// a failure after that starts the streak over at the base wait.
+func TestOMARestartBackoffResetsAfterAHealthyRun(t *testing.T) {
+	const ws = "workspace-1"
+	restarts := newOMARestarts()
+	now := time.Now()
+	for range 7 {
+		restarts.exited(ws, time.Second, now)
+	}
+	if want := now.Add(320 * time.Second); !restarts.retryAt[ws].Equal(want) {
+		t.Fatalf("wait after 7 short runs = %s, want 320s", restarts.retryAt[ws].Sub(now))
+	}
+
+	restarts.exited(ws, 2*omaHealthyRun, now)
+	if restarts.waiting(ws, now) {
+		t.Fatalf("the restart after a healthy run waits %s", restarts.retryAt[ws].Sub(now))
+	}
+	restarts.exited(ws, time.Second, now)
+	if got := restarts.retryAt[ws].Sub(now); got != omaRestartBase {
+		t.Fatalf("wait after a failure that follows a healthy run = %s, want %s", got, omaRestartBase)
+	}
+}
+
+// The context of a bridge that ended by itself is released, or each restart
+// leaves one registered with the supervisor's context for good.
+func TestOMAExitedBridgeReleasesItsContext(t *testing.T) {
+	if testHandler == nil {
+		t.Skip("database not available")
+	}
+	parent, stop := context.WithCancel(context.Background())
+	defer stop()
+	runCtx, cancel := context.WithCancel(parent)
+	run := omaBridgeRun{revision: 1, startedAt: time.Now(), cancel: cancel, done: make(chan error, 1)}
+
+	testHandler.reapExitedOMA(parent, testWorkspaceID, run, errors.New("bridge failed"), newOMARestarts())
+	if runCtx.Err() == nil {
+		t.Fatal("the context of an exited bridge was left running")
+	}
+}

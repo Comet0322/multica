@@ -129,17 +129,66 @@ func (h *Handler) RunOMAConnections(ctx context.Context, serverURL string) {
 }
 
 type omaBridgeRun struct {
-	revision int64
-	cancel   context.CancelFunc
-	done     chan error
+	revision  int64
+	startedAt time.Time
+	cancel    context.CancelFunc
+	done      chan error
+}
+
+const omaRestartBase = 10 * time.Second
+
+// omaHealthyRun is how long a bridge must run for its exit to count as an
+// outage of its own, not part of a streak of failures.
+var omaHealthyRun = time.Minute
+
+// omaRestarts paces the restarts of bridges that keep ending, per workspace:
+// the wait doubles with each failure in a row, up to 320 s, and starts over
+// once a bridge ran healthily.
+type omaRestarts struct {
+	failures map[string]int
+	retryAt  map[string]time.Time
+}
+
+func newOMARestarts() *omaRestarts {
+	return &omaRestarts{failures: map[string]int{}, retryAt: map[string]time.Time{}}
+}
+
+func (r *omaRestarts) failed(ws string, now time.Time) {
+	r.failures[ws]++
+	r.retryAt[ws] = now.Add(omaRestartBase << min(r.failures[ws]-1, 5))
+}
+
+// exited records a bridge that ended after running for ranFor. One that ran
+// healthily restarts at once and clears the streak.
+func (r *omaRestarts) exited(ws string, ranFor time.Duration, now time.Time) {
+	if ranFor >= omaHealthyRun {
+		delete(r.failures, ws)
+		delete(r.retryAt, ws)
+		return
+	}
+	r.failed(ws, now)
+}
+
+func (r *omaRestarts) waiting(ws string, now time.Time) bool { return now.Before(r.retryAt[ws]) }
+
+// reapExitedOMA settles a bridge that ended on its own: it releases the
+// bridge's context, records the error and schedules the restart.
+func (h *Handler) reapExitedOMA(ctx context.Context, ws string, run omaBridgeRun, err error, restarts *omaRestarts) {
+	run.cancel()
+	message := "execution service stopped; retrying"
+	if err != nil {
+		slog.WarnContext(ctx, "OMA bridge stopped", "workspace_id", ws, "error", err)
+		message = "remote execution unavailable; retrying"
+	}
+	_, _ = h.DB.Exec(ctx, `UPDATE cloud_agent_connection SET status='error',last_error=$2 WHERE provider=$3 AND workspace_id=$1 AND revision=$4`, ws, message, omaruntime.Provider, run.revision)
+	restarts.exited(ws, time.Since(run.startedAt), time.Now())
 }
 
 // superviseOMA starts, restarts and stops bridges to match the enabled
 // connections until ctx ends or the database fails.
 func (h *Handler) superviseOMA(ctx context.Context, serverURL, owner string) {
 	runs := map[string]omaBridgeRun{}
-	retryAt := map[string]time.Time{}
-	failures := map[string]int{}
+	restarts := newOMARestarts()
 	defer func() {
 		for _, run := range runs {
 			run.cancel()
@@ -164,28 +213,20 @@ func (h *Handler) superviseOMA(ctx context.Context, serverURL, owner string) {
 			}
 			select {
 			case err := <-run.done:
-				message := "execution service stopped; retrying"
-				if err != nil {
-					slog.WarnContext(ctx, "OMA bridge stopped", "workspace_id", ws, "error", err)
-					message = "remote execution unavailable; retrying"
-				}
-				_, _ = h.DB.Exec(ctx, `UPDATE cloud_agent_connection SET status='error',last_error=$2 WHERE provider=$3 AND workspace_id=$1 AND revision=$4`, ws, message, omaruntime.Provider, run.revision)
+				h.reapExitedOMA(ctx, ws, run, err, restarts)
 				delete(runs, ws)
-				failures[ws]++
-				retryAt[ws] = time.Now().Add(10 * time.Second << min(failures[ws]-1, 5))
 			default:
 			}
 		}
 		h.cleanupInactiveOMA(ctx)
 		for ws, rev := range desired {
-			if _, ok := runs[ws]; ok || time.Now().Before(retryAt[ws]) {
+			if _, ok := runs[ws]; ok || restarts.waiting(ws, time.Now()) {
 				continue
 			}
 			run, err := h.startOMABridge(ctx, serverURL, owner, ws, rev)
 			if err != nil {
 				_, _ = h.DB.Exec(ctx, `UPDATE cloud_agent_connection SET status='error',last_error='invalid execution configuration' WHERE provider=$2 AND workspace_id=$1 AND revision=$3`, ws, omaruntime.Provider, rev)
-				failures[ws]++
-				retryAt[ws] = time.Now().Add(10 * time.Second << min(failures[ws]-1, 5))
+				restarts.failed(ws, time.Now())
 				continue
 			}
 			runs[ws] = run
@@ -256,7 +297,7 @@ func (h *Handler) startOMABridge(ctx context.Context, serverURL, owner, ws strin
 	_, _ = h.DB.Exec(ctx, `UPDATE cloud_agent_connection SET status='starting',last_error='' WHERE provider=$2 AND workspace_id=$1 AND revision=$3`, ws, omaruntime.Provider, rev)
 	slog.InfoContext(ctx, "OMA bridge started", "workspace_id", ws, "revision", rev, "owner_id", owner)
 	go func() { done <- bridge.Run(runCtx) }()
-	return omaBridgeRun{revision: rev, cancel: cancel, done: done}, nil
+	return omaBridgeRun{revision: rev, startedAt: time.Now(), cancel: cancel, done: done}, nil
 }
 
 // omaMulticaMCPURL is the Multica MCP endpoint as OMA reaches it, from the
