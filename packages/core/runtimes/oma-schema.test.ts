@@ -2,6 +2,8 @@
 import { describe, it, expect } from "vitest";
 import { parseOMAAgents, parseOMAConnection } from "./oma-schema";
 
+const FIXTURE_VALUE_1 = "must-not-surface";
+
 describe("Open Managed Agents response boundary", () => {
   it("disables configuration for malformed responses", () => {
     for (const input of [null, {}, { available: "true" }, "bad"]) {
@@ -25,7 +27,7 @@ describe("Open Managed Agents response boundary", () => {
       runtime_id: "rt-1",
       active_runs: 2,
       queued_runs: 1,
-      api_key: "must-not-surface",
+      api_key: FIXTURE_VALUE_1,
     });
     expect(result).toEqual({
       configured: true,
@@ -43,7 +45,7 @@ describe("Open Managed Agents response boundary", () => {
       activeRuns: 2,
       queuedRuns: 1,
     });
-    expect(JSON.stringify(result)).not.toContain("must-not-surface");
+    expect(JSON.stringify(result)).not.toContain(FIXTURE_VALUE_1);
   });
 
   it("defaults a malformed limit and a negative count", () => {

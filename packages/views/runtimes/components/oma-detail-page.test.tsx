@@ -20,6 +20,8 @@ import {
   omaViewFromRuntime,
 } from "./oma-detail-page";
 
+const FIXTURE_VALUE_1 = "k-secret";
+
 const { ApiError, mocks, nav } = vi.hoisted(() => {
   class ApiError extends Error {
     status: number;
@@ -212,7 +214,7 @@ it("connects through the form while nothing is saved", async () => {
     target: { value: " http://oma.test/v1 " },
   });
   fireEvent.change(screen.getByLabelText("API key"), {
-    target: { value: "k-secret" },
+    target: { value: FIXTURE_VALUE_1 },
   });
   fireEvent.change(screen.getByLabelText("Environment ID"), {
     target: { value: "env_one" },
@@ -224,7 +226,7 @@ it("connects through the form while nothing is saved", async () => {
   expect(mocks.saveOMAConnection).toHaveBeenCalledWith("ws-test", {
     name: "Open Managed Agents",
     baseUrl: "http://oma.test/v1",
-    apiKey: "k-secret",
+    apiKey: FIXTURE_VALUE_1,
     environmentId: "env_one",
     gitGatewayUrl: "",
     maxConcurrency: 3,
