@@ -120,6 +120,9 @@ runtime_id() { multica GET "/api/workspaces/$MULTICA_WORKSPACE_ID/open-managed-a
 agent_reply() { # the last agent comment of an issue
 	multica GET "/api/issues/$1/comments" | jq -r '[.[] | select(.author_type=="agent")] | last | .content // ""'
 }
+release_session() { # delete a finished run's OMA session now: an idle session keeps its sandbox and the runtime holds only 4
+	oma DELETE "/v1/sessions/$1" >/dev/null 2>&1 || true; release_sandboxes "$1" >/dev/null 2>&1 || true
+}
 mk_agent() { # mk_agent NAME [EXTRA_JSON] -> id of a Multica agent on the OMA runtime (reused by name; EXTRA is applied when it is created)
 	local name=$1 extra=${2:-'{}'} id
 	id=$(multica GET /api/agents | jq -r --arg n "$name" '(if type=="array" then . else (.data // .items // .agents // []) end)[] | select(.name==$n and .archived_at==null) | .id' | head -1)
@@ -286,18 +289,18 @@ g)
 	SK_AGENT=$(mk_agent "OMA e2e skill") || fail "could not create the skill agent"
 	multica PUT "/api/agents/$SK_AGENT/skills" "$(jq -n --arg s "$skill_id" '{skill_ids:[$s]}')" >/dev/null
 	Q="What is the e2e code word? Use your skills if you have one for it. Reply with the word only."
-	AGENT=$SK_AGENT run_task "$Q"; r1=$(agent_reply "$ISSUE_ID"); ev "skill agent replied: ${r1:0:120}"
-	AGENT=$(multica_agent) run_task "$Q"; r0=$(agent_reply "$ISSUE_ID"); ev "control agent (no skill) replied: ${r0:0:120}"
+	AGENT=$SK_AGENT run_task "$Q"; r1=$(agent_reply "$ISSUE_ID"); ev "skill agent replied: ${r1:0:120}"; release_session "$SID"
+	AGENT=$(multica_agent) run_task "$Q"; r0=$(agent_reply "$ISSUE_ID"); ev "control agent (no skill) replied: ${r0:0:120}"; release_session "$SID"
 	[[ $r1 == *"$word"* ]] || fail "the agent with the skill did not answer with the code word"
 	[[ $r0 != *"$word"* ]] || fail "the agent without the skill knew the code word"
 	# Part 2: a model override.
 	MD_AGENT=$(mk_agent "OMA e2e haiku" '{"model":"claude-haiku-4-5"}') || fail "could not create the model agent"
 	since=$(date -u +%Y-%m-%dT%H:%M:%S)
 	AGENT=$MD_AGENT run_task "Reply with the word pong only."
-	sm=$(oma GET "/v1/sessions/$SID" | jq -c '.model'); ev "OMA session model: $sm"
+	sm=$(oma GET "/v1/sessions/$SID" | jq -c '{model, agent_model: .agent.model}'); ev "OMA session: $sm"
 	gm=$(awk -v s="$since" 'index($0,"\"ts\":\"")>0 { t=substr($0, index($0,"\"ts\":\"")+6, 19); if (t >= s) print }' "$ST/logs/llm-gateway.log" | jq -r --arg t "$TASK_ID" 'select(.x_oma_multica_task_id==$t) | .model' | sort | uniq -c | tr '\n' ' ')
 	ev "model of the LLM requests for task $TASK_ID (count model): ${gm:-none}"
-	echo "$sm" | jq -e '.id=="claude-haiku-4-5"' >/dev/null || fail "the OMA session does not show the model override"
+	echo "$sm" | jq -e '(.model.id // .agent_model.id // .agent_model)=="claude-haiku-4-5"' >/dev/null || fail "the OMA session does not show the model override"
 	[[ $gm == *claude-haiku-4-5* && $gm != *sonnet* ]] || fail "the model calls did not all go to the override"
 	finish PASS "the skill's code word came back (control did not); the OMA session and its model calls ran on claude-haiku-4-5" ;;
 h)
@@ -321,6 +324,7 @@ PY
 	ev "image run: session $SID task $TASK_ID $(echo "$r" | cut -d'|' -f2) in $((SECONDS - t0))s"
 	[ -n "$SID" ] && echo "$SID" >>"$CREATED"
 	rep=$(agent_reply "$ISSUE_ID"); ev "agent: ${rep:0:240}"
+	release_session "$SID"
 	[[ $rep == *40x30* || $rep == *"40 x 30"* || ( $rep == *40* && $rep == *30* ) ]] || fail "the reply does not give the size 40x30"
 	shopt -s nocasematch; [[ $rep == *red* && $rep == *blue* ]] || { shopt -u nocasematch; fail "the reply does not name red and blue"; }; shopt -u nocasematch
 	# Part 2: a file the agent writes and attaches.
