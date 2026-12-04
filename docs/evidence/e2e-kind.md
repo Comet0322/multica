@@ -326,3 +326,108 @@ Not product: the run's `up.sh` first failed on that password mismatch (cluster l
 ## Stopped
 
 `down.sh` ran at the end: nothing of the harness keeps running (output in `../oma-e2e-state/logs/final/down.out`).
+
+# Cancel rerun
+
+Run 2026-12-04, kind cluster `sandbox-dev`, through Multica (no `--direct`), after both fixes of the cancel loop. `OMA_E2E_TASK_CONTEXT_FAKE=0`. No key, token or `mat_` value is in this file. Run outputs: `../oma-e2e-state/logs/rerun/` (`run-c-1.out` to `run-c-18.out`, `run-a.out`, `run-b.out`, `run-h.out`, `up.out`).
+
+## Versions (cancel rerun)
+
+| Part | Version |
+|---|---|
+| Multica, `oma/final` | `8bb0e5b6b` (the bridge interrupts once and lets the session settle for 60 s); server built from this worktree by `up.sh` |
+| OMA fork, `fix/opensandbox-work-reconnect` | `a2235aa` (`a2235aab46dd`; a repeated interrupt during settling is a no-op), built in the harness's own worktree (`oma-e2e-state/src/oma`, HEAD checked equal to `a2235aab46ddf06ba902674fc097b6587f60ef96`) |
+| sandbox-service `main` | `c9914f1` |
+| Harness, `oma/e2e-harness` | `356e4cb7b` (on top of `f5d1e212a`) |
+| Sandbox image | `oma-e2e-sandbox:a2235aab46dd`, id `sha256:f0651b176816314f17dc8920ba45b2b45df23df4d345b4ecf5f8e80b3adcc44e` (the same id as `oma-e2e-sandbox:398abe3dc780` of the last run: the image holds the launcher and the work-item CLI, which `a2235aa` leaves as they were) |
+| Model | `claude-sonnet-5-5` through the LLM gateway |
+
+`up.sh <this worktree> --take-kind` replaced the other session's sandbox-service deployment (agreed by the task).
+
+## Result (cancel rerun)
+
+| | Result |
+|---|---|
+| c, 18 attempts | 16 PASS (c3 to c18). c1 FAIL (product, intermittent, below). c2 FAIL (harness, fixed: the next comment re-ran `sleep 300`). Three required runs: c4, c5, c6 PASS |
+| a | PASS, 17 s to `in_review`, the agent's MCP comment present |
+| b | PASS, the follow-up ran in the same OMA session and remembered the word |
+| h | PASS, the PNG read from `/data/attachments` (4 calls, 0 `attachment_download`), the report file attached with its content |
+
+The loop is gone: in 17 of 18 cancels the bridge sent exactly one interrupt, and no work-finalize was rejected with `turn_revision` (the last such line in `oma.log` is from 03:59, before this run). The OMA log of the run holds no `turn_revision` at all.
+
+## c, per run
+
+Per run: seconds until the `sleep 300` process is gone, seconds from the cancel until the session read `idle` (the harness polls every 2 s), `user.interrupt` events in the OMA session (the bridge is their only sender in this scenario), the work-finalize responses of the session in OMA's log until idle, and the next comment on the same issue.
+
+| Run | Result | Process gone | Idle after cancel | Interrupts | Work-finalize | Next comment |
+|---|---|---|---|---|---|---|
+| c3 | PASS | 4s | 11s | 1 | 1 committed, 0 `turn_revision` | completed, `pong`, same session |
+| c4 | PASS | 6s | 12s | 1 | 1 committed, 0 `turn_revision` | completed, `pong`, same session |
+| c5 | PASS | 5s | 13s | 1 | 1 committed, 0 `turn_revision` | completed, `pong`, same session |
+| c6 | PASS | 6s | 12s | 1 | 1 committed, 0 `turn_revision` | completed, `pong`, same session |
+| c7 | PASS | 4s | 11s | 1 | 1 committed, 0 `turn_revision` | completed, `pong`, same session |
+| c8 | PASS | 5s | 11s | 1 | 1 committed, 0 `turn_revision` | completed, `pong`, same session |
+| c9 | PASS | 2s | 11s | 1 | 1 committed, 0 `turn_revision` | completed, `pong`, same session |
+| c10 | PASS | 7s | 13s | 1 | 1 committed, 0 `turn_revision` | completed, `pong`, same session |
+| c11 | PASS | 7s | 13s | 1 | 1 committed, 0 `turn_revision` | completed, `pong`, same session |
+| c12 | PASS | 2s | 11s | 1 | 1 committed, 0 `turn_revision` | completed, `pong`, same session |
+| c13 | PASS | 5s | 13s | 1 | 1 committed, 0 `turn_revision` | completed, `pong`, same session |
+| c14 | PASS | 7s | 13s | 1 | 1 committed, 0 `turn_revision` | completed, `pong`, same session |
+| c15 | PASS | 6s | 12s | 1 | 1 committed, 0 `turn_revision` | completed, `pong`, same session |
+| c16 | PASS | 6s | 13s | 1 | 1 committed, 0 `turn_revision` | completed, `pong`, same session |
+| c17 | PASS | 3s | 11s | 1 | 1 committed, 0 `turn_revision` | completed, `pong`, same session |
+| c18 | PASS | 2s | 9s | 1 | 1 committed, 0 `turn_revision` | completed, `pong`, same session |
+
+Sample, c4 (`run-c-4.out`):
+
+```
+PASS c: interrupt killed a SIGTERM-ignoring tool, the session returned to idle, the next message completed
+  cancel task 01a23f52-3600-7e9f-b354-ec490bdd1d4e: HTTP 200
+  process with 'sleep 300' gone after 6s: yes
+  session session_0sgKqLfx0Mxs6NgPTJxnV status idle after 6s more, last stop end_turn
+  idle 12s after the cancel; user.interrupt events in the session: 1
+  work-finalize outcomes (OMA log): {"action":"work-finalize","status":200,"result_type":"committed","reason":null}
+  task status cancelled
+  next comment: task 01a23f52-847e-795d-95f8-48c683b658c6 completed session session_0sgKqLfx0Mxs6NgPTJxnV agent: pong
+  same OMA session as the interrupted run
+```
+
+Time to idle is 9 to 13 s over the 16 passes (process gone 2 to 7 s), the same as one direct interrupt before the fix (8 s).
+
+### c1. FAIL (product, 1 of 18): the session stayed `running`
+
+The first cancel after `up.sh`. One interrupt, process gone after 2 s, no finalization ever, session `running` for the whole 61 s window and until the harness deleted it:
+
+```
+FAIL c: the OMA session did not return to idle (status running)
+  cancel task 01a23f4b-6d1b-7aa8-bb17-81f73c278dde: HTTP 200
+  process with 'sleep 300' gone after 2s: yes
+  session session_haoL5uq1UVxonJl5yE3kv status running after 61s more, last stop null
+  idle 63s after the cancel; user.interrupt events in the session: 1
+  work-finalize outcomes (OMA log):            (none)
+  session events: ["span.model_request_start","session.status_running","session.usage","user.interrupt"]
+```
+
+OMA log of that session (`oma.log`, 04:24 UTC): `inputs-read 200` every 0.5 s until the interrupt, then `04:24:08.216 work.inputs.http inputs-read 409`, then no `work-recovery`, no `work-finalize`; only `management.current` polls (88 of them) until the harness's cleanup (`management.kill` 04:25:32). In the 16 passes the sequence after the interrupt is `inputs-read 200`, 3 s later `work-recovery 409 consumed_turn_without_terminal`, then `work-finalize 200 committed`. So the runner killed the process but did not report the turn's end after that one `inputs-read 409`. The cancel came 0.8 s after the model's tool-call response (04:24:06.7) and 8 s after the claim. Not reproduced in 17 further cancels (also on the same kind of fresh pod each time), so the trigger is not known; the pod was gone when this was looked at (the harness deletes the session and the pod goes with it). Whether the bridge's retry after its 60 s window would have settled it was not observed (the harness stops at 61 s). Since this run the harness prints OMA's log and the pod's logs when the session is not idle.
+
+### c2. FAIL (harness, fixed)
+
+The interrupt part passed (`idle 11s`, one `work-finalize 200 committed`), but the next comment's task ran 240 s without completing: the follow-up prompt carries the issue description, which still said "Run exactly this: `trap '' TERM; sleep 300`" (inferred: the LLM gateway saw one request for that task, then nothing for 4 minutes; the pod was cleaned up before it could be checked). The harness now replaces the description before commenting and prints when `sleep 300` runs again; c3 to c18 completed with `pong` in the same session.
+
+## Regression of the bridge change
+
+```
+a   PASS  session session_vfYygryj4nLzRa6-LQcZ9 stop=completed in 17s; issue in_review; agent comments ["e2e-ok-12380"]
+b   PASS  follow-up reused session session_AUHQ4gnjxOamT49E034z6, agent: word14436
+h   PASS  PNG 40x30 read from /data/attachments (4 tool calls touch it, 0 attachment_download); image run 19 s; report run 17 s; attachment e2e-report.md content e2e-report-12584
+```
+
+## Harness commit (cancel rerun)
+
+| Commit | Change |
+|---|---|
+| `356e4cb7b` | c replaces the issue description before the next comment; prints seconds to idle, the `user.interrupt` count and the work-finalize responses; on a session that is not idle it prints OMA's log for it and the pod's logs. Pushed to `oma/e2e-harness` |
+
+## Stopped (cancel rerun)
+
+`down.sh` ran at the end.
