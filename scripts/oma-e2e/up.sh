@@ -207,7 +207,8 @@ MULTICA_PUBLIC_URL=http://127.0.0.1:$MULTICA_PORT
 MULTICA_TASK_CONTEXT_SERVICE_KEYS=$(printf '%s' "$TC_KEY" | sha256sum | cut -d' ' -f1)
 EOF
 )
-( set -a; . "$ST/multica.env"; set +a; "$ST/multica-bin/migrate" up ) >"$ST/logs/multica-migrate.log" 2>&1 || die "Multica migrate failed: $ST/logs/multica-migrate.log"
+# migrate finds the migrations directory from its working directory: run it in the checkout being built.
+( cd "$MULTICA_SRC/server" && set -a && . "$ST/multica.env" && set +a && "$ST/multica-bin/migrate" up ) >"$ST/logs/multica-migrate.log" 2>&1 || die "Multica migrate failed: $ST/logs/multica-migrate.log"
 stop_bg multica
 start_bg multica bash -c "set -a && . '$ST/multica.env' && set +a && exec '$ST/multica-bin/server'"
 wait_until 60 "Multica health" curl -fsS "http://127.0.0.1:$MULTICA_PORT/health" || die "Multica did not start: $ST/logs/multica.log"
@@ -231,7 +232,7 @@ fi
 # PR3's connection API (admin-only). Overridable; {ws}, {base_url}, {api_key}
 # and {environment_id} are substituted. A Multica without PR3 answers 404,
 # which is logged and leaves scenarios to --direct.
-OMA_E2E_CONNECT_ROUTE=${OMA_E2E_CONNECT_ROUTE-PUT /api/workspaces/{ws}/open-managed-agents}
+OMA_E2E_CONNECT_ROUTE=${OMA_E2E_CONNECT_ROUTE-'PUT /api/workspaces/{ws}/open-managed-agents'}
 OMA_E2E_CONNECT_BODY=${OMA_E2E_CONNECT_BODY-'{"name":"OMA e2e","base_url":"{base_url}","api_key":"{api_key}","environment_id":"{environment_id}","max_concurrency":4}'}
 if [ -n "${OMA_E2E_CONNECT_ROUTE:-}" ]; then
 	read -r cm cp <<<"$OMA_E2E_CONNECT_ROUTE"
