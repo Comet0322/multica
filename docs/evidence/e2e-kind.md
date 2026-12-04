@@ -207,3 +207,5 @@ Everything the harness started is stopped (`down.sh`): no listener on its ports,
 | Cancel returns the session to idle and the next message works (OMA `6207ea7`) | `Comet0322/open-managed-agents`, `wip/opensandbox-work-idle-exit`, `d830d85` | `docs/evidence/kind-cancel-idle-6207ea7.md` |
 | File resources placed at `/data/attachments`; a file OMA cannot place yields one `session.warning` (OMA side) | `Comet0322/open-managed-agents`, `wip/opensandbox-work-idle-exit`, `8efb2e4` (fix `26567da`) | `docs/evidence/kind-file-resources.md` |
 | `oma` pod template volumes at `/data` and `/mnt/session/uploads` (sandbox-service side) | sandbox-service `main`, `4e2c993` (fix `d2bd0b0`) | `docs/evidence/kind-oma-file-resources.md` |
+| Egress per runtime: an OMA pod cannot reach the LLM stand-in, a multica pod in the same namespace can; config refuses mixing model-egress runtimes with others in a namespace | sandbox-service `main`, `a8200b3` (fixes `81e71c1`, `457807e`) | `docs/evidence/kind-egress-per-runtime.md` |
+
