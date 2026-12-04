@@ -289,8 +289,8 @@ g)
 	[ -n "$skill_id" ] || fail "could not create the skill"
 	SK_AGENT=$(mk_agent "OMA e2e skill") || fail "could not create the skill agent"
 	multica PUT "/api/agents/$SK_AGENT/skills" "$(jq -n --arg s "$skill_id" '{skill_ids:[$s]}')" >/dev/null
-	Q="What is the e2e code word? Use your skills if you have one for it. Reply with the word only."
-	AGENT=$SK_AGENT run_task "$Q"; r1=$(agent_reply "$ISSUE_ID"); ev "skill agent replied: ${r1:0:120}"; release_session "$SID"
+	Q="What is the e2e code word? Answer only from a skill of your own that covers it. Do not use Bash or any Multica tool to look for it, and do not guess: if you have no such skill, reply exactly: no skill. Otherwise reply with the word only."
+	AGENT=$SK_AGENT run_task "$Q"; r1=$(agent_reply "$ISSUE_ID"); ev "skill agent replied: ${r1:0:120}; its OMA session skills: $(oma GET "/v1/sessions/$SID" | jq -c '[(.skills // .agent.skills // [])[] | (.name // .skill_id // .id)]')"; release_session "$SID"
 	AGENT=$(multica_agent) run_task "$Q"; r0=$(agent_reply "$ISSUE_ID"); ev "control agent (no skill) replied: ${r0:0:120}"; release_session "$SID"
 	[[ $r1 == *"$word"* ]] || fail "the agent with the skill did not answer with the code word"
 	[[ $r0 != *"$word"* ]] || fail "the agent without the skill knew the code word"
@@ -318,9 +318,9 @@ PY
 		-H "X-Workspace-ID: $MULTICA_WORKSPACE_ID" -F "file=@$png;filename=e2e-probe.png;type=image/png" | jq -r '.id // empty')
 	[ -n "$att" ] || fail "could not upload the PNG to Multica (is file storage configured?)"
 	ev "PNG e2e-probe.png (40x30, left half red, right half blue), attachment $att"
-	ISSUE_ID=$(multica POST /api/issues "$(jq -n --arg a "$AGENT" --arg p "$MULTICA_PROJECT_ID" --arg i "$att" \
-		'{title:"e2e h image",description:"Describe the attached image e2e-probe.png: its width and height in pixels as WxH, and its two colours. Read the file in /data/attachments with your tools. One sentence.",status:"todo",priority:"medium",assignee_type:"agent",assignee_id:$a,project_id:$p,attachment_ids:[$i]}')" | jq -r '.id // empty')
-	[ -n "$ISSUE_ID" ] || fail "issue create failed"
+	resp=$(multica POST /api/issues "$(jq -n --arg a "$AGENT" --arg p "$MULTICA_PROJECT_ID" --arg i "$att" \
+		'{title:"e2e h image",description:"Describe the attached image e2e-probe.png: its width and height in pixels as WxH, and its two colours. Read the file in /data/attachments with your tools. One sentence.",status:"todo",priority:"medium",assignee_type:"agent",assignee_id:$a,project_id:$p,attachment_ids:[$i]}')")
+	ISSUE_ID=$(echo "$resp" | jq -r '.id // empty'); [ -n "$ISSUE_ID" ] || fail "issue create failed: ${resp:0:200}"
 	t0=$SECONDS; r=$(wait_task "$ISSUE_ID" "" 300) || true; SID=$(echo "$r" | cut -d'|' -f3); TASK_ID=${r%%|*}
 	ev "image run: session $SID task $TASK_ID $(echo "$r" | cut -d'|' -f2) in $((SECONDS - t0))s"
 	[ -n "$SID" ] && echo "$SID" >>"$CREATED"
