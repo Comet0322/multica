@@ -117,7 +117,8 @@ func (h *Handler) GetOMAConnection(w http.ResponseWriter, r *http.Request) {
 }
 
 // omaInput reads a connection from the request. A blank api_key keeps the
-// saved one, so the key never has to leave the server again.
+// saved one, so the key never has to leave the server again, but only while
+// the base URL stays the saved one.
 func (h *Handler) omaInput(w http.ResponseWriter, r *http.Request, ws string) (omaSettings, bool) {
 	if h.VCSSecretBox == nil {
 		writeError(w, 503, "Open Managed Agents requires MULTICA_VCS_SECRET_KEY on the server")
@@ -158,6 +159,11 @@ func (h *Handler) omaInput(w http.ResponseWriter, r *http.Request, ws string) (o
 		cfg.Name = "Open Managed Agents"
 	}
 	if cfg.APITicket == "" {
+		// The saved key goes only to the base URL it was saved with.
+		if saved.APITicket != "" && cfg.BaseURL != saved.BaseURL {
+			writeError(w, 400, "enter the OMA API key again to use a different base URL")
+			return omaSettings{}, false
+		}
 		cfg.APITicket = saved.APITicket
 	}
 	if cfg.MaxConcurrency == 0 {

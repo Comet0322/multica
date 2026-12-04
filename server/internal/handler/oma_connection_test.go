@@ -410,3 +410,33 @@ func TestOMAAgentTakesChatMessages(t *testing.T) {
 		t.Fatalf("the chat task was queued for runtime %q, want the OMA runtime %q", runtime, runtimeID)
 	}
 }
+
+// The saved key goes only to the saved base URL. A request that names another
+// base URL has to bring its own key, or an admin could point the server at a
+// host of their own and read the key off the Authorization header.
+func TestOMASavedKeyNeverLeavesForAnotherBaseURL(t *testing.T) {
+	oma := omaConnectionFixture(t)
+	saveOMA(t, omaBody(oma.URL+"/v1")).Want(200)
+
+	var seen int
+	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		seen++
+		w.Write([]byte(`{"id":"env_ok"}`))
+	}))
+	t.Cleanup(other.Close)
+
+	body := omaBody(other.URL + "/v1")
+	body["api_key"] = ""
+	testutil.Call(t, testHandler.CheckOMAConnection, vcsHandlerRequest("POST", "/open-managed-agents/check", body, "")).Want(400)
+	saveOMA(t, body).Want(400)
+	if seen != 0 {
+		t.Fatalf("the other host received %d requests with the saved key", seen)
+	}
+	if got := savedOMA(t); got.BaseURL != oma.URL+"/v1" || got.APITicket != omaTestKey {
+		t.Fatalf("a refused save changed the connection: %q", got.BaseURL)
+	}
+
+	// The same base URL, written with a trailing slash, still keeps the key.
+	body["base_url"] = oma.URL + "/v1/"
+	saveOMA(t, body).Want(200)
+}
