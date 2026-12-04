@@ -54,8 +54,12 @@ Overrides:
 | d | `env` in the agent's Bash holds no `mat_` token, no `sk-ant-` key, no provider key value and no OMA API key value | variable count, credential-like names (names only), each check |
 | e | The project's repository clones through the git gateway, which logs it with the pod's IP; a repository outside the project is refused | pod IP, files in the pod, the gateway's allow and deny lines |
 | f | The LLM gateway received `x-oma-multica-task-id` with the run's task id | request count, one sample line |
+| a1 | Like a, but the agent posts nothing itself: the bridge posts the reply and the issue goes to `in_review` within 30 s | status, comments, seconds |
+| g | A Multica agent with a custom skill answers with the skill's code word and a control agent without it does not; an agent with a model override runs its OMA session and model calls on that model (Multica only) | replies, session skills, session model, model per LLM request |
+| h | An issue with a PNG: the agent gives its size and colours; the agent writes `/mnt/session/outputs/e2e-report.md` and calls `attachment_upload`: the file is attached with its content (Multica only) | reply, session file resources, attachment list and content |
+| i | A two-turn chat: turn 2 recalls turn 1, in one OMA session (Multica only) | both replies, the chat's tasks and sessions |
 
-Without `--direct`, scenarios need a Multica agent on an `open_managed_agents` runtime (PR3) and, for e, the task context API (PR4). Until then they FAIL with that reason.
+Scenarios a1, g, h and i run through Multica only. Without `--direct`, scenarios need a Multica agent on an `open_managed_agents` runtime (PR3) and, for e, the task context API (PR4). Until then they FAIL with that reason.
 
 With `--direct`, `run.sh` creates OMA sessions itself, with a generated `multica_task_id`. For e, it also puts the task context in session metadata (`e2e_fake_task_context`), which the git gateway accepts only in fake mode.
 
