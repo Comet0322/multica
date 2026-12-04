@@ -197,3 +197,10 @@ All under `../oma-e2e-state/logs/` (relative to the Multica checkouts, next to `
 - Git gateway decisions: `kubectl -n oma-e2e logs deploy/git-gateway` (the namespace is deleted by `down.sh`; the e lines above are its output)
 
 Everything the harness started is stopped (`down.sh`): no listener on its ports, the `oma-e2e` namespace and sandbox-service are removed, and the two Postgres containers are stopped. Scenario outputs and logs stay in the state directory.
+
+## Related kind evidence in the other repositories
+
+| Proof | Repository, branch, commit | File |
+|---|---|---|
+| Cancel returns the session to idle and the next message works (OMA `6207ea7`) | `Comet0322/open-managed-agents`, `wip/opensandbox-work-idle-exit`, `d830d85` | `docs/evidence/kind-cancel-idle-6207ea7.md` |
+
