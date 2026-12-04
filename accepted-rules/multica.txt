@@ -36,6 +36,7 @@ semgrep:detect-insecure-websocket        # ws:// only for localhost/dev URLs
 semgrep:detect-non-literal-regexp        # patterns built from escaped input
 semgrep:detect-replaceall-sanitization   # not used as an HTML sanitizer
 semgrep:detected-github-token            # split fixtures in redact-secrets tests
+semgrep:detected-google-gcm-service-account # recorded Managed Agents API fixtures carry "type": "service_account" as an enum value, not a key
 semgrep:detected-jwt-token               # split fixtures in session/redact tests
 semgrep:detected-private-key             # split fixture in redact-secrets tests
 semgrep:github-actions-mutable-action-tag   # upstream GitHub workflows; not run in GitLab
