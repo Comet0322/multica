@@ -220,6 +220,7 @@ c)
 		ev "sent user.interrupt to $SID: $ir"
 	else
 		TASK_ID=$(latest_task "$ISSUE_ID" | cut -d'|' -f1)
+		SID=$(session_of_task "$TASK_ID"); [ -n "$SID" ] && echo "$SID" >>"$CREATED"
 		code=$(curl -s -o /dev/null -w '%{http_code}' -X POST "http://127.0.0.1:$MULTICA_PORT/api/issues/$ISSUE_ID/tasks/$TASK_ID/cancel" \
 			-H "authorization: Bearer $(cat "$ST/secrets/multica-jwt")" -H "X-Workspace-ID: $MULTICA_WORKSPACE_ID")
 		ev "cancel task $TASK_ID: HTTP $code"
