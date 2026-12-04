@@ -6,7 +6,7 @@
 #   a  issue -> in_review with the agent's comment posted through Multica MCP; time <= 30 s (baseline 15 s)
 #   a1 issue -> in_review with the run's reply as the agent's comment (the agent posts nothing itself); time <= 30 s
 #   b  follow-up comment reuses the OMA session
-#   c  cancel stops the sandbox's processes
+#   c  cancel stops a SIGTERM-ignoring tool (trap '' TERM; sleep 300): process gone, OMA session idle, next comment completes
 #   d  the agent's Bash environment holds no task token (mat_), provider key or OMA API key
 #   e  clone of a project repository goes through the git gateway (logged with the pod IP);
 #      a repository outside the project is refused
@@ -207,14 +207,17 @@ b)
 	[[ $msg == *"$word"* ]] || fail "agent did not remember the word"
 	finish PASS "follow-up reused session $SID and remembered" ;;
 c)
+	# A tool that ignores SIGTERM: only SIGKILL stops it. After the interrupt the
+	# process must be gone, the OMA session back to idle, and the next message must complete.
+	cmd="trap '' TERM; sleep 300; echo done"
 	if [ $DIRECT = 1 ]; then
-		TASK_ID=$(uuid); SID=$(new_session "$(jq -cn --arg t "$TASK_ID" '{multica_task_id:$t}')"); send "$SID" "Run exactly this with your Bash tool: sleep 300; echo done"
+		TASK_ID=$(uuid); SID=$(new_session "$(jq -cn --arg t "$TASK_ID" '{multica_task_id:$t}')"); send "$SID" "Run exactly this with your Bash tool: $cmd"
 	else
-		ISSUE_ID=$(new_issue "$AGENT" "e2e c $(date +%T)" "Run exactly this with your Bash tool: sleep 300; echo done")
+		ISSUE_ID=$(new_issue "$AGENT" "e2e c $(date +%T)" "Run exactly this with your Bash tool: $cmd")
 	fi
 	pod=; for _ in $(seq 1 60); do for p in $(oma_pods); do has_proc "$p" '^sleep 300' && pod=$p; done; [ -n "$pod" ] && break; sleep 3; done
 	[ -n "$pod" ] || fail "sleep 300 never started in a sandbox"
-	ev "sleep 300 running in pod $pod"
+	ev "sleep 300 (under trap '' TERM) running in pod $pod"
 	if [ $DIRECT = 1 ]; then
 		ir=$(oma POST "/v1/sessions/$SID/events" '{"events":[{"type":"user.interrupt"}]}' | jq -c '{type:(.data[0].type // .type), error:(.error.message // null)}')
 		ev "sent user.interrupt to $SID: $ir"
@@ -225,13 +228,30 @@ c)
 			-H "authorization: Bearer $(cat "$ST/secrets/multica-jwt")" -H "X-Workspace-ID: $MULTICA_WORKSPACE_ID")
 		ev "cancel task $TASK_ID: HTTP $code"
 	fi
+	# Gone: neither the sleep nor the shell that started it (its command line holds "sleep 300").
 	t0=$SECONDS; gone=0
-	for _ in $(seq 1 30); do has_proc "$pod" '^sleep 300' || { gone=1; break; }; sleep 2; done
-	ev "sleep gone after $((SECONDS - t0))s: $([ $gone = 1 ] && echo yes || echo no)"
-	[ -n "${SID:-}" ] && ev "session $SID status $(oma GET "/v1/sessions/$SID" | jq -r .status), last stop $(last_stop "$SID")"
+	for _ in $(seq 1 30); do has_proc "$pod" 'sleep 300' || { gone=1; break; }; sleep 2; done
+	ev "process with 'sleep 300' gone after $((SECONDS - t0))s: $([ $gone = 1 ] && echo yes || echo no)"
+	# Idle: the session settles to idle (not terminated, not stuck running).
+	t0=$SECONDS; sst=; for _ in $(seq 1 30); do sst=$(oma GET "/v1/sessions/$SID" | jq -r .status); [ "$sst" = idle ] && break; sleep 2; done
+	ev "session $SID status $sst after $((SECONDS - t0))s more, last stop $(last_stop "$SID")"
 	[ $DIRECT = 0 ] && ev "task status $(latest_task "$ISSUE_ID" | cut -d'|' -f2)"
-	[ $gone = 1 ] || fail "sandbox process survived the cancel"
-	finish PASS "cancel stopped the sandbox's processes" ;;
+	[ "$sst" = idle ] || ev "session events: $(events "$SID" | jq -c '[.data[] | .type + (if .stop_reason then ":" + .stop_reason.type else "" end) + (if .error then ":" + .error.message else "" end)]')"
+	[ $gone = 1 ] || fail "sandbox process survived the interrupt"
+	[ "$sst" = idle ] || fail "the OMA session did not return to idle (status $sst)"
+	# The next message on the same issue (or session) completes.
+	if [ $DIRECT = 1 ]; then
+		STOP=$(turn "$SID" "Reply with the word pong only." 180); msg=$(last_message "$SID")
+		ev "next message: stop=$STOP agent: ${msg:0:100}"
+		[ "$STOP" = end_turn ] && [[ $msg == *pong* ]] || fail "the next message did not complete"
+	else
+		multica POST "/api/issues/$ISSUE_ID/comments" "$(jq -n '{content:"Reply with the word pong only."}')" >/dev/null
+		r=$(wait_task "$ISSUE_ID" "$TASK_ID" 240) || true; SID2=$(echo "$r" | cut -d'|' -f3); [ -n "$SID2" ] || SID2=$(session_of_task "${r%%|*}"); [ -n "$SID2" ] && echo "$SID2" >>"$CREATED"
+		msg=$(last_message "$SID2"); ev "next comment: task ${r%%|*} $(echo "$r" | cut -d'|' -f2) session $SID2 agent: ${msg:0:100}"
+		[ "$(echo "$r" | cut -d'|' -f2)" = completed ] && [[ $msg == *pong* ]] || fail "the next comment did not complete"
+		[ "$SID2" = "$SID" ] && ev "same OMA session as the interrupted run" || ev "a different OMA session ($SID2) than the interrupted run"
+	fi
+	finish PASS "interrupt killed a SIGTERM-ignoring tool, the session returned to idle, the next message completed" ;;
 d)
 	run_task "Run exactly this with your Bash tool: env | sort > /workspace/e2e-env.txt; wc -l < /workspace/e2e-env.txt. Reply with the number only."
 	pod=$(pod_for_session "$SID"); [ -n "$pod" ] || fail "no sandbox pod found for $SID"
@@ -319,7 +339,7 @@ PY
 	[ -n "$att" ] || fail "could not upload the PNG to Multica (is file storage configured?)"
 	ev "PNG e2e-probe.png (40x30, left half red, right half blue), attachment $att"
 	resp=$(multica POST /api/issues "$(jq -n --arg a "$AGENT" --arg p "$MULTICA_PROJECT_ID" --arg i "$att" \
-		'{title:("e2e h image " + (now|strftime("%H:%M:%S"))),description:"Describe the attached image e2e-probe.png: its width and height in pixels as WxH, and its two colours. Read the file in /data/attachments with your tools. One sentence.",status:"todo",priority:"medium",assignee_type:"agent",assignee_id:$a,project_id:$p,attachment_ids:[$i]}')")
+		'{title:("e2e h image " + (now|strftime("%H:%M:%S"))),description:"Describe the attached image e2e-probe.png: its width and height in pixels as WxH, and its two colours. Read the file at /data/attachments/e2e-probe.png with your tools; do not use the attachment_download tool. One sentence.",status:"todo",priority:"medium",assignee_type:"agent",assignee_id:$a,project_id:$p,attachment_ids:[$i]}')")
 	ISSUE_ID=$(echo "$resp" | jq -r '.id // empty'); [ -n "$ISSUE_ID" ] || fail "issue create failed: ${resp:0:200}"
 	t0=$SECONDS; r=$(wait_task "$ISSUE_ID" "" 300) || true; SID=$(echo "$r" | cut -d'|' -f3); TASK_ID=${r%%|*}
 	ev "image run: session $SID task $TASK_ID $(echo "$r" | cut -d'|' -f2) in $((SECONDS - t0))s"
@@ -327,7 +347,15 @@ PY
 	rep=$(agent_reply "$ISSUE_ID"); ev "agent: ${rep:0:240}"
 	ev "OMA session resources: $(oma GET "/v1/sessions/$SID/resources" | jq -c '[(.data // [])[] | {type, mount_path, file_id}]' 2>/dev/null)"
 	pod=$(pod_for_session "$SID"); [ -n "$pod" ] && ev "pod $pod: ls /data/attachments: $(pod_exec "$pod" 'ls -la /data/attachments 2>&1' | tr '\n' ' ' | cut -c1-200)"
+	# The agent must have read the file where OMA placed it, not fetched it through the Multica tool.
+	tools=$(events "$SID" | jq -c '[.data[] | select(.type | test("tool_use")) | {t: .type, n: (.name // .tool_name // ""), i: ((.input // {}) | tostring | .[0:120])}]')
+	ev "tool calls of the image run: $tools"
+	n_dl=$(echo "$tools" | jq '[.[] | select((.n + .i) | test("attachment_download"))] | length')
+	n_rd=$(echo "$tools" | jq '[.[] | select(.i | test("/data/attachments"))] | length')
+	ev "calls to attachment_download: $n_dl; calls that touch /data/attachments: $n_rd"
 	release_session "$SID"
+	[ "$n_rd" -ge 1 ] || fail "the agent never read /data/attachments"
+	[ "$n_dl" = 0 ] || fail "the agent fetched the PNG with attachment_download instead of reading /data/attachments"
 	[[ $rep == *40x30* || $rep == *"40 x 30"* || ( $rep == *40* && $rep == *30* ) ]] || fail "the reply does not give the size 40x30"
 	shopt -s nocasematch; [[ $rep == *red* && $rep == *blue* ]] || { shopt -u nocasematch; fail "the reply does not name red and blue"; }; shopt -u nocasematch
 	# Part 2: a file the agent writes and attaches.

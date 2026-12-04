@@ -36,7 +36,7 @@ scripts/oma-e2e/run.sh e --direct      # the same check driving OMA sessions dir
 scripts/oma-e2e/down.sh [--purge]
 ```
 
-`up.sh` refuses to deploy when sandbox-service is already on the cluster and this harness did not put it there. Pass `--take-kind` only once the cluster's owner agrees. `down.sh` stops only what the harness started. It leaves other port-forwards alone, `multica-test`'s among them.
+`up.sh` refuses to deploy when sandbox-service is already on the cluster and this harness did not put it there. Pass `--take-kind` only once the cluster's owner agrees: it then removes the other deployment first (its Postgres password and keys would not match this checkout's). `down.sh` stops only what the harness started. It leaves other port-forwards alone, `multica-test`'s among them.
 
 Overrides:
 - `OMA_E2E_OMA_REF` and `OMA_E2E_SANDBOX_SERVICE_REF` pin the OMA and sandbox-service versions.
@@ -50,13 +50,13 @@ Overrides:
 |---|---|---|
 | a | An issue goes to `in_review` with the agent's comment; it fails above 30 s (baseline 15 s) | session, stop reason, issue status, comment, seconds |
 | b | A follow-up comment runs in the same OMA session and the agent remembers the first turn | both session ids, the answer |
-| c | Cancel (Multica) or `user.interrupt` (direct) stops the sandbox's `sleep 300` | pod, seconds until the process is gone |
+| c | Cancel (Multica) or `user.interrupt` (direct) during `trap '' TERM; sleep 300` (a tool that ignores SIGTERM): the process is gone, the OMA session returns to `idle`, and the next comment (direct: message) on the same issue completes | pod, seconds until the process is gone, session status, the next task's status and reply |
 | d | `env` in the agent's Bash holds no `mat_` token, no `sk-ant-` key, no provider key value and no OMA API key value | variable count, credential-like names (names only), each check |
 | e | The project's repository clones through the git gateway, which logs it with the pod's IP; a repository outside the project is refused | pod IP, files in the pod, the gateway's allow and deny lines |
 | f | The LLM gateway received `x-oma-multica-task-id` with the run's task id | request count, one sample line |
 | a1 | Like a, but the agent posts nothing itself: the bridge posts the reply and the issue goes to `in_review` within 30 s | status, comments, seconds |
 | g | A Multica agent with a custom skill answers with the skill's code word and a control agent without it does not; an agent with a model override runs its OMA session and model calls on that model (Multica only) | replies, session skills, session model, model per LLM request |
-| h | An issue with a PNG: the agent gives its size and colours; the agent writes `/mnt/session/outputs/e2e-report.md` and calls `attachment_upload`: the file is attached with its content (Multica only) | reply, session file resources, attachment list and content |
+| h | An issue with a PNG: the agent gives its size and colours, having read the PNG from `/data/attachments` (its tool calls show the path and no `attachment_download`); the agent writes `/mnt/session/outputs/e2e-report.md` and calls `attachment_upload`: the file is attached with its content (Multica only) | reply, session file resources, the pod's `/data/attachments`, the tool calls, attachment list and content |
 | i | A two-turn chat: turn 2 recalls turn 1, in one OMA session (Multica only) | both replies, the chat's tasks and sessions |
 
 Scenarios a1, g, h and i run through Multica only. Without `--direct`, scenarios need a Multica agent on an `open_managed_agents` runtime (PR3) and, for e, the task context API (PR4). Until then they FAIL with that reason.
@@ -79,7 +79,7 @@ With `--direct`, `run.sh` creates OMA sessions itself, with a generated `multica
 
 | | |
 |---|---|
-| OMA | 8792. Sandbox pods may reach the kind gateway only on 8792 and 8796 |
+| OMA | 8792. The oma runtime's pods may reach the kind gateway only on 8792 (sandbox-service egress per runtime); the harness adds the git gateway for them |
 | Multica | 28090 |
 | LLM gateway | 18795 |
 | GitLab relay | `<kind gateway>:18929` |
