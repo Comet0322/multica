@@ -50,7 +50,7 @@ Overrides:
 |---|---|---|
 | a | An issue goes to `in_review` with the agent's comment; it fails above 30 s (baseline 15 s) | session, stop reason, issue status, comment, seconds |
 | b | A follow-up comment runs in the same OMA session and the agent remembers the first turn | both session ids, the answer |
-| c | Cancel (Multica) or `user.interrupt` (direct) during `trap '' TERM; sleep 300` (a tool that ignores SIGTERM): the process is gone, the OMA session returns to `idle`, and the next comment (direct: message) on the same issue completes | pod, seconds until the process is gone, session status, the next task's status and reply |
+| c | Cancel (Multica) or `user.interrupt` (direct) during `trap '' TERM; sleep 300` (a tool that ignores SIGTERM): the process is gone, the OMA session returns to `idle`, and the next comment (direct: message) on the same issue completes | pod, seconds until the process is gone and until idle, `user.interrupt` events in the session, the work-finalize outcomes from OMA's log, session status (with the log and pod logs when it is not idle), the next task's status and reply. The issue's description is replaced before the next comment, or the agent runs `sleep 300` again |
 | d | `env` in the agent's Bash holds no `mat_` token, no `sk-ant-` key, no provider key value and no OMA API key value | variable count, credential-like names (names only), each check |
 | e | The project's repository clones through the git gateway, which logs it with the pod's IP; a repository outside the project is refused | pod IP, files in the pod, the gateway's allow and deny lines |
 | f | The LLM gateway received `x-oma-multica-task-id` with the run's task id | request count, one sample line |

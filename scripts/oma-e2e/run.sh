@@ -217,6 +217,7 @@ c)
 	fi
 	pod=; for _ in $(seq 1 60); do for p in $(oma_pods); do has_proc "$p" '^sleep 300' && pod=$p; done; [ -n "$pod" ] && break; sleep 3; done
 	[ -n "$pod" ] || fail "sleep 300 never started in a sandbox"
+	oma_log_from=$(wc -c <"$ST/logs/oma.log"); cancel_at=$SECONDS
 	ev "sleep 300 (under trap '' TERM) running in pod $pod"
 	if [ $DIRECT = 1 ]; then
 		ir=$(oma POST "/v1/sessions/$SID/events" '{"events":[{"type":"user.interrupt"}]}' | jq -c '{type:(.data[0].type // .type), error:(.error.message // null)}')
@@ -235,8 +236,15 @@ c)
 	# Idle: the session settles to idle (not terminated, not stuck running).
 	t0=$SECONDS; sst=; for _ in $(seq 1 30); do sst=$(oma GET "/v1/sessions/$SID" | jq -r .status); [ "$sst" = idle ] && break; sleep 2; done
 	ev "session $SID status $sst after $((SECONDS - t0))s more, last stop $(last_stop "$SID")"
+	# How the stop went: interrupts OMA recorded, and how each work finalization of the session ended.
+	ev "idle $((SECONDS - cancel_at))s after the cancel; user.interrupt events in the session: $(events "$SID" | jq '[.data[] | select(.type=="user.interrupt")] | length')"
+	ev "work-finalize outcomes (OMA log): $(tail -c +$((oma_log_from + 1)) "$ST/logs/oma.log" | grep -F "\"session_id\":\"$SID\"" | grep -F '"action":"work-finalize"' | jq -c 'select(.msg=="Work finalization HTTP response") | {action, status, result_type, reason}' | tr '\n' ' ')"
 	[ $DIRECT = 0 ] && ev "task status $(latest_task "$ISSUE_ID" | cut -d'|' -f2)"
 	[ "$sst" = idle ] || ev "session events: $(events "$SID" | jq -c '[.data[] | .type + (if .stop_reason then ":" + .stop_reason.type else "" end) + (if .error then ":" + .error.message else "" end)]')"
+	if [ "$sst" != idle ]; then # what the runner and OMA did after the interrupt, before the cleanup deletes the session
+		ev "OMA log for the session since the cancel (polls left out):"; tail -c +$((oma_log_from + 1)) "$ST/logs/oma.log" | grep -F "$SID" | grep -vF 'management.current' | cut -c1-260 | sed 's/^/    /'
+		ev "pod $pod, containers' last lines:"; for c in $(kubectl -n "$SANDBOX_NS" get pod "$pod" -o jsonpath='{.spec.containers[*].name}'); do echo "    [$c]"; kubectl -n "$SANDBOX_NS" logs "$pod" -c "$c" --tail=15 2>&1 | cut -c1-260 | sed 's/^/    /'; done
+	fi
 	[ $gone = 1 ] || fail "sandbox process survived the interrupt"
 	[ "$sst" = idle ] || fail "the OMA session did not return to idle (status $sst)"
 	# The next message on the same issue (or session) completes.
@@ -245,8 +253,10 @@ c)
 		ev "next message: stop=$STOP agent: ${msg:0:100}"
 		[ "$STOP" = end_turn ] && [[ $msg == *pong* ]] || fail "the next message did not complete"
 	else
+		# The follow-up prompt carries the issue's description: a description that still says "run sleep 300" sends the agent into it again.
+		multica PUT "/api/issues/$ISSUE_ID" "$(jq -n '{description:"The sleep test was cancelled. There is nothing left to run."}')" >/dev/null
 		multica POST "/api/issues/$ISSUE_ID/comments" "$(jq -n '{content:"Reply with the word pong only."}')" >/dev/null
-		r=$(wait_task "$ISSUE_ID" "$TASK_ID" 240) || true; SID2=$(echo "$r" | cut -d'|' -f3); [ -n "$SID2" ] || SID2=$(session_of_task "${r%%|*}"); [ -n "$SID2" ] && echo "$SID2" >>"$CREATED"
+		r=$(wait_task "$ISSUE_ID" "$TASK_ID" 240) || true; has_proc "$pod" 'sleep 300' && ev "sleep 300 runs again in $pod"; SID2=$(echo "$r" | cut -d'|' -f3); [ -n "$SID2" ] || SID2=$(session_of_task "${r%%|*}"); [ -n "$SID2" ] && echo "$SID2" >>"$CREATED"
 		msg=$(last_message "$SID2"); ev "next comment: task ${r%%|*} $(echo "$r" | cut -d'|' -f2) session $SID2 agent: ${msg:0:100}"
 		[ "$(echo "$r" | cut -d'|' -f2)" = completed ] && [[ $msg == *pong* ]] || fail "the next comment did not complete"
 		[ "$SID2" = "$SID" ] && ev "same OMA session as the interrupted run" || ev "a different OMA session ($SID2) than the interrupted run"
