@@ -86,6 +86,13 @@ SS_SRC=$ST/src/sandbox-service
 worktree_at "$SANDBOX_SERVICE_REPO" "$SS_SRC" "$SS_SHA"
 # The oma runtime's image must equal OMA's SANDBOX_IMAGE (only in this worktree).
 sed -i -E "s|^( +image: ).*$|\1$IMG|" "$SS_SRC/deploy/dev/oma-pod.yaml"
+# A cluster deployed from another checkout holds that checkout's Postgres password
+# and keys: this worktree's generated secrets would not match, and the new pods
+# would crash-loop on "password authentication failed". --take-kind starts clean.
+if kubectl get ns sandbox-system >/dev/null 2>&1 && [ "$owner" != "$ST" ]; then
+	log "sandbox-service: removing the deployment of another checkout (--take-kind)"
+	( cd "$SS_SRC" && deploy/dev/down.sh ) >"$ST/logs/sandbox-service-takeover.log" 2>&1 || die "takeover failed: $ST/logs/sandbox-service-takeover.log"
+fi
 log "sandbox-service: deploy/dev/up.sh"
 ( cd "$SS_SRC" && KIND="$KIND" KIND_CLUSTER="$KIND_CLUSTER" deploy/dev/up.sh ) >"$ST/logs/sandbox-service-up.log" 2>&1 \
 	|| die "sandbox-service up failed: $ST/logs/sandbox-service-up.log"

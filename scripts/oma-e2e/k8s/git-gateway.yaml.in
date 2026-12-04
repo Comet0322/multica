@@ -47,14 +47,15 @@ spec:
   selector: {app: git-gateway}
   ports: [{name: http, port: 8080, targetPort: http}]
 ---
-# Additive to sandbox-service's own policy: sandbox pods may also reach the
-# git gateway (and nothing else new).
+# Additive to sandbox-service's own per-runtime policies: the oma runtime's
+# pods (which may otherwise reach only OMA) may also reach the git gateway,
+# and nothing else new. Other runtimes' pods in the namespace do not.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata: {name: oma-e2e-git-gateway-egress, namespace: @SANDBOX_NS@}
 spec:
   podSelector:
-    matchLabels: {app.kubernetes.io/managed-by: sandbox-service}
+    matchLabels: {app.kubernetes.io/managed-by: sandbox-service, sandbox-service/runtime: oma}
   policyTypes: [Egress]
   egress:
     - to:
