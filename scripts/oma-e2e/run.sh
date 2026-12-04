@@ -319,7 +319,7 @@ PY
 	[ -n "$att" ] || fail "could not upload the PNG to Multica (is file storage configured?)"
 	ev "PNG e2e-probe.png (40x30, left half red, right half blue), attachment $att"
 	resp=$(multica POST /api/issues "$(jq -n --arg a "$AGENT" --arg p "$MULTICA_PROJECT_ID" --arg i "$att" \
-		'{title:"e2e h image",description:"Describe the attached image e2e-probe.png: its width and height in pixels as WxH, and its two colours. Read the file in /data/attachments with your tools. One sentence.",status:"todo",priority:"medium",assignee_type:"agent",assignee_id:$a,project_id:$p,attachment_ids:[$i]}')")
+		'{title:("e2e h image " + (now|strftime("%H:%M:%S"))),description:"Describe the attached image e2e-probe.png: its width and height in pixels as WxH, and its two colours. Read the file in /data/attachments with your tools. One sentence.",status:"todo",priority:"medium",assignee_type:"agent",assignee_id:$a,project_id:$p,attachment_ids:[$i]}')")
 	ISSUE_ID=$(echo "$resp" | jq -r '.id // empty'); [ -n "$ISSUE_ID" ] || fail "issue create failed: ${resp:0:200}"
 	t0=$SECONDS; r=$(wait_task "$ISSUE_ID" "" 300) || true; SID=$(echo "$r" | cut -d'|' -f3); TASK_ID=${r%%|*}
 	ev "image run: session $SID task $TASK_ID $(echo "$r" | cut -d'|' -f2) in $((SECONDS - t0))s"
@@ -330,7 +330,7 @@ PY
 	shopt -s nocasematch; [[ $rep == *red* && $rep == *blue* ]] || { shopt -u nocasematch; fail "the reply does not name red and blue"; }; shopt -u nocasematch
 	# Part 2: a file the agent writes and attaches.
 	tok=e2e-report-$RANDOM
-	ISSUE2=$(multica POST /api/issues "$(jq -n --arg p "$MULTICA_PROJECT_ID" '{title:"e2e h report",description:"pending",status:"todo",priority:"medium",project_id:$p}')" | jq -r '.id // empty')
+	ISSUE2=$(multica POST /api/issues "$(jq -n --arg p "$MULTICA_PROJECT_ID" '{title:("e2e h report " + (now|strftime("%H:%M:%S"))),description:"pending",status:"todo",priority:"medium",project_id:$p}')" | jq -r '.id // empty')
 	[ -n "$ISSUE2" ] || fail "second issue create failed"
 	desc="Write a file /mnt/session/outputs/e2e-report.md whose only line is $tok. Then call the Multica tool attachment_upload with path /mnt/session/outputs/e2e-report.md, target issue and target_id $ISSUE2 (this issue). Then reply with the single word done."
 	multica PUT "/api/issues/$ISSUE2" "$(jq -n --arg d "$desc" --arg a "$AGENT" '{description:$d,assignee_type:"agent",assignee_id:$a}')" >/dev/null
