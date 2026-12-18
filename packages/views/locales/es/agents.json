@@ -597,6 +597,7 @@
       "runtime_discovering": "Descubriendo servidores MCP del runtime local…",
       "runtime_failed": "No se han podido descubrir los servidores MCP del runtime. Inténtalo de nuevo.",
       "runtime_forbidden": "No tienes permiso para ver los servidores MCP de este runtime.",
+      "runtime_unavailable": "Esta captura no incluye el inventario MCP.",
       "runtime_unsupported": "Esta versión del runtime aún no puede informar de su inventario de MCP.",
       "runtime_empty": "No se encontraron servidores MCP en la configuración de usuario del runtime.",
       "rename_server": "Renombrar servidor",

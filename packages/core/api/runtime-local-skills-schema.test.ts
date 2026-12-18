@@ -24,7 +24,12 @@ describe("runtime local skill responses", () => {
     expect(RuntimeLocalSkillListRequestSchema.parse(live)).toMatchObject(live);
   });
 
-  it.each([{ skills: undefined }, { skills: [{}] }, { supported: null }, { status: "unknown" }])(
+  it.each([{ mcp_supported: true }, { mcp_servers: [] }, { mcp_supported: false },
+    { mcp_supported: false, mcp_servers: [{ name: "a", enabled: true }] },
+    { mcp_supported: true, mcp_servers: [{ name: "a" }] },
+    { mcp_supported: true, mcp_servers: [{ name: "", enabled: true }] },
+    { mcp_supported: true, mcp_servers: Array(2).fill({ name: "duplicated", enabled: true }) },
+    { verified_at: "broken" }, { skills: undefined }, { skills: [{}] }, { supported: null }, { status: "unknown" }])(
     "fails discovery for malformed snapshots %j",
     (fields) => {
       const result = parseWithFallback(

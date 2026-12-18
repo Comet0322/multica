@@ -1479,7 +1479,7 @@ export interface RuntimeLocalSkillsResult {
   skills: RuntimeLocalSkillSummary[];
   supported: boolean;
 	mcpServers: RuntimeLocalMcpServerSummary[];
-	mcpSupported: boolean;
+	mcpSupported?: boolean;
 }
 
 export interface RuntimeLocalSkillImportResult {

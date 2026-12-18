@@ -58,6 +58,7 @@ import {
   upsertManagedMcpServer,
   type ManagedMcpServer,
 } from "./mcp-config-model";
+import { SnapshotStatus } from "./snapshot-status";
 import { McpServerDialog } from "./mcp-server-dialog";
 
 export function McpConfigTab({
@@ -84,12 +85,16 @@ export function McpConfigTab({
   const canReadRuntime =
     runtime != null && isRuntimeUsableForUser(runtime, currentUserId ?? null);
   const runtimeId =
-    runtime?.runtime_mode === "local" &&
-    runtime.status === "online" &&
-    canReadRuntime
-      ? runtime.id
-      : null;
-  const runtimeQuery = useQuery(runtimeCapabilitiesOptions(runtimeId));
+    runtime?.runtime_mode === "local" && canReadRuntime ? runtime.id : null;
+  const online = runtime?.status === "online";
+  const runtimeQuery = useQuery({
+    ...runtimeCapabilitiesOptions(runtimeId),
+    enabled: Boolean(runtimeId && online),
+    refetchInterval: (query) => query.state.data?.snapshot ? 5 * 60_000 : false,
+  });
+  const error = runtimeQuery.error;
+  const accessLost = error instanceof ApiError && [401, 403, 404].includes(error.status);
+  const snapshot = accessLost ? undefined : runtimeQuery.data?.snapshot;
   // The workspace MCP servers ASSIGNED to this agent, plus the library to pick
   // from (GH #6062). A library entry does nothing until it is added here, and
   // each assignment carries its own toggle. The API returns names and
@@ -455,7 +460,7 @@ export function McpConfigTab({
                 })
               : t(($) => $.tab_body.mcp_config.runtime_title)}
           </h3>
-          {runtimeId && (
+          {runtimeId && online && (
             <Button
               variant="ghost"
               size="sm"
@@ -474,18 +479,24 @@ export function McpConfigTab({
             </Button>
           )}
         </div>
+        {snapshot && runtimeQuery.data?.mcpSupported !== undefined && (
+          <SnapshotStatus
+            verifiedAt={snapshot.verifiedAt}
+            refreshFailed={runtimeQuery.isError || !online}
+          />
+        )}
         {!runtime ? (
           <McpNotice text={t(($) => $.tab_body.mcp_config.runtime_missing)} />
         ) : !canReadRuntime ? (
           <McpNotice text={t(($) => $.tab_body.mcp_config.runtime_forbidden)} />
-        ) : runtime.status !== "online" ? (
+        ) : !online && !snapshot ? (
           <McpNotice text={t(($) => $.tab_body.mcp_config.runtime_offline)} />
         ) : runtimeQuery.isLoading ? (
           <McpNotice
             loading
             text={t(($) => $.tab_body.mcp_config.runtime_discovering)}
           />
-        ) : runtimeQuery.isError ? (
+        ) : runtimeQuery.isError && !snapshot ? (
           <McpNotice
             text={
               runtimeQuery.error instanceof ApiError &&
@@ -494,6 +505,8 @@ export function McpConfigTab({
                 : t(($) => $.tab_body.mcp_config.runtime_failed)
             }
           />
+        ) : snapshot && runtimeQuery.data?.mcpSupported === undefined ? (
+          <McpNotice text={t(($) => $.tab_body.mcp_config.runtime_unavailable)} />
         ) : runtimeQuery.data?.mcpSupported !== true ? (
           <McpNotice
             text={t(($) => $.tab_body.mcp_config.runtime_unsupported)}

@@ -456,6 +456,7 @@
       "runtime_discovering": "ローカルランタイムから MCP サーバーを検出中…",
       "runtime_failed": "ランタイムの MCP サーバーを検出できませんでした。",
       "runtime_forbidden": "このランタイムの MCP サーバーを表示する権限がありません。",
+      "runtime_unavailable": "このスナップショットには MCP サーバーの一覧が含まれていません。",
       "runtime_unsupported": "このランタイムバージョンはまだ MCP 一覧を報告できません。",
       "runtime_empty": "ランタイムのユーザー設定に MCP サーバーが見つかりませんでした。",
       "rename_server": "MCP Server の名前を変更",

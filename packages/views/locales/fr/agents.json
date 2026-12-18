@@ -615,6 +615,7 @@
       "runtime_discovering": "Détection des serveurs MCP depuis le runtime local…",
       "runtime_failed": "Impossible de détecter les serveurs MCP du runtime. Réessayez.",
       "runtime_forbidden": "Vous n'avez pas la permission de consulter les serveurs MCP de ce runtime.",
+      "runtime_unavailable": "Cet instantané ne contient pas d’inventaire MCP.",
       "runtime_unsupported": "Cette version du runtime ne peut pas encore communiquer son inventaire MCP.",
       "runtime_empty": "Aucun serveur MCP n'a été trouvé dans la configuration utilisateur du runtime.",
       "rename_server": "Renommer le serveur",

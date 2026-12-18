@@ -56,23 +56,10 @@ const wsServer = (over: Record<string, unknown>) => ({
   ...over,
 });
 
-// The tab reads discovery through runtimeCapabilitiesOptions; existing tests
-// render with runtime={null} so the query stays disabled and never fires.
-vi.mock("@multica/core/runtimes", async () => {
-  const actual =
-    await vi.importActual<typeof import("@multica/core/runtimes")>(
-      "@multica/core/runtimes",
-    );
-  return {
-    ...actual,
-    runtimeCapabilitiesOptions: (runtimeId: string | null) => ({
-      queryKey: ["runtime-capabilities", runtimeId],
-      queryFn: () => mockRuntimeCapabilities(runtimeId),
-      enabled: Boolean(runtimeId),
-      retry: false,
-    }),
-  };
-});
+vi.mock("@multica/core/api", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@multica/core/api")>(),
+  api: { initiateListLocalSkills: mockRuntimeCapabilities },
+}));
 
 vi.mock("sonner", () => ({
   toast: {
@@ -693,14 +680,65 @@ describe("McpConfigTab", () => {
     expect(onSave).not.toHaveBeenCalled();
   });
 
+  const snapshot = {
+    status: "completed", generation: 5, verified_at: new Date().toISOString(),
+    supported: true, skills: [],
+  };
+
+  it.each([
+    [{}, "This snapshot has no MCP inventory."],
+    [{ mcp_supported: true, mcp_servers: [] }, "No MCP servers were found in the runtime's user configuration."],
+    [{ mcp_supported: false, mcp_servers: [] }, "This runtime version cannot report its MCP inventory yet."],
+  ])("distinguishes snapshot inventory %j", async (fields, notice) => {
+    mockRuntimeCapabilities.mockResolvedValue({ ...snapshot, ...fields });
+    renderTab({}, undefined, onlineRuntime);
+    expect(await screen.findByText(notice)).toBeVisible();
+  });
+
+  it("replaces a stale inventory after a successful empty recheck", async () => {
+    mockRuntimeCapabilities.mockResolvedValueOnce({
+      ...snapshot, mcp_supported: true,
+      verified_at: new Date(Date.now() - 16 * 60_000).toISOString(),
+      mcp_servers: [{ name: "old-server", enabled: true }],
+    }).mockResolvedValueOnce({
+      ...snapshot, generation: 6, mcp_supported: true, mcp_servers: [],
+    });
+    renderTab({}, undefined, onlineRuntime);
+    expect(await screen.findByText(/may be out of date/)).toBeVisible();
+    expect(screen.getByText("old-server")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: /refresh/i }));
+    expect(await screen.findByText(/No MCP servers were found/)).toBeVisible();
+    expect(screen.queryByText("old-server")).toBeNull();
+    expect(screen.queryByText(/may be out of date/)).toBeNull();
+  });
+
+  it("retains verified MCP on refresh failure and hides it on lost access", async () => {
+    mockRuntimeCapabilities.mockResolvedValueOnce({
+      ...snapshot, mcp_supported: true,
+      mcp_servers: [{ name: "verified-server", enabled: true }],
+    }).mockRejectedValueOnce(new Error("unavailable"))
+      .mockRejectedValueOnce(new ApiError("denied", 403, "Forbidden"));
+    renderTab({}, undefined, onlineRuntime);
+    expect(await screen.findByText("verified-server")).toBeVisible();
+    expect(screen.getByText(/^Last checked/)).toBeVisible();
+    const refresh = screen.getByRole("button", { name: /refresh/i });
+    fireEvent.click(refresh);
+    expect(await screen.findByText(/may be out of date/)).toBeVisible();
+    expect(screen.getByText("verified-server")).toBeVisible();
+    fireEvent.click(refresh);
+    expect(await screen.findByText(/permission to view/)).toBeVisible();
+    expect(screen.queryByText("verified-server")).toBeNull();
+  });
+
   it("lists inherited MCP servers discovered from the assigned runtime", async () => {
     mockRuntimeCapabilities.mockResolvedValue({
       skills: [],
       supported: true,
-      mcpServers: [
+      mcp_servers: [
         { name: "linear", transport: "http", source: "User config", enabled: true },
       ],
-      mcpSupported: true,
+      status: "completed",
+      mcp_supported: true,
     });
 
     renderTab({}, undefined, onlineRuntime);
@@ -887,8 +925,9 @@ describe("McpConfigTab effective set", () => {
   it("marks a runtime server shadowed by an assigned server as overridden", async () => {
     workspaceMcp.assigned = [wsServer({ name: "fetch", enabled: true })];
     mockRuntimeCapabilities.mockResolvedValue({
-      mcpSupported: true,
-      mcpServers: [{ name: "fetch", transport: "stdio", enabled: true, source: "runtime" }],
+      status: "completed",
+      mcp_supported: true,
+      mcp_servers: [{ name: "fetch", transport: "stdio", enabled: true, source: "runtime" }],
     });
     renderTab({ mcp_config: null }, vi.fn(), onlineRuntime);
 
@@ -901,8 +940,9 @@ describe("McpConfigTab effective set", () => {
   it("does not mark a runtime server overridden by a disabled assignment", async () => {
     workspaceMcp.assigned = [wsServer({ name: "fetch", enabled: false })];
     mockRuntimeCapabilities.mockResolvedValue({
-      mcpSupported: true,
-      mcpServers: [{ name: "fetch", transport: "stdio", enabled: true, source: "runtime" }],
+      status: "completed",
+      mcp_supported: true,
+      mcp_servers: [{ name: "fetch", transport: "stdio", enabled: true, source: "runtime" }],
     });
     renderTab({ mcp_config: null }, vi.fn(), onlineRuntime);
 

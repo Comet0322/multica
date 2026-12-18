@@ -56,7 +56,7 @@ export async function resolveRuntimeLocalSkills(
     skills: current.skills ?? [],
     supported: current.supported,
     mcpServers: current.mcp_servers ?? [],
-    mcpSupported: current.mcp_supported === true,
+    mcpSupported: current.mcp_supported,
   };
 }
 

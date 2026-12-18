@@ -456,6 +456,7 @@
       "runtime_discovering": "로컬 런타임에서 MCP 서버를 탐색하는 중…",
       "runtime_failed": "런타임 MCP 서버를 탐색하지 못했습니다.",
       "runtime_forbidden": "이 런타임의 MCP 서버를 볼 수 있는 권한이 없습니다.",
+      "runtime_unavailable": "이 스냅샷에는 MCP 서버 목록이 없습니다.",
       "runtime_unsupported": "이 런타임 버전은 아직 MCP 목록을 보고할 수 없습니다.",
       "runtime_empty": "런타임 사용자 설정에서 MCP 서버를 찾지 못했습니다.",
       "rename_server": "MCP Server 이름 변경",

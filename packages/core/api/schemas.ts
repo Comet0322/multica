@@ -3990,7 +3990,17 @@ export const RuntimeLocalSkillListRequestSchema = z.object({
   verified_at: z.string().optional(),
   generation: z.number().optional(),
   image_digest: z.string().optional(),
-}).refine((request) => request.generation === undefined || request.skills !== undefined);
+}).refine((request) => {
+  // Live daemons omit empty arrays. Snapshot writers always include both MCP
+  // fields, or neither for an older skills-only inventory.
+  if (request.generation === undefined) return true;
+  if (!request.skills || !request.verified_at || !Number.isFinite(Date.parse(request.verified_at))) return false;
+  if (request.mcp_supported === undefined) return request.mcp_servers === undefined;
+  const servers = request.mcp_servers;
+  if (!servers || servers.length > 256 || (!request.mcp_supported && servers.length)) return false;
+  return servers.every((server) => /^[A-Za-z0-9_.-]{1,128}$/.test(server.name)) &&
+    new Set(servers.map((server) => server.name)).size === servers.length;
+});
 
 export const MALFORMED_RUNTIME_LOCAL_SKILL_LIST_REQUEST: RuntimeLocalSkillListRequest = {
   id: "",
