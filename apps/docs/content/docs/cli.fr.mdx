@@ -296,6 +296,8 @@ multica agent update <agent-id> --mcp-config-file ./mcp.json
 
 ## Daemon et runtimes
 
+Exécutez `daemon export-local-skills` hors ligne avec un répertoire personnel vierge de l’image. La commande renvoie les skills et les résumés MCP sans données sensibles. Pour OpenCode, le fichier sélectionné par `OPENCODE_CONFIG` doit être lisible et valide.
+
 ```bash
 multica daemon start
 multica daemon stop

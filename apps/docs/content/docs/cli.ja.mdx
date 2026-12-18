@@ -296,6 +296,8 @@ multica agent update <agent-id> --mcp-config-file ./mcp.json
 
 ## デーモンとランタイム
 
+イメージの未使用のホームディレクトリで `daemon export-local-skills` をオフラインで実行すると、スキルと機密情報を除いた MCP の概要が返されます。OpenCode で `OPENCODE_CONFIG` を指定した場合、有効で読み取り可能なファイルが必要です。
+
 ```bash
 multica daemon start
 multica daemon stop

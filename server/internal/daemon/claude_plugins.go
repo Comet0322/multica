@@ -36,22 +36,30 @@ type claudePluginManifest struct {
 // deliberate: recursively scanning ~/.claude/plugins would surface both the
 // marketplace checkout and every cached version of the same plugin.
 func listEnabledClaudePlugins(home string) []claudePluginInstall {
-	settingsRaw, err := os.ReadFile(filepath.Join(home, ".claude", "settings.json"))
-	if err != nil {
-		return nil
+	plugins, _ := resolveClaudePlugins(home, os.ReadFile)
+	return plugins
+}
+
+func resolveClaudePlugins(home string, read func(string) ([]byte, error)) ([]claudePluginInstall, error) {
+	settingsRaw, err := read(filepath.Join(home, ".claude", "settings.json"))
+	if err != nil || settingsRaw == nil {
+		return nil, err
 	}
-	var settings claudeSettingsFile
-	if json.Unmarshal(settingsRaw, &settings) != nil || len(settings.EnabledPlugins) == 0 {
-		return nil
+	var settings *claudeSettingsFile
+	if json.Unmarshal(settingsRaw, &settings) != nil || settings == nil {
+		return nil, errInvalidMcpInventory
+	}
+	if len(settings.EnabledPlugins) == 0 {
+		return nil, nil
 	}
 
-	installedRaw, err := os.ReadFile(filepath.Join(home, ".claude", "plugins", "installed_plugins.json"))
-	if err != nil {
-		return nil
+	installedRaw, err := read(filepath.Join(home, ".claude", "plugins", "installed_plugins.json"))
+	if err != nil || installedRaw == nil {
+		return nil, err
 	}
-	var installed claudeInstalledPluginsFile
-	if json.Unmarshal(installedRaw, &installed) != nil {
-		return nil
+	var installed *claudeInstalledPluginsFile
+	if json.Unmarshal(installedRaw, &installed) != nil || installed == nil {
+		return nil, errInvalidMcpInventory
 	}
 
 	pluginIDs := make([]string, 0, len(settings.EnabledPlugins))
@@ -88,7 +96,7 @@ func listEnabledClaudePlugins(home string) []claudePluginInstall {
 		}
 		plugins = append(plugins, claudePluginInstall{ID: id, Name: name, InstallPath: installPath})
 	}
-	return plugins
+	return plugins, nil
 }
 
 func readClaudePluginManifest(installPath string) (claudePluginManifest, bool) {

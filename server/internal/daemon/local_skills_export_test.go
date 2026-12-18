@@ -46,3 +46,57 @@ func TestExportLocalSkills(t *testing.T) {
 		}
 	}
 }
+
+func TestExportLocalSkillsMcp(t *testing.T) {
+	home := t.TempDir()
+	setTestUserHome(t, home)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
+	t.Setenv("CODEX_HOME", filepath.Join(home, ".codex"))
+	selected := filepath.Join(home, "selected.json")
+	t.Setenv("OPENCODE_CONFIG", selected)
+	write := func(path, body string) {
+		t.Helper()
+		if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(body), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	check := func(provider, want string) {
+		t.Helper()
+		var out bytes.Buffer
+		err := ExportLocalSkills(&out, provider)
+		if want == "" {
+			if err == nil || out.Len() != 0 || strings.Contains(err.Error(), "private") || strings.Contains(err.Error(), home) {
+				t.Fatal("expected redacted failure")
+			}
+			return
+		}
+		if err != nil || !strings.Contains(out.String(), want) || strings.Contains(out.String(), "private") || strings.Contains(out.String(), home) {
+			t.Fatalf("unexpected %s inventory", provider)
+		}
+	}
+	write(filepath.Join(home, ".config/opencode/opencode.json"), `{"mcp":{"private":{"command":"private"}}}`)
+	check("opencode", "")
+	for _, body := range []string{"null", "{private", `{"mcp":[]}`, `{"mcp":{"broken":null}}`, `{"mcp":{"broken":{"enabled":"private"}}}`, `{"mcp":{"https://private":{"url":"private"}}}`} {
+		write(selected, body)
+		check("opencode", "")
+	}
+	write(selected, `{"mcp":{"servers":{"remote":{"type":"remote","url":"https://private","headers":{"Authorization":"private"},"disabled":true},"runner":{"type":"local","command":["private","private"],"environment":{"private":"private"}}}}}`)
+	check("opencode", `"mcp_servers":[{"name":"remote","transport":"http","source":"User config","enabled":false},{"name":"runner","transport":"stdio","source":"User config","enabled":true}],"mcp_supported":true`)
+	write(selected, `{"mcp":{"servers":{"command":["private"]}}}`)
+	check("opencode", `"name":"servers","transport":"stdio"`)
+	write(filepath.Join(home, ".claude.json"), `{"mcpServers":{"test":{"command":"private","args":["private"],"env":{"private":"private"}}}}`)
+	plugin := writeTestClaudePlugin(t, home, "tools@market", "tools", true)
+	write(filepath.Join(plugin, "mcp.json"), `{"mcpServers":{"test":{"url":"private"},"extra":{"type":"sse","url":"private"}}}`)
+	check("claude", `"mcp_servers":[{"name":"extra","transport":"sse","source":"Claude Plugin · tools","enabled":true},{"name":"test","transport":"stdio","source":"User config","enabled":true}]`)
+	write(filepath.Join(plugin, "mcp.json"), "invalid private")
+	check("claude", "")
+	write(filepath.Join(home, ".claude/settings.json"), "invalid private")
+	check("claude", "")
+	write(filepath.Join(home, ".codex/config.toml"), "[mcp_servers.build]\ncommand='private'\nenabled=false")
+	check("codex", `"name":"build","transport":"stdio","source":"User config","enabled":false`)
+	check("amp", `"mcp_servers":[],"mcp_supported":false`)
+	check("cursor", `"mcp_servers":[],"mcp_supported":true`)
+}

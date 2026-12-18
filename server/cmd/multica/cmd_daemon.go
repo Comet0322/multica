@@ -57,7 +57,7 @@ var daemonStatusCmd = &cobra.Command{
 
 var daemonExportLocalSkillsCmd = &cobra.Command{
 	Use:   "export-local-skills",
-	Short: "Export skill summaries as JSON from a clean image HOME without starting a daemon",
+	Short: "Export skill and redacted MCP summaries as JSON from a clean image HOME without starting a daemon",
 	Args:  cobra.NoArgs,
 	RunE: func(cmd *cobra.Command, _ []string) error {
 		if err := requireHumanLocalCommand("daemon export-local-skills"); err != nil {

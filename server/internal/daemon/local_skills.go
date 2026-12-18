@@ -535,7 +535,11 @@ func ExportLocalSkills(w io.Writer, provider string) error {
 	if !supported {
 		return fmt.Errorf("unsupported local skills provider %q", provider)
 	}
-	return json.NewEncoder(w).Encode(map[string]any{"supported": supported, "skills": skills})
+	servers, mcpSupported, err := exportMcpInventory(home, provider)
+	if err != nil {
+		return fmt.Errorf("cannot read image MCP inventory")
+	}
+	return json.NewEncoder(w).Encode(map[string]any{"supported": supported, "skills": skills, "mcp_supported": mcpSupported, "mcp_servers": servers})
 }
 
 func listRuntimeLocalSkills(provider string) ([]runtimeLocalSkillSummary, bool, error) {

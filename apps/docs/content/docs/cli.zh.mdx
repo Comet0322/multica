@@ -296,6 +296,8 @@ multica agent update <agent-id> --mcp-config-file ./mcp.json
 
 ## 守护进程和运行时
 
+在镜像中使用未使用过的主目录离线运行 `daemon export-local-skills`，可获取技能和脱敏的 MCP 摘要。为 OpenCode 指定的 `OPENCODE_CONFIG` 文件必须可读且格式有效。
+
 ```bash
 multica daemon start
 multica daemon stop
