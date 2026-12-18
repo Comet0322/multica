@@ -751,6 +751,9 @@ WITH
 deleted_runtimes AS (
     DELETE FROM agent_runtime WHERE agent_runtime.workspace_id = $1
 ),
+deleted_runtime_skill_snapshots AS (
+    DELETE FROM runtime_local_skill_snapshot WHERE runtime_local_skill_snapshot.workspace_id = $1
+),
 deleted_runtime_rate_limits AS (
     DELETE FROM runtime_rate_limit WHERE runtime_rate_limit.workspace_id = $1
 ),

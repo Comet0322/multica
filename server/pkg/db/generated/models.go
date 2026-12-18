@@ -1676,6 +1676,16 @@ type QuickAction struct {
 	UpdatedAt     pgtype.Timestamptz `json:"updated_at"`
 }
 
+type RuntimeLocalSkillSnapshot struct {
+	RuntimeID   pgtype.UUID        `json:"runtime_id"`
+	WorkspaceID pgtype.UUID        `json:"workspace_id"`
+	ImageDigest string             `json:"image_digest"`
+	Generation  int64              `json:"generation"`
+	Supported   bool               `json:"supported"`
+	Skills      []byte             `json:"skills"`
+	VerifiedAt  pgtype.Timestamptz `json:"verified_at"`
+}
+
 type RuntimeProfile struct {
 	ID             pgtype.UUID        `json:"id"`
 	WorkspaceID    pgtype.UUID        `json:"workspace_id"`

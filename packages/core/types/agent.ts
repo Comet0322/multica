@@ -1429,6 +1429,9 @@ export interface RuntimeLocalMcpServerSummary {
 }
 
 export interface RuntimeLocalSkillListRequest {
+  verified_at?: string;
+  generation?: number;
+  image_digest?: string;
   id: string;
   runtime_id: string;
   status: RuntimeLocalSkillStatus;

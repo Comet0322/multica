@@ -598,6 +598,9 @@ func (h *Handler) InitiateListLocalSkills(w http.ResponseWriter, r *http.Request
 	if !ok {
 		return
 	}
+	if h.serveLocalSkillSnapshot(w, r, rt, "") {
+		return
+	}
 	if rt.status != "online" {
 		writeError(w, http.StatusServiceUnavailable, "runtime is offline")
 		return
@@ -627,6 +630,10 @@ func (h *Handler) GetLocalSkillListRequest(w http.ResponseWriter, r *http.Reques
 	}
 
 	requestID := chi.URLParam(r, "requestId")
+	if strings.HasPrefix(requestID, "snapshot-") {
+		h.serveLocalSkillSnapshot(w, r, rt, requestID)
+		return
+	}
 	req, err := h.LocalSkillListStore.Get(r.Context(), requestID)
 	if err != nil {
 		if writeRequestCancellation(w, r, err) {
