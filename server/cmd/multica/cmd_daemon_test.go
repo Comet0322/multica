@@ -56,14 +56,15 @@ func TestDaemonLocalCommandsFailClosedInTaskContext(t *testing.T) {
 	t.Setenv("MULTICA_TASK_CONFIG_ROOT", filepath.Join(t.TempDir(), "task-multica"))
 
 	cases := map[string]func() error{
-		"probe-runtimes":    func() error { return runDaemonProbeRuntimes(daemonProbeRuntimesCmd, nil) },
-		"start":             func() error { return runDaemonStart(daemonStartCmd, nil) },
-		"restart":           func() error { return runDaemonRestart(daemonRestartCmd, nil) },
-		"stop":              func() error { return runDaemonStop(daemonStopCmd, nil) },
-		"logs":              func() error { return runDaemonLogs(daemonLogsCmd, nil) },
-		"autostart enable":  func() error { return runDaemonAutostartEnable(daemonAutostartEnableCmd, nil) },
-		"autostart disable": func() error { return runDaemonAutostartDisable(daemonAutostartDisableCmd, nil) },
-		"autostart status":  func() error { return runDaemonAutostartStatus(daemonAutostartStatusCmd, nil) },
+		"export-local-skills": func() error { return daemonExportLocalSkillsCmd.RunE(daemonExportLocalSkillsCmd, nil) },
+		"probe-runtimes":      func() error { return runDaemonProbeRuntimes(daemonProbeRuntimesCmd, nil) },
+		"start":               func() error { return runDaemonStart(daemonStartCmd, nil) },
+		"restart":             func() error { return runDaemonRestart(daemonRestartCmd, nil) },
+		"stop":                func() error { return runDaemonStop(daemonStopCmd, nil) },
+		"logs":                func() error { return runDaemonLogs(daemonLogsCmd, nil) },
+		"autostart enable":    func() error { return runDaemonAutostartEnable(daemonAutostartEnableCmd, nil) },
+		"autostart disable":   func() error { return runDaemonAutostartDisable(daemonAutostartDisableCmd, nil) },
+		"autostart status":    func() error { return runDaemonAutostartStatus(daemonAutostartStatusCmd, nil) },
 	}
 	for name, run := range cases {
 		err := run()

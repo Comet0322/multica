@@ -299,6 +299,7 @@ multica daemon stop
 multica daemon restart
 multica daemon status --output json
 multica daemon logs --follow
+env -i HOME=/clean/image/home PATH=/usr/bin:/bin /usr/local/bin/multica daemon export-local-skills --provider claude
 
 multica runtime list
 multica runtime rename <runtime-id> "Office Mac"
