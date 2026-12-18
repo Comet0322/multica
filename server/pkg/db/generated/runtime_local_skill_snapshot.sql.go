@@ -12,7 +12,7 @@ import (
 )
 
 const getRuntimeLocalSkillSnapshot = `-- name: GetRuntimeLocalSkillSnapshot :one
-SELECT runtime_id, workspace_id, image_digest, generation, supported, skills, verified_at FROM runtime_local_skill_snapshot
+SELECT runtime_id, workspace_id, image_digest, generation, supported, skills, verified_at, mcp_supported, mcp_servers FROM runtime_local_skill_snapshot
 WHERE runtime_id = $1 AND workspace_id = $2
 `
 
@@ -32,36 +32,45 @@ func (q *Queries) GetRuntimeLocalSkillSnapshot(ctx context.Context, arg GetRunti
 		&i.Supported,
 		&i.Skills,
 		&i.VerifiedAt,
+		&i.McpSupported,
+		&i.McpServers,
 	)
 	return i, err
 }
 
 const publishRuntimeLocalSkillSnapshot = `-- name: PublishRuntimeLocalSkillSnapshot :one
 INSERT INTO runtime_local_skill_snapshot AS current_snapshot
-    (runtime_id, workspace_id, image_digest, generation, supported, skills)
-VALUES ($1, $2, $3, $4, $5, $6)
+    (runtime_id, workspace_id, image_digest, generation, supported, skills, mcp_supported, mcp_servers)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
 ON CONFLICT (runtime_id) DO UPDATE SET
     image_digest = excluded.image_digest,
     generation = excluded.generation,
     supported = excluded.supported,
     skills = excluded.skills,
+    mcp_supported = excluded.mcp_supported,
+    mcp_servers = excluded.mcp_servers,
     verified_at = clock_timestamp()
 WHERE current_snapshot.workspace_id = excluded.workspace_id
+  AND (current_snapshot.mcp_supported IS NULL OR excluded.mcp_supported IS NOT NULL)
   AND (current_snapshot.generation < excluded.generation OR
        (current_snapshot.generation = excluded.generation
         AND current_snapshot.image_digest = excluded.image_digest
         AND current_snapshot.supported = excluded.supported
-        AND current_snapshot.skills = excluded.skills))
+        AND current_snapshot.skills = excluded.skills
+        AND current_snapshot.mcp_supported IS NOT DISTINCT FROM excluded.mcp_supported
+        AND current_snapshot.mcp_servers IS NOT DISTINCT FROM excluded.mcp_servers))
 RETURNING verified_at
 `
 
 type PublishRuntimeLocalSkillSnapshotParams struct {
-	RuntimeID   pgtype.UUID `json:"runtime_id"`
-	WorkspaceID pgtype.UUID `json:"workspace_id"`
-	ImageDigest string      `json:"image_digest"`
-	Generation  int64       `json:"generation"`
-	Supported   bool        `json:"supported"`
-	Skills      []byte      `json:"skills"`
+	RuntimeID    pgtype.UUID `json:"runtime_id"`
+	WorkspaceID  pgtype.UUID `json:"workspace_id"`
+	ImageDigest  string      `json:"image_digest"`
+	Generation   int64       `json:"generation"`
+	Supported    bool        `json:"supported"`
+	Skills       []byte      `json:"skills"`
+	McpSupported pgtype.Bool `json:"mcp_supported"`
+	McpServers   []byte      `json:"mcp_servers"`
 }
 
 func (q *Queries) PublishRuntimeLocalSkillSnapshot(ctx context.Context, arg PublishRuntimeLocalSkillSnapshotParams) (pgtype.Timestamptz, error) {
@@ -72,6 +81,8 @@ func (q *Queries) PublishRuntimeLocalSkillSnapshot(ctx context.Context, arg Publ
 		arg.Generation,
 		arg.Supported,
 		arg.Skills,
+		arg.McpSupported,
+		arg.McpServers,
 	)
 	var verified_at pgtype.Timestamptz
 	err := row.Scan(&verified_at)

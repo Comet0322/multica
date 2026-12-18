@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -13,16 +14,51 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/multica-ai/multica/server/internal/inventory"
 	db "github.com/multica-ai/multica/server/pkg/db/generated"
 )
 
 var imageDigestPattern = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
 
 type localSkillSnapshotInput struct {
-	ImageDigest string                     `json:"image_digest"`
-	Generation  int64                      `json:"generation"`
-	Supported   *bool                      `json:"supported"`
-	Skills      []RuntimeLocalSkillSummary `json:"skills"`
+	McpSupported json.RawMessage            `json:"mcp_supported"`
+	McpServers   json.RawMessage            `json:"mcp_servers"`
+	ImageDigest  string                     `json:"image_digest"`
+	Generation   int64                      `json:"generation"`
+	Supported    *bool                      `json:"supported"`
+	Skills       []RuntimeLocalSkillSummary `json:"skills"`
+}
+
+// Raw fields distinguish absent legacy inventory from explicit nulls.
+func (s *localSkillSnapshotInput) mcp(provider string) (pgtype.Bool, []byte, bool) {
+	if s.McpSupported == nil && s.McpServers == nil {
+		return pgtype.Bool{}, nil, true
+	}
+	var supported *bool
+	var entries []struct {
+		Name      string `json:"name"`
+		Transport string `json:"transport"`
+		Source    string `json:"source"`
+		Enabled   *bool  `json:"enabled"`
+	}
+	dec := json.NewDecoder(bytes.NewReader(s.McpServers))
+	dec.DisallowUnknownFields()
+	if json.Unmarshal(s.McpSupported, &supported) != nil || supported == nil || dec.Decode(&entries) != nil || entries == nil || len(entries) > 256 {
+		return pgtype.Bool{}, nil, false
+	}
+	servers := make([]inventory.Server, len(entries))
+	for i, e := range entries {
+		if e.Enabled == nil {
+			return pgtype.Bool{}, nil, false
+		}
+		servers[i] = inventory.Server{Name: e.Name, Transport: e.Transport, Source: e.Source, Enabled: *e.Enabled}
+	}
+	if !inventory.Normalize(servers, *supported, provider) {
+		return pgtype.Bool{}, nil, false
+	}
+	raw, err := json.Marshal(servers)
+	return pgtype.Bool{Bool: *supported, Valid: true}, raw, err == nil
 }
 
 func (s *localSkillSnapshotInput) normalize(provider string) bool {
@@ -58,13 +94,19 @@ func (h *Handler) PublishLocalSkillSnapshot(w http.ResponseWriter, r *http.Reque
 		writeError(w, http.StatusBadRequest, "invalid runtime skill snapshot")
 		return
 	}
+	mcpSupported, servers, valid := body.mcp(rt.Provider)
+	if !valid {
+		writeError(w, http.StatusBadRequest, "invalid MCP inventory")
+		return
+	}
 	skills, err := json.Marshal(body.Skills)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, "invalid skills")
 		return
 	}
 	verified, err := h.Queries.PublishRuntimeLocalSkillSnapshot(r.Context(), db.PublishRuntimeLocalSkillSnapshotParams{
-		RuntimeID: rt.ID, WorkspaceID: rt.WorkspaceID, ImageDigest: body.ImageDigest, Generation: body.Generation, Supported: *body.Supported, Skills: skills,
+		RuntimeID: rt.ID, WorkspaceID: rt.WorkspaceID, ImageDigest: body.ImageDigest, Generation: body.Generation,
+		Supported: *body.Supported, Skills: skills, McpServers: servers, McpSupported: mcpSupported,
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		writeError(w, http.StatusConflict, "snapshot generation is older or conflicts with existing data")
@@ -102,11 +144,16 @@ func (h *Handler) serveLocalSkillSnapshot(w http.ResponseWriter, r *http.Request
 		}
 		return true
 	}
-	writeJSON(w, http.StatusOK, map[string]any{
+	response := map[string]any{
 		"id": id, "runtime_id": rt.runtimeID, "status": RuntimeLocalSkillCompleted,
 		"created_at": snapshot.VerifiedAt.Time, "updated_at": snapshot.VerifiedAt.Time, "verified_at": snapshot.VerifiedAt.Time,
 		"image_digest": snapshot.ImageDigest, "generation": snapshot.Generation,
-		"supported": snapshot.Supported, "skills": json.RawMessage(snapshot.Skills), "mcp_supported": false,
-	})
+		"supported": snapshot.Supported, "skills": json.RawMessage(snapshot.Skills),
+	}
+	if snapshot.McpSupported.Valid {
+		response["mcp_supported"] = snapshot.McpSupported.Bool
+		response["mcp_servers"] = json.RawMessage(snapshot.McpServers)
+	}
+	writeJSON(w, http.StatusOK, response)
 	return true
 }

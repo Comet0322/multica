@@ -1677,13 +1677,15 @@ type QuickAction struct {
 }
 
 type RuntimeLocalSkillSnapshot struct {
-	RuntimeID   pgtype.UUID        `json:"runtime_id"`
-	WorkspaceID pgtype.UUID        `json:"workspace_id"`
-	ImageDigest string             `json:"image_digest"`
-	Generation  int64              `json:"generation"`
-	Supported   bool               `json:"supported"`
-	Skills      []byte             `json:"skills"`
-	VerifiedAt  pgtype.Timestamptz `json:"verified_at"`
+	RuntimeID    pgtype.UUID        `json:"runtime_id"`
+	WorkspaceID  pgtype.UUID        `json:"workspace_id"`
+	ImageDigest  string             `json:"image_digest"`
+	Generation   int64              `json:"generation"`
+	Supported    bool               `json:"supported"`
+	Skills       []byte             `json:"skills"`
+	VerifiedAt   pgtype.Timestamptz `json:"verified_at"`
+	McpSupported pgtype.Bool        `json:"mcp_supported"`
+	McpServers   []byte             `json:"mcp_servers"`
 }
 
 type RuntimeProfile struct {
