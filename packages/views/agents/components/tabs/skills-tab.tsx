@@ -8,6 +8,7 @@ import {
   Server,
   Trash2,
 } from "@multica/ui/icons";
+import { SnapshotStatus } from "./snapshot-status";
 import { SkillIcon } from "../../../skills/lib/skill-icon";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -68,12 +69,18 @@ export function SkillsTab({
   const canReadRuntime =
     runtime != null && isRuntimeUsableForUser(runtime, currentUserId ?? null);
   const runtimeId =
-    runtime?.runtime_mode === "local" &&
-    runtime.status === "online" &&
-    canReadRuntime
-      ? runtime.id
-      : null;
-  const runtimeQuery = useQuery(runtimeCapabilitiesOptions(runtimeId));
+    runtime?.runtime_mode === "local" && canReadRuntime ? runtime.id : null;
+  const online = runtime?.status === "online";
+  const runtimeQuery = useQuery({
+    ...runtimeCapabilitiesOptions(runtimeId),
+    enabled: Boolean(runtimeId && online),
+    refetchInterval: (query) =>
+      query.state.data?.snapshot ? 5 * 60_000 : false,
+  });
+  const error = runtimeQuery.error;
+  const accessLost =
+    error instanceof ApiError && [401, 403, 404].includes(error.status);
+  const snapshot = accessLost ? undefined : runtimeQuery.data?.snapshot;
   const [busyId, setBusyId] = useState<string | null>(null);
   const [showAdd, setShowAdd] = useState(false);
   const [selected, setSelected] = useState<SelectedSkill>(null);
@@ -240,7 +247,7 @@ export function SkillsTab({
           runtime: runtime ? runtimeDisplayLabel(runtime) : "Runtime",
         })}
         action={
-          runtimeId ? (
+          runtimeId && online ? (
             <Button
               variant="ghost"
               size="sm"
@@ -258,22 +265,27 @@ export function SkillsTab({
           ) : null
         }
       >
+        {snapshot && (
+          <SnapshotStatus
+            verifiedAt={snapshot.verifiedAt}
+            refreshFailed={runtimeQuery.isError || !online}
+          />
+        )}
         {!runtime ? (
           <RuntimeNotice text={t(($) => $.tab_body.skills.runtime_missing)} />
         ) : !canReadRuntime ? (
           <RuntimeNotice text={t(($) => $.tab_body.skills.runtime_forbidden)} />
-        ) : runtime.status !== "online" ? (
+        ) : !online && !snapshot ? (
           <RuntimeNotice text={t(($) => $.tab_body.skills.runtime_offline)} />
         ) : runtimeQuery.isLoading ? (
           <RuntimeNotice
             loading
             text={t(($) => $.tab_body.skills.runtime_discovering)}
           />
-        ) : runtimeQuery.isError ? (
+        ) : runtimeQuery.isError && !snapshot ? (
           <RuntimeNotice
             text={
-              runtimeQuery.error instanceof ApiError &&
-              runtimeQuery.error.status === 403
+              error instanceof ApiError && error.status === 403
                 ? t(($) => $.tab_body.skills.runtime_forbidden)
                 : t(($) => $.tab_body.skills.runtime_failed)
             }

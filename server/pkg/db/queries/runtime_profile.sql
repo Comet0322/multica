@@ -119,7 +119,12 @@ WHERE id = $1 AND workspace_id = $2;
 -- the profile-delete path must remove the profile's registered runtime
 -- instances itself. Returns the deleted rows so the caller can broadcast /
 -- audit. Runs inside the same transaction as DeleteRuntimeProfile.
-WITH deleted_rate_limits AS (
+WITH deleted_snapshots AS (
+    DELETE FROM runtime_local_skill_snapshot
+    WHERE runtime_local_skill_snapshot.workspace_id = $2 AND runtime_id IN (
+        SELECT r.id FROM agent_runtime AS r WHERE r.profile_id = $1 AND r.workspace_id = $2
+    )
+), deleted_rate_limits AS (
     DELETE FROM runtime_rate_limit
     WHERE runtime_rate_limit.runtime_id IN (
         SELECT profile_runtime.id FROM agent_runtime AS profile_runtime

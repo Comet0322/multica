@@ -5,24 +5,20 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/multica-ai/multica/server/internal/util"
 	"os"
 	"path/filepath"
 	"sort"
 	"strings"
 
+	"github.com/multica-ai/multica/server/internal/inventory"
+	"github.com/multica-ai/multica/server/internal/util"
 	"github.com/pelletier/go-toml/v2"
 )
 
 // runtimeLocalMcpServerSummary is the intentionally non-secret inventory
 // shown in Agent capabilities. Never add command arguments, URLs, headers, or
 // environment values here: this payload leaves the user's machine.
-type runtimeLocalMcpServerSummary struct {
-	Name      string `json:"name"`
-	Transport string `json:"transport,omitempty"`
-	Source    string `json:"source,omitempty"`
-	Enabled   bool   `json:"enabled"`
-}
+type runtimeLocalMcpServerSummary = inventory.Server
 
 // mergeRuntimeAndAgentMcpConfig builds the task-local MCP configuration used
 // when an agent has MCP servers managed by Multica. Runtime servers are the
@@ -401,68 +397,10 @@ func listRuntimeLocalMcpServers(provider string) ([]runtimeLocalMcpServerSummary
 		return nil, false, fmt.Errorf("resolve user home: %w", err)
 	}
 
-	var path, key, source string
-	var format string
-	switch provider {
-	case "claude":
-		path, key, source, format = filepath.Join(home, ".claude.json"), "mcpServers", "User config", "json"
-	case "codearts":
-		path, key, source, format = codeArtsUserConfigPath(home), "mcp", "User config", "jsonc"
-	case "codebuddy":
-		path, key, source, format = codebuddyUserMcpConfigPath(home), "mcpServers", "User config", "jsonc"
-	case "kimi":
-		// Inventory only — kimi is deliberately absent from
-		// loadRuntimeMcpServerConfigs. `kimi acp` merges this file with the
-		// ephemeral `mcpServers` we send in session/new, so merging it in
-		// again would spawn every user server twice.
-		kimiHome := strings.TrimSpace(os.Getenv("KIMI_CODE_HOME"))
-		if kimiHome == "" {
-			kimiHome = filepath.Join(home, ".kimi-code")
-		}
-		path, key, source, format = filepath.Join(kimiHome, "mcp.json"), "mcpServers", "User config", "json"
-	case "codex":
-		codexHome := strings.TrimSpace(os.Getenv("CODEX_HOME"))
-		if codexHome == "" {
-			codexHome = filepath.Join(home, ".codex")
-		}
-		path, key, source, format = filepath.Join(codexHome, "config.toml"), "mcp_servers", "User config", "toml"
-	case "cursor":
-		path, key, source, format = filepath.Join(home, ".cursor", "mcp.json"), "mcpServers", "User config", "json"
-	case "opencode":
-		configHome := strings.TrimSpace(os.Getenv("XDG_CONFIG_HOME"))
-		if configHome == "" {
-			configHome = filepath.Join(home, ".config")
-		}
-		path, key, source, format = filepath.Join(configHome, "opencode", "opencode.json"), "mcp", "User config", "json"
-	case "openclaw":
-		path = strings.TrimSpace(os.Getenv("CLAWDBOT_CONFIG_PATH"))
-		if path == "" {
-			stateDir := strings.TrimSpace(os.Getenv("OPENCLAW_STATE_DIR"))
-			if stateDir == "" {
-				stateDir = filepath.Join(home, ".openclaw")
-			}
-			path = filepath.Join(stateDir, "openclaw.json")
-		}
-		key, source, format = "mcp.servers", "User config", "json"
-	case "pi":
-		// Inventory only, same as omp. Pi already loads this file at startup,
-		// so loadRuntimeMcpServerConfigs must not merge it into the task.
-		path, key, source, format = filepath.Join(home, ".pi", "agent", "mcp.json"), "mcpServers", "User config", "json"
-	case "omp":
-		// Inventory scope: omp discovers servers from a multi-level precedence
-		// chain (.omp/mcp.json, .omp/.mcp.json, profile/user-level configs, and
-		// third-party tool configs such as .claude.json, .cursor/mcp.json,
-		// .vscode/mcp.json, and project-root mcp.json/.mcp.json). This inventory
-		// reads only ~/.omp/agent/mcp.json — the user-scope entry point — so a
-		// user who clears every server in the UI may still inherit servers from
-		// lower-precedence sources. This matches the simplification other
-		// providers already make and avoids sending full tool-chain state over
-		// the wire.
-		path, key, source, format = filepath.Join(home, ".omp", "agent", "mcp.json"), "mcpServers", "User config", "json"
-	default:
+	path, key, source, format := runtimeMcpLocation(home, provider)
+	if path == "" {
 		return []runtimeLocalMcpServerSummary{}, false, nil
 	}
-
 	out := make([]runtimeLocalMcpServerSummary, 0)
 	raw, err := util.ReadFile(path)
 	if err == nil {
@@ -622,4 +560,68 @@ func runtimeMcpTransport(entry map[string]any) string {
 		return "http"
 	}
 	return "unknown"
+}
+
+func runtimeMcpLocation(home, provider string) (path, key, source, format string) {
+	switch provider {
+	case "claude":
+		path, key, source, format = filepath.Join(home, ".claude.json"), "mcpServers", "User config", "json"
+	case "codearts":
+		path, key, source, format = codeArtsUserConfigPath(home), "mcp", "User config", "jsonc"
+	case "codebuddy":
+		path, key, source, format = codebuddyUserMcpConfigPath(home), "mcpServers", "User config", "jsonc"
+	case "kimi":
+		// Inventory only — kimi is deliberately absent from
+		// loadRuntimeMcpServerConfigs. `kimi acp` merges this file with the
+		// ephemeral `mcpServers` we send in session/new, so merging it in
+		// again would spawn every user server twice.
+		kimiHome := strings.TrimSpace(os.Getenv("KIMI_CODE_HOME"))
+		if kimiHome == "" {
+			kimiHome = filepath.Join(home, ".kimi-code")
+		}
+		path, key, source, format = filepath.Join(kimiHome, "mcp.json"), "mcpServers", "User config", "json"
+	case "codex":
+		codexHome := strings.TrimSpace(os.Getenv("CODEX_HOME"))
+		if codexHome == "" {
+			codexHome = filepath.Join(home, ".codex")
+		}
+		path, key, source, format = filepath.Join(codexHome, "config.toml"), "mcp_servers", "User config", "toml"
+	case "cursor":
+		path, key, source, format = filepath.Join(home, ".cursor", "mcp.json"), "mcpServers", "User config", "json"
+	case "opencode":
+		configHome := strings.TrimSpace(os.Getenv("XDG_CONFIG_HOME"))
+		if configHome == "" {
+			configHome = filepath.Join(home, ".config")
+		}
+		path, key, source, format = filepath.Join(configHome, "opencode", "opencode.json"), "mcp", "User config", "json"
+	case "openclaw":
+		path = strings.TrimSpace(os.Getenv("CLAWDBOT_CONFIG_PATH"))
+		if path == "" {
+			stateDir := strings.TrimSpace(os.Getenv("OPENCLAW_STATE_DIR"))
+			if stateDir == "" {
+				stateDir = filepath.Join(home, ".openclaw")
+			}
+			path = filepath.Join(stateDir, "openclaw.json")
+		}
+		key, source, format = "mcp.servers", "User config", "json"
+	case "pi":
+		// Inventory only, same as omp. Pi already loads this file at startup,
+		// so loadRuntimeMcpServerConfigs must not merge it into the task.
+		path, key, source, format = filepath.Join(home, ".pi", "agent", "mcp.json"), "mcpServers", "User config", "json"
+	case "omp":
+		// Inventory scope: omp discovers servers from a multi-level precedence
+		// chain (.omp/mcp.json, .omp/.mcp.json, profile/user-level configs, and
+		// third-party tool configs such as .claude.json, .cursor/mcp.json,
+		// .vscode/mcp.json, and project-root mcp.json/.mcp.json). This inventory
+		// reads only ~/.omp/agent/mcp.json — the user-scope entry point — so a
+		// user who clears every server in the UI may still inherit servers from
+		// lower-precedence sources. This matches the simplification other
+		// providers already make and avoids sending full tool-chain state over
+		// the wire.
+		path, key, source, format = filepath.Join(home, ".omp", "agent", "mcp.json"), "mcpServers", "User config", "json"
+	default:
+		return "", "", "", ""
+	}
+
+	return path, key, source, format
 }

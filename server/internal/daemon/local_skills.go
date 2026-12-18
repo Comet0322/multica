@@ -2,7 +2,9 @@ package daemon
 
 import (
 	"bytes"
+	"encoding/json"
 	"fmt"
+	"io"
 	"io/fs"
 	"log/slog"
 	"os"
@@ -514,7 +516,37 @@ func collectLocalSkillFiles(skillDir string, includeContent bool) ([]SkillFileDa
 	return files, nil
 }
 
+// ExportLocalSkills scans the current HOME without loading a daemon profile or starting an agent.
+func ExportLocalSkills(w io.Writer, provider string) error {
+	if provider == "omp" {
+		return fmt.Errorf("omp requires live agent discovery")
+	}
+	home, err := os.UserHomeDir()
+	if err != nil || !filepath.IsAbs(home) {
+		return fmt.Errorf("export requires an absolute HOME")
+	}
+	if info, err := os.Stat(home); err != nil || !info.IsDir() {
+		return fmt.Errorf("export requires an existing home directory")
+	}
+	skills, supported, err := discoverLocalSkills(provider, true)
+	if err != nil {
+		return err
+	}
+	if !supported {
+		return fmt.Errorf("unsupported local skills provider %q", provider)
+	}
+	servers, mcpSupported, err := exportMcpInventory(home, provider)
+	if err != nil {
+		return fmt.Errorf("cannot read image MCP inventory")
+	}
+	return json.NewEncoder(w).Encode(map[string]any{"supported": supported, "skills": skills, "mcp_supported": mcpSupported, "mcp_servers": servers})
+}
+
 func listRuntimeLocalSkills(provider string) ([]runtimeLocalSkillSummary, bool, error) {
+	return discoverLocalSkills(provider, false)
+}
+
+func discoverLocalSkills(provider string, strict bool) ([]runtimeLocalSkillSummary, bool, error) {
 	roots, supported, err := localSkillRootsForProvider(provider)
 	if err != nil || !supported {
 		return nil, supported, err
@@ -554,7 +586,9 @@ func listRuntimeLocalSkills(provider string) ([]runtimeLocalSkillSummary, bool, 
 		// drop the legitimate second entry.
 		rootSkills := make([]runtimeLocalSkillSummary, 0)
 		visited := make(map[string]bool)
-		enumerateLocalSkills(provider, root, root.path, root.path, 0, visited, &rootSkills)
+		if err := enumerateLocalSkills(provider, root, root.path, root.path, 0, visited, &rootSkills, strict); err != nil && strict {
+			return nil, true, err
+		}
 
 		for _, s := range rootSkills {
 			if seenKeys[s.Key] {
@@ -590,22 +624,23 @@ func enumerateLocalSkills(
 	depth int,
 	visited map[string]bool,
 	skills *[]runtimeLocalSkillSummary,
-) {
+	strict bool,
+) error {
 	if depth > maxLocalSkillDirDepth {
-		return
+		return nil
 	}
 	resolved, err := filepath.EvalSymlinks(currentDir)
 	if err != nil {
-		return
+		return err
 	}
 	if visited[resolved] {
-		return
+		return nil
 	}
 	visited[resolved] = true
 
 	entries, err := os.ReadDir(currentDir)
 	if err != nil {
-		return
+		return err
 	}
 
 	for _, entry := range entries {
@@ -615,24 +650,40 @@ func enumerateLocalSkills(
 		}
 		path := filepath.Join(currentDir, name)
 		info, statErr := os.Stat(path) // follows symlinks
+		if strict && statErr != nil {
+			return statErr
+		}
 		if statErr != nil || !info.IsDir() {
 			continue
 		}
 
 		mainPath := filepath.Join(path, "SKILL.md")
-		if _, err := os.Stat(mainPath); err == nil {
+		_, mainErr := os.Stat(mainPath)
+		if strict && mainErr != nil && !os.IsNotExist(mainErr) {
+			return mainErr
+		}
+		if mainErr == nil {
 			rel, err := filepath.Rel(walkRoot, path)
 			if err != nil {
+				if strict {
+					return err
+				}
 				continue
 			}
 			key, err := normalizeLocalSkillKey(rel)
 			if err != nil {
+				if strict {
+					return err
+				}
 				continue
 			}
 			key = root.keyPrefix + key
 
 			content, err := readLocalSkillMainFile(path)
 			if err != nil {
+				if strict {
+					return err
+				}
 				continue
 			}
 			skillName, description := skill.ParseSkillFrontmatter(content)
@@ -644,6 +695,9 @@ func enumerateLocalSkills(
 
 			files, err := collectLocalSkillFiles(path, false)
 			if err != nil {
+				if strict {
+					return err
+				}
 				continue
 			}
 
@@ -667,8 +721,11 @@ func enumerateLocalSkills(
 		}
 
 		// No SKILL.md here — descend looking for nested skills.
-		enumerateLocalSkills(provider, root, walkRoot, path, depth+1, visited, skills)
+		if err := enumerateLocalSkills(provider, root, walkRoot, path, depth+1, visited, skills, strict); err != nil && strict {
+			return err
+		}
 	}
+	return nil
 }
 
 func loadRuntimeLocalSkillBundle(provider, skillKey string) (*runtimeLocalSkillBundle, bool, error) {

@@ -98,6 +98,7 @@ import type {
   PluginSurfaceLaunch,
   ResourceLabelsResponse,
   RuntimeModelListRequest,
+  RuntimeLocalSkillListRequest,
   SearchIssuesResponse,
   SearchProjectsResponse,
   ShareLink,
@@ -3959,6 +3960,57 @@ const RuntimeUnavailableModelSchema = z.object({
   label: z.string().default(""),
   reason: z.string().optional(),
 }).loose();
+
+export const RuntimeLocalSkillListRequestSchema = z.object({
+  id: z.string().min(1),
+  runtime_id: z.string().min(1),
+  status: z.enum(["pending", "running", "completed", "failed", "timeout"]),
+  supported: z.boolean(),
+  skills: z.array(z.object({
+    key: z.string().min(1),
+    name: z.string(),
+    description: z.string().optional(),
+    source_path: z.string(),
+    provider: z.string(),
+    root: z.enum(["provider", "universal", "plugin"]).optional().catch(undefined),
+    plugin: z.string().optional(),
+    can_disable: z.boolean().optional(),
+    file_count: z.number(),
+  })).optional(),
+  mcp_supported: z.boolean().optional(),
+  mcp_servers: z.array(z.object({
+    name: z.string(),
+    transport: z.enum(["stdio", "http", "sse", "unknown"]).optional().catch("unknown"),
+    source: z.string().optional(),
+    enabled: z.boolean(),
+  })).optional(),
+  error: z.string().optional(),
+  created_at: z.string().default(""),
+  updated_at: z.string().default(""),
+  verified_at: z.string().optional(),
+  generation: z.number().optional(),
+  image_digest: z.string().optional(),
+}).refine((request) => {
+  // Live daemons omit empty arrays. Snapshot writers always include both MCP
+  // fields, or neither for an older skills-only inventory.
+  if (request.generation === undefined) return true;
+  if (!request.skills || !request.verified_at || !Number.isFinite(Date.parse(request.verified_at))) return false;
+  if (request.mcp_supported === undefined) return request.mcp_servers === undefined;
+  const servers = request.mcp_servers;
+  if (!servers || servers.length > 256 || (!request.mcp_supported && servers.length)) return false;
+  return servers.every((server) => /^[A-Za-z0-9_.-]{1,128}$/.test(server.name)) &&
+    new Set(servers.map((server) => server.name)).size === servers.length;
+});
+
+export const MALFORMED_RUNTIME_LOCAL_SKILL_LIST_REQUEST: RuntimeLocalSkillListRequest = {
+  id: "",
+  runtime_id: "",
+  status: "failed",
+  supported: true,
+  error: "invalid local skill discovery response",
+  created_at: "",
+  updated_at: "",
+};
 
 export const RuntimeModelListRequestSchema = z.object({
   id: z.string().default(""),

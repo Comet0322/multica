@@ -14,6 +14,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/multica-ai/multica/server/internal/inventory"
 	"github.com/multica-ai/multica/server/internal/logger"
 	obsmetrics "github.com/multica-ai/multica/server/internal/metrics"
 	"github.com/multica-ai/multica/server/internal/util"
@@ -194,12 +195,7 @@ type RuntimeLocalSkillSummary struct {
 // RuntimeLocalMcpServerSummary is deliberately non-secret. The daemon only
 // reports the configured server name, transport, and config scope; command
 // arguments, URLs, headers, and environment values never leave the machine.
-type RuntimeLocalMcpServerSummary struct {
-	Name      string `json:"name"`
-	Transport string `json:"transport,omitempty"`
-	Source    string `json:"source,omitempty"`
-	Enabled   bool   `json:"enabled"`
-}
+type RuntimeLocalMcpServerSummary = inventory.Server
 
 type RuntimeLocalSkillListRequest struct {
 	ID           string                         `json:"id"`
@@ -598,6 +594,9 @@ func (h *Handler) InitiateListLocalSkills(w http.ResponseWriter, r *http.Request
 	if !ok {
 		return
 	}
+	if h.serveLocalSkillSnapshot(w, r, rt, "") {
+		return
+	}
 	if rt.status != "online" {
 		writeError(w, http.StatusServiceUnavailable, "runtime is offline")
 		return
@@ -627,6 +626,10 @@ func (h *Handler) GetLocalSkillListRequest(w http.ResponseWriter, r *http.Reques
 	}
 
 	requestID := chi.URLParam(r, "requestId")
+	if strings.HasPrefix(requestID, "snapshot-") {
+		h.serveLocalSkillSnapshot(w, r, rt, requestID)
+		return
+	}
 	req, err := h.LocalSkillListStore.Get(r.Context(), requestID)
 	if err != nil {
 		if writeRequestCancellation(w, r, err) {

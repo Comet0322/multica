@@ -1429,6 +1429,9 @@ export interface RuntimeLocalMcpServerSummary {
 }
 
 export interface RuntimeLocalSkillListRequest {
+  verified_at?: string;
+  generation?: number;
+  image_digest?: string;
   id: string;
   runtime_id: string;
   status: RuntimeLocalSkillStatus;
@@ -1468,10 +1471,15 @@ export interface RuntimeLocalSkillImportRequest {
 }
 
 export interface RuntimeLocalSkillsResult {
+  snapshot?: {
+    verifiedAt: string;
+    generation: number;
+    imageDigest?: string;
+  };
   skills: RuntimeLocalSkillSummary[];
   supported: boolean;
 	mcpServers: RuntimeLocalMcpServerSummary[];
-	mcpSupported: boolean;
+	mcpSupported?: boolean;
 }
 
 export interface RuntimeLocalSkillImportResult {

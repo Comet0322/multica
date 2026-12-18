@@ -113,6 +113,8 @@ Pour les runtimes Claude Code et Codex, la page du runtime affiche aussi les **L
 
 ## Configuration MCP locale [#local-mcp]
 
+Pour les runtimes gérés, **MCP** indique la dernière vérification de l’inventaire de l’image. En cas d’échec de l’actualisation ou après 15 minutes sans vérification, la dernière liste reste visible avec un avertissement. Si un ancien instantané ne contient pas d’inventaire MCP, celui-ci est indiqué comme indisponible. Seule une analyse réussie peut confirmer une liste vide.
+
 Quand aucune configuration MCP n'est enregistrée sur un agent, Multica ne transmet aucun réglage MCP et l'outil lit comme d'habitude sa propre configuration sur cette machine.
 
 Dès qu'un agent a une configuration MCP (même vide), Multica génère une configuration dédiée pour chaque exécution et la remet à l'outil ; Claude Code, par exemple, ne charge alors que ce fichier, en mode strict. Pour que les serveurs déjà configurés sur la machine continuent de fonctionner, le daemon lit la configuration MCP de niveau utilisateur de l'outil sur la machine du runtime et la fusionne avec celle de l'agent. Pour deux serveurs du même nom, la première source dans cet ordre l'emporte :

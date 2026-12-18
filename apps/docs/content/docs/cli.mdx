@@ -311,12 +311,15 @@ Clients that do not follow the cursor receive only the newest 200 runs.
 
 ## Daemon and runtimes
 
+Run `daemon export-local-skills` offline with a clean image home. It returns skills and redacted MCP summaries. For OpenCode, a selected `OPENCODE_CONFIG` must be readable and valid.
+
 ```bash
 multica daemon start
 multica daemon stop
 multica daemon restart
 multica daemon status --output json
 multica daemon logs --follow
+env -i HOME=/clean/image/home PATH=/usr/bin:/bin /usr/local/bin/multica daemon export-local-skills --provider claude
 
 multica runtime list
 multica runtime rename <runtime-id> "Office Mac"

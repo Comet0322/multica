@@ -113,6 +113,8 @@ For Claude Code and Codex runtimes, the runtime's page also shows **Limits**: ho
 
 ## Local MCP configuration [#local-mcp]
 
+For managed runtimes, **MCP** shows when the image inventory was last verified. A failed refresh or 15 minutes without verification marks the last list as stale. Older snapshots without an MCP inventory show it as unavailable. Only a successful scan can confirm an empty list.
+
 When an agent has no MCP configuration saved, Multica passes no MCP settings and the tool reads its own configuration on that computer as usual.
 
 Once an agent has an MCP configuration (even an empty one), Multica generates a dedicated configuration for each run and hands it to the tool; Claude Code, for example, loads only that file in strict mode. So that servers already set up on the machine keep working, the daemon reads the tool's user-level MCP configuration on the runtime's computer and merges it with the agent's. For servers with the same name, the first source in this order wins:

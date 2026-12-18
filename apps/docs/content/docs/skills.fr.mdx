@@ -100,6 +100,8 @@ Certains outils de codage IA lisent aussi des skills au niveau du projet directe
 
 Les skills locaux au runtime déjà installés sur un ordinateur connecté (Claude Code et Codex) apparaissent dans l'onglet **Skills** de l'agent et peuvent être désactivés agent par agent. Cette désactivation requiert également le droit de modifier l'agent.
 
+Pour les runtimes gérés qui publient des instantanés des skills, **Skills** indique la date de la dernière vérification. Le gestionnaire vérifie normalement la liste toutes les cinq minutes. Après 15 minutes sans vérification ou en cas d’échec de l’actualisation, la dernière liste reste visible avec un avertissement. Si la détection échoue avant le premier instantané, un message d’erreur remplace la liste vide.
+
 ## Droits de modification
 
 Tout membre de l'espace de travail peut créer ou importer un skill. Le créateur ainsi que les `owner` et `admin` de l'espace de travail peuvent le modifier ou le supprimer ; les autres membres peuvent le consulter et l'utiliser, mais pas écraser son contenu.

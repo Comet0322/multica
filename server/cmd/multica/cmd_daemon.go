@@ -55,6 +55,22 @@ var daemonStatusCmd = &cobra.Command{
 	RunE:  runDaemonStatus,
 }
 
+var daemonExportLocalSkillsCmd = &cobra.Command{
+	Use:   "export-local-skills",
+	Short: "Export skill and redacted MCP summaries as JSON from a clean image HOME without starting a daemon",
+	Args:  cobra.NoArgs,
+	RunE: func(cmd *cobra.Command, _ []string) error {
+		if err := requireHumanLocalCommand("daemon export-local-skills"); err != nil {
+			return err
+		}
+		provider, err := cmd.Flags().GetString("provider")
+		if err != nil {
+			return err
+		}
+		return daemon.ExportLocalSkills(cmd.OutOrStdout(), provider)
+	},
+}
+
 var daemonProbeRuntimesCmd = &cobra.Command{
 	Use:    "probe-runtimes",
 	Short:  "Probe locally configured runtimes for the Desktop app",
@@ -153,6 +169,9 @@ func init() {
 	daemonCmd.AddCommand(daemonStopCmd)
 	daemonCmd.AddCommand(daemonRestartCmd)
 	daemonCmd.AddCommand(daemonStatusCmd)
+	daemonExportLocalSkillsCmd.Flags().String("provider", "", "Runtime provider (e.g. claude or codex)")
+	_ = daemonExportLocalSkillsCmd.MarkFlagRequired("provider")
+	daemonCmd.AddCommand(daemonExportLocalSkillsCmd)
 	daemonCmd.AddCommand(daemonProbeRuntimesCmd)
 	daemonCmd.AddCommand(daemonLogsCmd)
 	daemonCmd.AddCommand(daemonDiskUsageCmd)
