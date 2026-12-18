@@ -694,6 +694,8 @@
       "assigned_title": "分配給 AI 代理",
       "assigned_hint": "關閉後暫停使用，仍保留分配。",
       "runtime_title": "從執行時繼承",
+      "snapshot_checked": "{{time}}檢查過",
+      "snapshot_stale": "清單可能已過期。上次檢查時間為{{time}}。",
       "runtime_hint": "自動從 {{runtime}} 發現；只要該 AI 代理在這個執行時執行，就可以直接使用。",
       "workspace_badge": "工作區",
       "inherited_badge": "繼承",

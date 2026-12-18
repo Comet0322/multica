@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Loader2,
   Plus,
@@ -43,7 +43,7 @@ import {
 import { Switch } from "@multica/ui/components/ui/switch";
 import { cn } from "@multica/ui/lib/utils";
 import { SkillAddDialog } from "../skill-add-dialog";
-import { useT } from "../../../i18n";
+import { useT, useTimeAgo } from "../../../i18n";
 
 type SelectedSkill =
   | { kind: "workspace"; id: string }
@@ -68,12 +68,18 @@ export function SkillsTab({
   const canReadRuntime =
     runtime != null && isRuntimeUsableForUser(runtime, currentUserId ?? null);
   const runtimeId =
-    runtime?.runtime_mode === "local" &&
-    runtime.status === "online" &&
-    canReadRuntime
-      ? runtime.id
-      : null;
-  const runtimeQuery = useQuery(runtimeCapabilitiesOptions(runtimeId));
+    runtime?.runtime_mode === "local" && canReadRuntime ? runtime.id : null;
+  const online = runtime?.status === "online";
+  const runtimeQuery = useQuery({
+    ...runtimeCapabilitiesOptions(runtimeId),
+    enabled: Boolean(runtimeId && online),
+    refetchInterval: (query) =>
+      query.state.data?.snapshot ? 5 * 60_000 : false,
+  });
+  const error = runtimeQuery.error;
+  const accessLost =
+    error instanceof ApiError && [401, 403, 404].includes(error.status);
+  const snapshot = accessLost ? undefined : runtimeQuery.data?.snapshot;
   const [busyId, setBusyId] = useState<string | null>(null);
   const [showAdd, setShowAdd] = useState(false);
   const [selected, setSelected] = useState<SelectedSkill>(null);
@@ -240,7 +246,7 @@ export function SkillsTab({
           runtime: runtime ? runtimeDisplayLabel(runtime) : "Runtime",
         })}
         action={
-          runtimeId ? (
+          runtimeId && online ? (
             <Button
               variant="ghost"
               size="sm"
@@ -258,22 +264,27 @@ export function SkillsTab({
           ) : null
         }
       >
+        {snapshot && (
+          <SnapshotStatus
+            verifiedAt={snapshot.verifiedAt}
+            refreshFailed={runtimeQuery.isError || !online}
+          />
+        )}
         {!runtime ? (
           <RuntimeNotice text={t(($) => $.tab_body.skills.runtime_missing)} />
         ) : !canReadRuntime ? (
           <RuntimeNotice text={t(($) => $.tab_body.skills.runtime_forbidden)} />
-        ) : runtime.status !== "online" ? (
+        ) : !online && !snapshot ? (
           <RuntimeNotice text={t(($) => $.tab_body.skills.runtime_offline)} />
         ) : runtimeQuery.isLoading ? (
           <RuntimeNotice
             loading
             text={t(($) => $.tab_body.skills.runtime_discovering)}
           />
-        ) : runtimeQuery.isError ? (
+        ) : runtimeQuery.isError && !snapshot ? (
           <RuntimeNotice
             text={
-              runtimeQuery.error instanceof ApiError &&
-              runtimeQuery.error.status === 403
+              error instanceof ApiError && error.status === 403
                 ? t(($) => $.tab_body.skills.runtime_forbidden)
                 : t(($) => $.tab_body.skills.runtime_failed)
             }
@@ -356,6 +367,34 @@ export function SkillsTab({
         loading={selected?.kind === "workspace" && detailQuery.isLoading}
       />
     </div>
+  );
+}
+
+// Allow three five-minute verification intervals for retries before warning.
+const SNAPSHOT_STALE_MS = 15 * 60_000;
+
+function SnapshotStatus({
+  verifiedAt,
+  refreshFailed,
+}: {
+  verifiedAt: string;
+  refreshFailed: boolean;
+}) {
+  const { t } = useT("agents");
+  const timeAgo = useTimeAgo();
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 60_000);
+    return () => clearInterval(timer);
+  }, []);
+  const stale = refreshFailed || now - Date.parse(verifiedAt) >= SNAPSHOT_STALE_MS;
+  const time = timeAgo(verifiedAt);
+  return (
+    <p role="status" className={cn("text-caption", stale ? "text-warning" : "text-muted-foreground")}>
+      {stale
+        ? t(($) => $.tab_body.skills.snapshot_stale, { time })
+        : t(($) => $.tab_body.skills.snapshot_checked, { time })}
+    </p>
   );
 }
 

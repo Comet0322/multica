@@ -694,6 +694,8 @@
       "assigned_title": "Asignadas al agente",
       "assigned_hint": "Desactiva una skill para pausar su uso sin quitarla.",
       "runtime_title": "Heredadas del runtime",
+      "snapshot_checked": "Última comprobación {{time}}",
+      "snapshot_stale": "La lista puede estar desactualizada. Última comprobación {{time}}.",
       "runtime_hint": "Descubiertas automáticamente de {{runtime}} y disponibles siempre que este agente se ejecute allí.",
       "workspace_badge": "Espacio de trabajo",
       "inherited_badge": "Heredada",

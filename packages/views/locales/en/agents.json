@@ -712,6 +712,8 @@
       "assigned_title": "Assigned to agent",
       "assigned_hint": "Turn off a skill to pause its use without removing it.",
       "runtime_title": "Inherited from runtime",
+      "snapshot_checked": "Last checked {{time}}",
+      "snapshot_stale": "This list may be out of date. Last checked {{time}}.",
       "runtime_hint": "Discovered automatically from {{runtime}} and available whenever this agent runs there.",
       "workspace_badge": "Workspace",
       "inherited_badge": "Inherited",

@@ -553,6 +553,8 @@
       "assigned_title": "エージェントに割り当て済み",
       "assigned_hint": "オフにすると割り当てを残したまま使用を停止できます。",
       "runtime_title": "ランタイムから継承",
+      "snapshot_checked": "最終確認は{{time}}です",
+      "snapshot_stale": "一覧が古い可能性があります。最終確認は{{time}}です。",
       "runtime_hint": "{{runtime}} から自動検出され、このエージェントがそこで実行されるときに利用できます。",
       "workspace_badge": "ワークスペース",
       "inherited_badge": "継承",

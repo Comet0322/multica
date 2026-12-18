@@ -16,7 +16,7 @@ const mockGetSkill = vi.hoisted(() => vi.fn());
 const mockSetAgentSkillEnabled = vi.hoisted(() => vi.fn());
 const mockSetAgentRuntimeSkillEnabled = vi.hoisted(() => vi.fn());
 const mockRemoveAgentSkill = vi.hoisted(() => vi.fn());
-const mockRuntimeCapabilities = vi.hoisted(() => vi.fn());
+const mockInitiateListLocalSkills = vi.hoisted(() => vi.fn());
 
 // ApiError mirrors the production export. The tab branches on
 // `instanceof ApiError` for the 403 permission notice, so the class identity
@@ -40,6 +40,7 @@ vi.mock("@multica/core/hooks", () => ({
 
 vi.mock("@multica/core/api", () => ({
   api: {
+    initiateListLocalSkills: mockInitiateListLocalSkills,
     listSkills: (...args: unknown[]) => mockListSkills(...args),
     getSkill: (...args: unknown[]) => mockGetSkill(...args),
     setAgentSkills: vi.fn(),
@@ -50,22 +51,6 @@ vi.mock("@multica/core/api", () => ({
   },
   ApiError,
 }));
-
-vi.mock("@multica/core/runtimes", async () => {
-  const actual =
-    await vi.importActual<typeof import("@multica/core/runtimes")>(
-      "@multica/core/runtimes",
-    );
-  return {
-    ...actual,
-    runtimeCapabilitiesOptions: (runtimeId: string | null) => ({
-      queryKey: ["runtime-capabilities", runtimeId],
-      queryFn: () => mockRuntimeCapabilities(runtimeId),
-      enabled: Boolean(runtimeId),
-      retry: false,
-    }),
-  };
-});
 
 vi.mock("sonner", () => ({
   toast: {
@@ -152,11 +137,12 @@ describe("SkillsTab", () => {
     mockSetAgentSkillEnabled.mockResolvedValue(undefined);
     mockSetAgentRuntimeSkillEnabled.mockResolvedValue(undefined);
     mockRemoveAgentSkill.mockResolvedValue(undefined);
-    mockRuntimeCapabilities.mockResolvedValue({
+    mockInitiateListLocalSkills.mockResolvedValue({
       skills: [],
       supported: true,
-      mcpServers: [],
-      mcpSupported: true,
+      status: "completed",
+      mcp_servers: [],
+      mcp_supported: true,
     });
   });
 
@@ -194,7 +180,7 @@ describe("SkillsTab", () => {
   });
 
   it("shows inherited skills discovered from the assigned runtime", async () => {
-    mockRuntimeCapabilities.mockResolvedValue({
+    mockInitiateListLocalSkills.mockResolvedValue({
       skills: [
         {
           key: "local-review",
@@ -207,19 +193,51 @@ describe("SkillsTab", () => {
         },
       ],
       supported: true,
-      mcpServers: [],
-      mcpSupported: true,
+      status: "completed",
+      mcp_servers: [],
+      mcp_supported: true,
     });
 
     renderSkillsTab({}, onlineRuntime);
 
     expect(await screen.findByText("Local review")).toBeInTheDocument();
     expect(screen.getByText("Host-level review workflow")).toBeInTheDocument();
+    expect(screen.queryByText(/Last checked/)).not.toBeInTheDocument();
   });
 
-  it("turns a controllable inherited skill off for this agent", async () => {
+  it("distinguishes a verified empty snapshot from unavailable discovery", async () => {
+    mockInitiateListLocalSkills.mockResolvedValue({
+      status: "completed", generation: 1, verified_at: new Date().toISOString(),
+      supported: true, skills: [],
+    });
+    renderSkillsTab({}, onlineRuntime);
+    expect(await screen.findByText("Last checked just now")).toBeInTheDocument();
+    expect(screen.getByText(enAgents.tab_body.skills.runtime_empty)).toBeInTheDocument();
+  });
+
+  it("keeps the last verified list on a transient refresh error but hides it after revocation", async () => {
     const user = userEvent.setup();
-    mockRuntimeCapabilities.mockResolvedValue({
+    mockInitiateListLocalSkills.mockResolvedValueOnce({
+      status: "completed", generation: 2, verified_at: new Date().toISOString(),
+      supported: true, skills: [{ key: "review", name: "Review" }],
+    }).mockRejectedValueOnce(new ApiError("unavailable", 503, "Unavailable"))
+      .mockRejectedValueOnce(new ApiError("forbidden", 403, "Forbidden"));
+    renderSkillsTab({}, onlineRuntime);
+    await screen.findByText("Review");
+    const refresh = screen.getByRole("button", { name: enAgents.tab_body.skills.refresh_action });
+    await user.click(refresh);
+    expect(await screen.findByText(/may be out of date/)).toBeInTheDocument();
+    expect(screen.getByText("Review")).toBeInTheDocument();
+    await user.click(refresh);
+    expect(await screen.findByText(enAgents.tab_body.skills.runtime_forbidden)).toBeInTheDocument();
+    expect(screen.queryByText("Review")).not.toBeInTheDocument();
+  });
+
+  it("keeps a stale snapshot visible and turns an inherited skill off for this agent", async () => {
+    const user = userEvent.setup();
+    mockInitiateListLocalSkills.mockResolvedValue({
+      generation: 1,
+      verified_at: new Date(Date.now() - 15 * 60_000).toISOString(),
       skills: [
         {
           key: "local-review",
@@ -232,11 +250,13 @@ describe("SkillsTab", () => {
         },
       ],
       supported: true,
-      mcpServers: [],
-      mcpSupported: true,
+      status: "completed",
+      mcp_servers: [],
+      mcp_supported: true,
     });
 
     renderSkillsTab({}, onlineRuntime);
+    expect(await screen.findByText(/may be out of date.*15m ago/)).toBeInTheDocument();
     await user.click(
       await screen.findByRole("switch", {
         name: /Toggle inherited Local review/i,
@@ -254,7 +274,7 @@ describe("SkillsTab", () => {
   });
 
   it("renders a persisted inherited-skill override as off", async () => {
-    mockRuntimeCapabilities.mockResolvedValue({
+    mockInitiateListLocalSkills.mockResolvedValue({
       skills: [
         {
           key: "local-review",
@@ -267,8 +287,9 @@ describe("SkillsTab", () => {
         },
       ],
       supported: true,
-      mcpServers: [],
-      mcpSupported: true,
+      status: "completed",
+      mcp_servers: [],
+      mcp_supported: true,
     });
 
     renderSkillsTab(
@@ -293,7 +314,7 @@ describe("SkillsTab", () => {
   });
 
   it("shows a permission notice when capability discovery is forbidden", async () => {
-    mockRuntimeCapabilities.mockRejectedValue(
+    mockInitiateListLocalSkills.mockRejectedValue(
       new ApiError("insufficient permissions", 403, "Forbidden"),
     );
 
@@ -314,18 +335,22 @@ describe("SkillsTab", () => {
         "You don't have permission to view this runtime's skills.",
       ),
     ).toBeInTheDocument();
-    expect(mockRuntimeCapabilities).not.toHaveBeenCalled();
+    expect(mockInitiateListLocalSkills).not.toHaveBeenCalled();
   });
 
-  it("shows a retry notice when capability discovery fails", async () => {
-    mockRuntimeCapabilities.mockRejectedValue(
-      new Error("daemon did not respond within 3 minutes"),
-    );
+  it("shows a retry notice instead of an empty or unsupported list when first discovery fails", async () => {
+    mockInitiateListLocalSkills.mockResolvedValue({
+      status: "failed",
+      supported: false,
+      error: "daemon did not respond",
+    });
 
     renderSkillsTab({}, onlineRuntime);
 
     expect(
       await screen.findByText("Couldn't discover runtime skills. Try again."),
     ).toBeInTheDocument();
+    expect(screen.queryByText(enAgents.tab_body.skills.runtime_empty)).not.toBeInTheDocument();
+    expect(screen.queryByText(enAgents.tab_body.skills.runtime_unsupported)).not.toBeInTheDocument();
   });
 });

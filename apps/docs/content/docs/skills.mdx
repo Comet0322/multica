@@ -100,6 +100,8 @@ Some AI coding tools also read project-level skills directly from the code repos
 
 Runtime-local skills already installed on a connected computer (Claude Code and Codex) show up in the agent's **Skills** tab and can be disabled per agent. Disabling likewise requires permission to modify the agent.
 
+For managed runtimes that publish skill snapshots, **Skills** shows when the list was last verified. The manager normally verifies it every five minutes. After 15 minutes without verification or a failed refresh, the tab keeps the last known list and warns that it may be out of date. If discovery fails before the first snapshot, the tab reports the failure instead of showing an empty list.
+
 For Oh-My-Pi, the inherited list and runtime copies follow the runtime command's selected profile and effective skill filters. Discovery runs in an empty directory and covers user-level configuration; project settings and explicitly assigned Multica skills are separate. If OMP cannot return its skill roster, refresh reports an error.
 
 ## Edit permissions

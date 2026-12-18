@@ -1471,6 +1471,11 @@ export interface RuntimeLocalSkillImportRequest {
 }
 
 export interface RuntimeLocalSkillsResult {
+  snapshot?: {
+    verifiedAt: string;
+    generation: number;
+    imageDigest?: string;
+  };
   skills: RuntimeLocalSkillSummary[];
   supported: boolean;
 	mcpServers: RuntimeLocalMcpServerSummary[];

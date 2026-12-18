@@ -46,10 +46,17 @@ export async function resolveRuntimeLocalSkills(
   }
 
   return {
+    snapshot: current.generation !== undefined && current.verified_at
+      ? {
+          verifiedAt: current.verified_at,
+          generation: current.generation,
+          imageDigest: current.image_digest,
+        }
+      : undefined,
     skills: current.skills ?? [],
     supported: current.supported,
-	mcpServers: current.mcp_servers ?? [],
-	mcpSupported: current.mcp_supported === true,
+    mcpServers: current.mcp_servers ?? [],
+    mcpSupported: current.mcp_supported === true,
   };
 }
 

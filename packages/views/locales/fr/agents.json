@@ -712,6 +712,8 @@
       "assigned_title": "Assignés à l'agent",
       "assigned_hint": "Désactivez un skill pour suspendre son utilisation sans le retirer.",
       "runtime_title": "Hérités du runtime",
+      "snapshot_checked": "Dernière vérification {{time}}",
+      "snapshot_stale": "Cette liste est peut-être obsolète. Dernière vérification {{time}}.",
       "runtime_hint": "Détectés automatiquement depuis {{runtime}} et disponibles chaque fois que cet agent s'y exécute.",
       "workspace_badge": "Espace de travail",
       "inherited_badge": "Hérité",
