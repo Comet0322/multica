@@ -1,0 +1,68 @@
+# Fork acceptance
+
+Use a trusted implementation checkout. Only the reviewed v0.11.0 fixture is enabled.
+The workflow has no release writer or publish option. The exact-branch creation
+trigger is for bootstrap. Remove it when manual dispatch is available on the
+maintained default branch. Run only on ephemeral Linux hosts with Docker. Never
+provide production credentials, local service URLs, or an authenticated Git
+checkout to the candidate. The CLI runs candidate tests on the host.
+
+Install Node 24.21.0, npm, pnpm 12.9.1 globally (automatic project version
+selection enabled), Go with toolchain downloads, Python 3 with venv and PyYAML,
+Git, curl, make and Docker. Allocate a fresh directory on the large disk.
+Run stages independently, even when another gate blocks.
+
+```bash
+python3 -B -m unittest discover -s scripts/fork-release
+root=$(mktemp -d "${TMPDIR:-/tmp}/fork.XXXXXXXX")
+failed=0
+for stage in typed database frontend policy web scan; do
+  bash scripts/fork-release/run.sh v0.11.0 "$stage" "$root/$stage" || failed=1
+done
+test "$failed" = 0
+```
+
+Every job fetches the official tag into a new repository and checks its full
+commit. It fetches the pinned historical tip from the fork, applies each of
+the 19 original diffs in order, verifies every intermediate tree, then
+preserves the original commit object. The separate offline font diff comes
+from the installed fork procedure, with mail headers and blank context padding
+removed. A fixed commit identity and timestamp make the final SHA reproducible.
+The bundle is incremental relative to the official base. Verify with
+`git bundle verify` in a repository with that base, then check
+`git bundle list-heads` against the reported candidate. A bundle alone says
+nothing about acceptance. All six jobs must pass for the same SHA and run.
+
+The reference is a separate detached worktree. The pinned reference's Go
+credscan matches the installed scanner and includes test packages. Step 3
+checks server/... before and after running make sqlc. The generated names
+temporarily disagree with the renamed code during make sqlc. The final tree
+must be unchanged and the final scan must load all 280 packages without errors.
+The full scan additionally checks the tool module and non-Go text. The two
+Python scanners and accepted list are vendored from the installed SOP. The
+scan excludes Gitleaks per the fork procedure. Pack hashes pin live downloads.
+Review rule drift before updating hashes. Coverage errors block, including
+Semgrep partial parsing. The C rule set has no applicable files in this fixture.
+Advisory and antivirus databases remain live.
+
+The historical dependency upgrades and company overrides replay with the
+series. The lockfile must regenerate without changes and install frozen.
+A separate verification copy uses pnpm 12 to check every existing resolution
+against the seven-day and no-downgrade policies. Only the location of pnpm
+settings changes there. No trust exceptions are added. A policy error or new
+advisory blocks promotion. Check the listed minimum fixed version against
+all advisories for that package, release date, deprecation and provenance.
+Use a reviewed follow-up patch for compatible upgrades, regenerate the lock,
+and rerun all gates. Never force major upgrades or skip conflicting picks.
+
+Keep raw logs, partial diffs and scanner results local. Share only evidence/
+and the verified bundle. For a conflict inspect conflicts and the unmerged
+index in source. Reproduce a failing vitest file with pnpm exec vitest run
+from its package. Rerun Go failures alone with -count=5 against a disposable
+database. A failed job remains red until a verified rerun.
+
+For another release add a separate reviewed series and expected tree, including
+any native-only removals as explicit commits. Preserve shared browser layouts,
+external Postgres and S3-compatible endpoint/path-style tests. The chart is
+unchanged from the reference here. If deploy/helm changes, add kind installation,
+pod readiness and health checks before enabling that tag.
