@@ -61,10 +61,10 @@ index 2d7e8881c4..362b02d4ab 100644
  test("renders assistant quick actions and sends the visible label directly", async ({
    page,
 diff --git a/scripts/init-worktree-env.sh b/scripts/init-worktree-env.sh
-index 2245eb26e9..f4f7374733 100644
+index 2245eb26e9..9a5d5fa03b 100644
 --- a/scripts/init-worktree-env.sh
 +++ b/scripts/init-worktree-env.sh
-@@ -23,16 +23,34 @@ backend_port=$((18080 + offset))
+@@ -23,16 +23,45 @@ backend_port=$((18080 + offset))
  frontend_port=$((13000 + offset))
  frontend_origin="http://localhost:${frontend_port}"
  
@@ -72,11 +72,22 @@ index 2245eb26e9..f4f7374733 100644
 +# The worktree selects its own database in the existing shared service.
 +postgres_password="${POSTGRES_PASSWORD:-}"
 +if [[ -z $postgres_password ]]; then
-+  common_dir=$(git rev-parse --path-format=absolute --git-common-dir)
-+  shared_env=${common_dir%/*}/.env
-+  if [[ -f $shared_env ]]; then
-+    postgres_password=$(sed -n 's/^POSTGRES_PASSWORD=//p' "$shared_env" | tail -n 1)
++  common_dir=$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null || true)
++  if [[ -n $common_dir && -f ${common_dir%/*}/.env ]]; then
++    postgres_password=$(sed -n 's/^POSTGRES_PASSWORD=//p' "${common_dir%/*}/.env" | tail -n 1)
 +  fi
++fi
++if [[ -z $postgres_password && -n ${DATABASE_URL:-} ]]; then
++  postgres_password=$(node -e '
++    try {
++      const connection = new URL(process.env.DATABASE_URL);
++      if (["postgres:", "postgresql:"].includes(connection.protocol)) {
++        process.stdout.write(decodeURIComponent(connection.password));
++      }
++    } catch {
++      process.exitCode = 1;
++    }
++  ' || true)
 +fi
 +if [[ ! $postgres_password =~ ^[a-zA-Z0-9._~-]+$ ]]; then
 +  echo "Set POSTGRES_PASSWORD to the shared Postgres credential before generating the worktree environment." >&2
@@ -103,7 +114,7 @@ index 2245eb26e9..f4f7374733 100644
  MULTICA_DEV_VERIFICATION_CODE=888888
  MULTICA_SERVER_URL=ws://localhost:${backend_port}/ws
  MULTICA_PUBLIC_URL=http://localhost:${backend_port}
-@@ -48,6 +66,12 @@ NEXT_PUBLIC_API_URL=http://localhost:${backend_port}
+@@ -48,6 +77,12 @@ NEXT_PUBLIC_API_URL=http://localhost:${backend_port}
  NEXT_PUBLIC_WS_URL=ws://localhost:${backend_port}/ws
  EOF
  

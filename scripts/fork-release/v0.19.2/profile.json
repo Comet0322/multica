@@ -2,7 +2,7 @@
   "tag": "v0.19.2",
   "base": "88c2c27dfcafa429ed3a039a801a4921a18b630f",
   "reference": "738d386698ca0378053a27135e663dfb07de3a54",
-  "candidate": "afbf9c968888f2bd0a5761195a64b021e05d979e",
+  "candidate": "5d60ba3279dc5b15bdb4cf7ef35b34a6f6714aaf",
   "steps": [
     {
       "patch": "server-hardening.patch",
@@ -57,8 +57,8 @@
     {
       "patch": "configured-inputs.patch",
       "message": "fix(security): carry forward configured credential and request inputs",
-      "tree": "e414e336fd889c2d8f4fd1eb10e6b0c2de897f19",
-      "sha256": "353b801f40b750ff476da01ab7a86c803b8d083126f11aba47b0b643ab763c15"
+      "tree": "3f06d24bee263b4e72e60c29ee475d9f634d77c9",
+      "sha256": "a7fc70865e58f284febf6ebe364a2f936bca9ca7bdd5cf7cf675cb46dd44f8df"
     }
   ]
 }
