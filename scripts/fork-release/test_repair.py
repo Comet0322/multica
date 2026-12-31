@@ -1,0 +1,150 @@
+"""Run real pnpm clients against a deterministic loopback registry and advisory feed."""
+import base64
+from datetime import datetime, timezone
+import gzip
+import hashlib
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import io
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tarfile
+import tempfile
+import threading
+import unittest
+
+import repair
+
+
+def package(version):
+    buf = io.BytesIO()
+    with tarfile.open(fileobj=buf, mode="w") as archive:
+        data = json.dumps(dict(name="dry-leaf", version=version)).encode()
+        entry = tarfile.TarInfo("package/package.json")
+        entry.size = len(data)
+        archive.addfile(entry, io.BytesIO(data))
+    return gzip.compress(buf.getvalue(), mtime=0)
+
+
+class Registry(BaseHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+    def respond(self, value):
+        self.send_response(200)
+        self.send_header("Content-Type", "application/octet-stream" if isinstance(value, bytes) else "application/json")
+        self.end_headers()
+        self.wfile.write(value if isinstance(value, bytes) else json.dumps(value).encode())
+
+    def do_GET(self):
+        if self.path.endswith(".tgz"):
+            return self.respond(package("1.0.1"))
+        versions = {}
+        for v in ("1.0.0", "1.0.1"):
+            digest = base64.b64encode(hashlib.sha512(package(v)).digest()).decode()
+            versions[v] = dict(name="dry-leaf", version=v, dist=dict(
+                integrity="sha512-" + digest, tarball=f"{self.server.url}/dry-leaf/-/dry-leaf-{v}.tgz"))
+        if self.server.scenario == "downgrade":
+            versions["1.0.0"]["dist"]["attestations"] = {
+                "provenance": {"predicateType": "https://slsa.dev/provenance/v1"},
+                "url": self.server.url + "/attestations"}
+        self.respond({"name": "dry-leaf", "versions": versions, "dist-tags": {"latest": "1.0.1"},
+                      "time": {"1.0.0": "2020-01-01T00:00:00Z", "1.0.1": "2021-01-01T00:00:00Z"}})
+
+    def do_POST(self):
+        body = self.rfile.read(int(self.headers["Content-Length"]))
+        if body.startswith(b"\x1f\x8b"):
+            body = gzip.decompress(body)
+        self.server.audits += 1
+        hit = b"1.0.0" in body or self.server.scenario == "uncleared"
+        finding = {"module_name": "dry-leaf", "github_advisory_id": "GHSA-test-1234-abcd",
+                   "patched_versions": ">=1.0.1", "findings": [{"version": "1.0.0"}]}
+        self.respond({"metadata": {"totalDependencies": 1, "vulnerabilities": {"high": int(hit)}},
+                      "advisories": {"1": finding} if hit else {}})
+
+
+class Repairs(unittest.TestCase):
+    def check(self, scenario):
+        with tempfile.TemporaryDirectory() as path, ThreadingHTTPServer(("127.0.0.1", 0), Registry) as server:
+            root = Path(path)
+            server.url = f"http://127.0.0.1:{server.server_port}"
+            server.scenario = scenario
+            server.audits = 0
+            threading.Thread(target=server.serve_forever, daemon=True).start()
+            env = dict(os.environ, CI="true", npm_config_registry=server.url, NPM_CONFIG_REGISTRY=server.url,
+                       XDG_CACHE_HOME=str(root / "cache"), npm_config_cache=str(root / "npm"))
+            project = root / "project"
+            project.mkdir()
+
+            def run(*args):
+                return subprocess.check_output(args, cwd=project, env=env, text=True).strip()
+
+            try:
+                run("git", "init", "-q")
+                (project / "package.json").write_text(json.dumps({"name": "fixture", "private": True,
+                    "packageManager": "pnpm@10.28.2", "dependencies": {"dry-leaf": "catalog:"}}))
+                (project / ".gitignore").write_text("node_modules/\n")
+                (project / ".npmrc").write_text("min-release-age=7\n")
+                workspace = project / "pnpm-workspace.yaml"
+                workspace.write_text(f"packages: []\nregistry: {server.url}/\nminimumReleaseAge: 10080\n"
+                                     "trustPolicy: no-downgrade\nblockExoticSubdeps: true\ncatalog:\n  dry-leaf: 1.0.0\n")
+                run("pnpm", "install", "--ignore-scripts", "--lockfile-only", "--no-frozen-lockfile")
+                workspace.write_text(workspace.read_text().replace("dry-leaf: 1.0.0", "dry-leaf: ^1.0.0"))
+                lock = project / "pnpm-lock.yaml"
+                lock.write_text(lock.read_text().replace("specifier: 1.0.0", "specifier: ^1.0.0"))
+                run("git", "add", ".")
+                run("git", "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+                    "commit", "-qm", "base")
+                before = run("git", "show-ref", "--head")
+                out = root / "out"
+                result = subprocess.run([sys.executable, "-I", repair.__file__, str(project), str(out)],
+                                        env=env, capture_output=True, text=True, timeout=90)
+                self.assertEqual(before, run("git", "show-ref", "--head"))
+                self.assertFalse(run("git", "status", "--porcelain"))
+                self.assertTrue((out / "repair.json").exists(), result.stderr)
+                evidence = json.loads((out / "repair.json").read_text())
+                if scenario == "positive":
+                    self.assertEqual(result.returncode, 0, evidence)
+                    self.assertEqual(server.audits, 2)
+                    self.assertEqual(evidence["cleared"], ["GHSA-test-1234-abcd"])
+                    self.assertEqual(evidence["remaining_ids"], 0)
+                    self.assertTrue(evidence["frozen"])
+                    self.assertEqual(run("git", "diff", "--name-only", "HEAD", evidence["candidate"]), "pnpm-lock.yaml")
+                    self.assertIn("dry-leaf@1.0.1:", (out / "lockfile.patch").read_text())
+                    self.assertTrue((out / "repair.bundle").is_file())
+                else:
+                    self.assertNotEqual(result.returncode, 0, evidence)
+                    self.assertEqual(list(out.iterdir()), [out / "repair.json"])
+                    self.assertEqual(evidence["phase"], "re-audit" if scenario == "uncleared" else
+                                     "changed-resolution-policy", evidence)
+                    self.assertIn("still present" if scenario == "uncleared" else "TRUST_DOWNGRADE",
+                                  evidence["reason"])
+            finally:
+                server.shutdown()
+
+    def test_real_pnpm_repairs_catalog(self):
+        self.check("positive")
+
+    def test_uncleared_advisory_discards_patch(self):
+        self.check("uncleared")
+
+    def test_provenance_downgrade_discards_patch(self):
+        self.check("downgrade")
+
+    def test_rejects_incompatible_ranges(self):
+        for constraint in ("^1.0.0", "~1.0.0", "1.x", "1.0.0"):
+            with self.assertRaises(repair.Blocked):
+                repair.select({"lib": {"specifier": constraint, "version": "1.0.0"}},
+                              [{"module_name": "lib", "github_advisory_id": "GHSA-test-1234-abcd",
+                                "findings": [{"version": "1.0.0"}], "patched_versions": ">=2.0.0"}])
+
+    def test_age_and_deprecation(self):
+        data = {"name": "lib", "version": "1.0.1", "time": {"1.0.1": datetime.now(timezone.utc).isoformat()}}
+        evidence = {}
+        with self.assertRaisesRegex(repair.Blocked, "too young"):
+            repair.check_metadata(data, "lib", "1.0.1", evidence)
+        self.assertIn("eligible_at", evidence)
+        with self.assertRaisesRegex(repair.Blocked, "deprecated"):
+            repair.check_metadata(dict(data, deprecated="withdrawn"), "lib", "1.0.1", evidence)

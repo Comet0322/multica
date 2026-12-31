@@ -2,7 +2,8 @@
 
 Use a trusted implementation checkout. Only the reviewed v0.11.0 fixture is enabled.
 Validation is read-only. The bootstrap push trigger runs only for changes to
-this directory or the workflow on the isolated implementation branch. Remove it when manual dispatch is available on the
+this directory or the workflow on the isolated implementation branch.
+Remove it when manual dispatch is available on the
 maintained default branch. Run only on ephemeral Linux hosts with Docker. Never
 provide production credentials, local service URLs, or an authenticated Git
 checkout to the candidate. The CLI runs candidate tests on the host.
@@ -55,6 +56,44 @@ expected-failure override. A green replay or successful bundle upload alone
 does not authorize publishing. The original storage test failure came from
 the harness's restrictive umask. The private scratch parent now protects
 artifacts while tests use the normal 022 mask.
+
+## Automatic dry-run repair
+
+Push validation enables repair. Manual dispatch can opt into it with
+`repair`. The immutable baseline is always replayed first. The repair job
+uses live pnpm audit data, considers unscoped default-catalog entries in
+lexical order and attempts one package. A supported target has a single
+locked version, direct catalog importers, a stable nonzero-major caret or
+tilde range, and unambiguous inclusive minimum fixes for every matching
+advisory. The largest minimum must satisfy that range. Ambiguous, mixed or
+unsupported cases block for review. Never substitute an arbitrary latest version.
+
+The selected version must be mature, nondeprecated and match the registry
+SHA-512 integrity. A pnpm 12 probe enforces the source age and trust policy
+on that resolution. pnpm 10 regenerates the full lock twice, first with a
+temporary exact catalog constraint and then with the original range. Only
+the target, integrity and peer references can differ. A full frozen install
+and live re-audit must clear all selected IDs without introducing new ones.
+Any failure discards the working copy. The independent full lockfile gate
+still rejects pre-existing trust failures. Unrelated findings stay visible
+in the full scan. Neither a repair nor a partial rerun can publish.
+
+For a local proposal use the same scratch root as above.
+
+```bash
+here="$PWD/scripts/fork-release"
+mkdir "$root/baseline"
+(cd "$root/baseline" && bash "$here/replay.sh" v0.11.0)
+python3 -I "$here/repair.py" "$root/baseline/source" "$root/proposal"
+export REPAIR_DIR="$root/proposal"
+export REPAIR_SHA=$(jq -er .candidate "$REPAIR_DIR/repair.json")
+bash "$here/run.sh" v0.11.0 scan "$root/repaired-scan"
+```
+
+The output is a sanitized decision, lockfile patch and incremental commit
+bundle. Every verification job independently reconstructs the parent, then
+checks the repair SHA, parent and changed path before running its gate.
+Only a separate reviewed series can promote a proposed change.
 
 ## Dependency and test triage
 

@@ -36,6 +36,18 @@ git apply --index "$here/offline-fonts-$1.patch"
 git commit -qm 'fix(web): load offline fonts from workspace packages'
 git rev-parse HEAD
 [[ $(git rev-parse HEAD) == "$candidate" ]]
+if [[ -n ${REPAIR_SHA:-} ]]; then
+    bundle=$REPAIR_DIR/repair.bundle
+    [[ $REPAIR_SHA =~ ^[a-f0-9]{40}$ ]]
+    [[ $(git bundle list-heads "$bundle") == "$REPAIR_SHA HEAD" ]]
+    git bundle verify "$bundle"
+    git -c fetch.fsckObjects=true fetch -q --no-tags "$bundle" HEAD
+    [[ $(git rev-parse FETCH_HEAD) == "$REPAIR_SHA" ]]
+    [[ $(git show -s --format=%P FETCH_HEAD) == "$candidate" ]]
+    [[ $(git diff --name-only "$candidate" FETCH_HEAD) == pnpm-lock.yaml ]]
+    git checkout -q --detach "$REPAIR_SHA"
+    echo "Verified lock-only proposal $REPAIR_SHA"
+fi
 git bundle create ../candidate.bundle HEAD "^$base"
 git bundle verify ../candidate.bundle
 [[ -z $(git for-each-ref) ]]
