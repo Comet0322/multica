@@ -2,8 +2,12 @@
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 [[ $1 == v0.11.0 ]] || { echo 'Unreviewed tag. Add a pinned release manifest.'; exit 2; }
-base=cb190810a659c1a61c4a86d9f6ecfc9df4b086d8
-reference=738d386698ca0378053a27135e663dfb07de3a54
+read -r tag base reference candidate < <(python3 -I -c '
+import json, sys
+spec = json.load(open(sys.argv[1]))
+print(*(spec[k] for k in ("tag", "base", "reference", "candidate")))
+' "$here/release.json")
+[[ $tag == "$1" ]]
 export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_TERMINAL_PROMPT=0
 export GIT_AUTHOR_NAME=Multica GIT_AUTHOR_EMAIL=release@example.invalid
 export GIT_COMMITTER_NAME=$GIT_AUTHOR_NAME GIT_COMMITTER_EMAIL=$GIT_AUTHOR_EMAIL
@@ -31,7 +35,7 @@ echo "Reproduced $reference"
 git apply --index "$here/offline-fonts-$1.patch"
 git commit -qm 'fix(web): load offline fonts from workspace packages'
 git rev-parse HEAD
-[[ $(git rev-parse HEAD) == d1ba8a2fe0480b423ef0039731915360ee50856d ]]
+[[ $(git rev-parse HEAD) == "$candidate" ]]
 git bundle create ../candidate.bundle HEAD "^$base"
 git bundle verify ../candidate.bundle
 [[ -z $(git for-each-ref) ]]

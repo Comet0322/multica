@@ -1,8 +1,8 @@
 # Fork acceptance
 
 Use a trusted implementation checkout. Only the reviewed v0.11.0 fixture is enabled.
-The workflow has no release writer or publish option. The exact-branch creation
-trigger is for bootstrap. Remove it when manual dispatch is available on the
+Validation is read-only. The bootstrap push trigger runs only for changes to
+this directory or the workflow on the isolated implementation branch. Remove it when manual dispatch is available on the
 maintained default branch. Run only on ephemeral Linux hosts with Docker. Never
 provide production credentials, local service URLs, or an authenticated Git
 checkout to the candidate. The CLI runs candidate tests on the host.
@@ -45,6 +45,19 @@ Review rule drift before updating hashes. Coverage errors block, including
 Semgrep partial parsing. The C rule set has no applicable files in this fixture.
 Advisory and antivirus databases remain live.
 
+## Known v0.11.0 block
+
+This is a reproducibility fixture. The December 31, 2026 acceptance found 23
+locked entries rejected by the existing trust policy, fresh dependency
+advisories, Semgrep coverage errors and date-sensitive calendar failures.
+These are expected to keep this historical release blocked. There is no
+expected-failure override. A green replay or successful bundle upload alone
+does not authorize publishing. The original storage test failure came from
+the harness's restrictive umask. The private scratch parent now protects
+artifacts while tests use the normal 022 mask.
+
+## Dependency and test triage
+
 The historical dependency upgrades and company overrides replay with the
 series. The lockfile must regenerate without changes and install frozen.
 A separate verification copy uses pnpm 12 to check every existing resolution
@@ -66,3 +79,27 @@ any native-only removals as explicit commits. Preserve shared browser layouts,
 external Postgres and S3-compatible endpoint/path-style tests. The chart is
 unchanged from the reference here. If deploy/helm changes, add kind installation,
 pod readiness and health checks before enabling that tag.
+
+
+## Optional publication
+
+Publishing defaults to off. A manual dispatch must explicitly opt in on
+protected main in Comet0322/multica. A push or a development branch cannot
+start the publisher. Only the publisher gets contents write. It has a
+fresh runner, checks out the trusted publisher and release manifest only,
+and downloads immutable artifacts from the same run attempt. Re-run all
+jobs together if retrying. Partial attempts cannot combine older gates.
+
+All six jobs must succeed. The publisher checks each gate's controller SHA,
+run, attempt, stage, tag, file count, candidate SHA and exit status. It
+also checks the scan, the typed job's bundle digest, the bundle head and
+official tag ancestry. It imports the Git objects into a temporary bare
+repository and never executes candidate files.
+
+The proposed ref names are security/vX.Y.Z for the branch and fork/vX.Y.Z
+for the annotated tag. The existing v0.11.0 branch alone precludes publication.
+Both destinations must be absent. One atomic push with two empty expected
+values enforces create-only updates. The publisher reads back the branch,
+tag object and peeled target, and refuses retries if either ref exists.
+Inspect a readback mismatch manually. Never repair or overwrite a live ref
+as part of a retry. Local unit tests exercise only disposable remotes.
