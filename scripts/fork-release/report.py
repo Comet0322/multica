@@ -34,8 +34,14 @@ def check(raw, name, count):
         require(m and int(m[1]) == (int(os.getenv("SERVER_PACKAGES", "280")) if name == "server" else 1))
         return {"packages": int(m[1]), "findings": 0}
     if name == "text":
-        require(rc == 0 and json.loads((raw / "text-results.json").read_text()) == [])
-        return {"findings": 0}
+        rows = json.loads((raw / "text-results.json").read_text())
+        require(isinstance(rows, list) and rc in (0, 1) and bool(rows) == bool(rc))
+        require(re.search(rf"^credscan_text: {len(rows)} findings$", text, re.M))
+        files = collections.Counter()
+        for row in rows:
+            require(row["rule"] == "CRED-DEFAULT" and row["line"] > 0)
+            files[identifier(row["file"])] += 1
+        return {"findings": len(rows), "files": files, "blocked": len(rows)}
     if name == "clamav":
         def number(field):
             return int(re.search("^" + field + r": (\d+)$", text, re.M)[1])

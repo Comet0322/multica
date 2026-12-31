@@ -88,7 +88,7 @@ class Publisher(unittest.TestCase):
             (directory / "gate.txt").write_text(
                 f"tag=v1.2.3\ncandidate={self.sha}\nstage={stage}\nfiles=0\ncontroller={self.base}\n"
                 f"run=123\nattempt=1\n{digest}  candidate.bundle\nexit=0\n")
-        scan = {"candidate": self.sha, "blocked": [],
+        scan = {"candidate": self.sha, "blocked": [], "excluded": ["gitleaks"],
                 "scanners": {name: {"blocked": 0, "findings": 0} for name in publish.SCANNERS}}
         report = self.root / "gate-scan-1/scan.json"
         report.write_text(json.dumps(scan))
@@ -97,10 +97,14 @@ class Publisher(unittest.TestCase):
             return publish.validate(self.root, self.spec, self.base, "123", "1")
 
         self.assertEqual(verify(), self.bundle.resolve())
-        for key, value in (("blocked", ["semgrep"]), ("candidate", self.base), ("scanners", {})):
+        for key, value in (("blocked", ["semgrep"]), ("candidate", self.base), ("scanners", {}), ("excluded", [])):
             report.write_text(json.dumps({**scan, key: value}))
             with self.assertRaises(ValueError):
                 verify()
+        scanners = {name: value for name, value in scan["scanners"].items() if name != "govulncheck-builder"}
+        report.write_text(json.dumps({**scan, "scanners": scanners}))
+        with self.assertRaisesRegex(ValueError, "Scan coverage"):
+            verify()
         report.write_text(json.dumps(scan))
         gate = self.root / "gate-policy-1/gate.txt"
         clean = gate.read_text()

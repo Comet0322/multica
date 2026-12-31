@@ -5,6 +5,7 @@ import unittest
 from pathlib import Path
 
 import policy
+import publish
 import report
 
 
@@ -18,9 +19,20 @@ class Gates(unittest.TestCase):
         (self.root / "commit").write_text("a")
         (self.root / "semgrep.json").write_text("{}")
         (self.root / "semgrep.exit").write_text("0")
-        self.assertEqual(len(report.report(self.root, "a", 1)["blocked"]), 13)
+        result = report.report(self.root, "a", 1)
+        self.assertEqual(set(result["blocked"]), publish.SCANNERS)
+        self.assertEqual(set(result["scanners"]), publish.SCANNERS)
         with self.assertRaises(ValueError):
             report.report(self.root, "b", 1)
+
+    def test_text_match_reports_finding_without_echoing_values(self):
+        (self.root / "text.exit").write_text("1")
+        (self.root / "text.json").write_text("credscan_text: 1 findings\n")
+        (self.root / "text-results.json").write_text(json.dumps([
+            {"rule": "CRED-DEFAULT", "file": "example.test.ts", "line": 4, "value": "fixture value"}
+        ]))
+        row = report.check(self.root, "text", 1)
+        self.assertEqual(row, {"findings": 1, "files": {"example.test.ts": 1}, "blocked": 1})
 
     def test_new_rule_and_incomplete_coverage(self):
         data = {"version": "1.189.0", "paths": {"scanned": ["file"]}, "skipped_rules": [],

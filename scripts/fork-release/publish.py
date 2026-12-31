@@ -14,7 +14,7 @@ UPSTREAM = "https://github.com/multica-ai/multica.git"
 DESTINATION = f"https://github.com/{REPO}.git"
 MAIN = "refs/heads/main"
 STAGES = ("typed", "database", "frontend", "policy", "web", "scan")
-SCANNERS = {"server", "credscan", "text", "semgrep", "gitlab-c", "gosec", "govulncheck",
+SCANNERS = {"server", "credscan", "text", "semgrep", "gitlab-c", "gosec", "govulncheck", "govulncheck-builder",
             "pnpm-audit", "osv", "trivy", "clamav", "yara"}
 
 
@@ -49,6 +49,7 @@ def validate(root, spec, controller, run, attempt):
             require(lines[7] == f"{digest}  candidate.bundle", "Bundle checksum mismatch")
     report = json.loads((root / f"gate-scan-{attempt}" / "scan.json").read_text())
     require(report["candidate"] == spec["candidate"] and report["blocked"] == []
+            and report["excluded"] == ["gitleaks"]
             and set(report["scanners"]) == SCANNERS, "Scan coverage or candidate mismatch")
     for name, row in report["scanners"].items():
         field = "findings" if name in ("server", "text", "credscan") else "blocked"
