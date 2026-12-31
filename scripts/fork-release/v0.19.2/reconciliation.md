@@ -15,11 +15,11 @@ the profile.
 | `b2c357f9e9` server filesystem, request and integer hardening | Ported applicable helpers and call sites. Changed or deleted call sites with unresolved historical hunks are listed below. |
 | `17071ef123` frontend defaults and fixtures | Carried matching hunks. Auth store and renamed issue fixtures need separate triage. |
 | `c167c46727` built-in DSN and JWT signing input | Upstream server already requires DATABASE_URL. Removed remaining command and test fallbacks, made development JWT signing ephemeral, preserved the published weak-input denylist and production boot guard. |
-| `7b8bd90c47` dependency floors and npm policy | Restored seven days, exotic-source restriction and no downgrade. Carried the Chi, shell-quote and brace-expansion pins. Remaining historical npm updates need graph and provenance verification on the retained workspace. |
+| `7b8bd90c47` dependency floors and npm policy | Restored seven days, exotic-source restriction and no downgrade. Carried Chi, shell-quote, brace-expansion and 27 compatible npm floors. The [per-selector inventory](historical-floors.json) records compatible ranges, superseded or absent resolutions and unresolved parent and peer constraints. The full provenance gate still evaluates the complete regenerated graph. |
 | `47cbec3807` secret fixture spelling | Scanner-only wording excluded by the upgrade procedure. |
 | `a203c3973b` scanner wording | Scanner-only wording excluded by the upgrade procedure. |
 | `a52dfea49f` Go 1.26.11 | Raised the module floor. Upstream backend image already uses the later Go 1.27 series. |
-| `936c1c78a7` Hono and Zod | Restored the Hono floor. Zod's mixed lock resolutions need a supported transaction or reviewed patch. |
+| `936c1c78a7` Hono and Zod | Restored the Hono floor. The Zod override introduced conflicting peer requirements in shadcn and fumadocs, so the replay retains their original resolution branches for further review. |
 | `21ad1d87da` daemon origin and SMTP TLS | Replayed on matching upstream surfaces. |
 | `eea40dab43` Helm security context | Preserved upstream backend capabilities drop and seccomp configuration and ported the other applicable templates. |
 | `484d382d0b` mobile and Helm scanner wording | Native code is removed by the profile. Scanner-only changes excluded by the upgrade procedure. |
@@ -30,10 +30,18 @@ the profile.
 | `738d386698` Weixin and webhook fixtures | Applied matching behavioral hunks. The GitHub handler fixture context diverged. |
 | Offline fonts | Reimplemented with the workspace's local Inter, Geist Mono, JetBrains Mono and Source Serif packages. The font stack test still guards locale fallback ordering. |
 
-The following names identify historical hunks that did not apply verbatim.
-The initial replay report is retained here to surface unresolved equivalence
-work. A matching hunk or a file listed here alone does not establish complete
-historical reconciliation.
+Additional checks on the changed surfaces ported both local HTTP header
+timeouts, capped task sequence narrowing, port and dispatch-limit conversions,
+adopted the validated MCP config read, preserved request context for last-used
+writes and replies, and restored managed jitter and the test self-executable.
+Upstream's identifier parser already checks the int32 bound, the search-index
+cursor already has the database parameter type and the wakeup scan uses a
+bounded constant. The follow-up also removed native-only brand, radius and
+workflow checks, preserving their Web and desktop counterparts.
+
+The following sections record the **initial** failed hunk paths for traceability.
+Some were ported manually or superseded above. They also identify remaining
+individual equivalence and historical dependency-floor checks.
 
 ### `1a6c3af37e`
 

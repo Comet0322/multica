@@ -2,7 +2,7 @@
   "tag": "v0.19.2",
   "base": "88c2c27dfcafa429ed3a039a801a4921a18b630f",
   "reference": "738d386698ca0378053a27135e663dfb07de3a54",
-  "candidate": "622d3baa6a21c51a10cde73579bb6e259751b135",
+  "candidate": "2c828c9a5aff33a45dda6b099be2ee6347b1a34d",
   "steps": [
     {
       "patch": "server-hardening.patch",
@@ -35,6 +35,18 @@
       "message": "test(release): verify retained object storage and remove unreachable fixture defaults",
       "tree": "37e75dcfd7478b70cd6415406d6620aceab8f57e",
       "sha256": "5e48a6ccced23aebe9127d82f8047951a3e6b18dedf35f200226481975e9cc75"
+    },
+    {
+      "patch": "reconcile-changed-surfaces.patch",
+      "message": "fix(release): reconcile changed hardening, offline Web and retained tests",
+      "tree": "0d9f376099ee95334f22df8b908bb1de6cb0ff32",
+      "sha256": "3d2e04c82a5dd12c7cc8c1e2dd4646ad558f1b86cd4b6be8890e8e27481c80fd"
+    },
+    {
+      "patch": "compatible-floors.patch",
+      "message": "fix(deps): carry forward compatible historical dependency floors",
+      "tree": "e301d4d63fae43da9806cc4e5d78dd344fdcb19e",
+      "sha256": "e0232b8880c90085ab22c073d9b18e91fdf3fb610de294390b1368270c7d36c1"
     }
   ]
 }

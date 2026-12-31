@@ -4,6 +4,7 @@ from datetime import datetime, timedelta, timezone
 import json
 import os
 import re
+import subprocess
 
 from repair import Blocked, command, require, version
 
@@ -38,7 +39,9 @@ def select(module, rows):
     installed = {entry[1] for entry in rows}
     require(len(installed) == 1, "multiple installed Go versions")
     old = installed.pop()
-    as_version = lambda value: version(value.removeprefix("go").removeprefix("v"))
+    def as_version(value):
+        return version(value.removeprefix("go").removeprefix("v"))
+
     require(all(re.fullmatch(r"(v|go)\d+\.\d+\.\d+", entry[2]) for entry in rows),
             "Go fix requires a reviewed release")
     fixed = max((entry[2] for entry in rows), key=as_version)
@@ -50,6 +53,13 @@ def select(module, rows):
 
 def ids(findings):
     return {advisory for rows in findings.values() for advisory, _, _ in rows}
+
+
+def release_age(row, metadata):
+    released = datetime.fromisoformat(metadata["Time"].replace("Z", "+00:00"))
+    eligible = released + timedelta(days=7)
+    row["eligible_at"] = eligible.isoformat()
+    require(eligible <= datetime.now(timezone.utc), "Go release too young")
 
 
 def audit_and_update(work, scanner, transactions):
@@ -79,6 +89,14 @@ def audit_and_update(work, scanner, transactions):
                 if module == "stdlib":
                     builder = re.search(r"^FROM golang:(\d+\.\d+\.\d+)-", (work / "Dockerfile").read_text(), re.M)
                     require(builder and version(builder[1]) >= version(fixed[2:]), "container toolchain needs coordinated change")
+                    platform = command(repo, "go", "env", "GOHOSTOS", "GOHOSTARCH").splitlines()
+                    require(len(platform) == 2 and all(re.fullmatch("[a-z0-9]+", part) for part in platform),
+                            "unexpected Go host platform")
+                    toolchain = "v0.0.1-" + fixed + "." + "-".join(platform)
+                    info = json.loads(command(repo, "go", "list", "-m", "-json", "golang.org/toolchain@" + toolchain))
+                    require(info["Path"] == "golang.org/toolchain" and info["Version"] == toolchain,
+                            "Go toolchain provenance mismatch")
+                    release_age(row, info)
                     os.environ["GOTOOLCHAIN"] = fixed
                     require(command(repo, "go", "env", "GOVERSION") == fixed, "Go toolchain mismatch")
                     command(repo, "go", "mod", "edit", "-go=" + fixed[2:])
@@ -86,9 +104,7 @@ def audit_and_update(work, scanner, transactions):
                     info = json.loads(command(repo, "go", "list", "-m", "-json", module + "@" + fixed))
                     require(info["Path"] == module and info["Version"] == fixed and not info.get("Retracted"),
                             "untrusted or retracted Go fix")
-                    eligible = datetime.fromisoformat(info["Time"].replace("Z", "+00:00")) + timedelta(days=7)
-                    row["eligible_at"] = eligible.isoformat()
-                    require(eligible <= datetime.now(timezone.utc), "Go release too young")
+                    release_age(row, info)
                     command(repo, "go", "mod", "download", module + "@" + fixed)
                     command(repo, "go", "get", module + "@" + fixed)
                 after = json.loads(command(repo, "go", "mod", "edit", "-json"))
@@ -115,6 +131,10 @@ def audit_and_update(work, scanner, transactions):
                 command(work, "git", "reset", "--hard", previous)
                 os.environ["GOTOOLCHAIN"] = installed_toolchain
                 row.update(status="rejected", reason=str(exc))
+            except (OSError, ValueError, KeyError, TypeError, subprocess.TimeoutExpired):
+                command(work, "git", "reset", "--hard", previous)
+                os.environ["GOTOOLCHAIN"] = installed_toolchain
+                row.update(status="rejected", reason="missing or invalid Go tool output")
         return {"before": sorted(ids(initial)), "after": sorted(ids(remaining)),
                 "removed": sorted(ids(initial) - ids(remaining))}
     finally:

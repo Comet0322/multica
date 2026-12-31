@@ -25,7 +25,7 @@ class Transactions(TestCase):
             root = Path(tmp)
             def advisory(name, number):
                 return {"module_name": name, "github_advisory_id": f"GHSA-abcd-efgh-000{number}",
-                        "findings": [{"version": "1.0.0"}]}
+                        "findings": [{"version": "1.0.0"}], "patched_versions": ">=1.0.1"}
 
             rows = [advisory(name, i) for i, name in enumerate(("alpha", "beta", "gamma"))]
             revisions = iter(["baseline", "baseline", "baseline", "after-beta", "after-gamma"])

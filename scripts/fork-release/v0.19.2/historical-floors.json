@@ -1,0 +1,646 @@
+[
+  {
+    "selector": "@xmldom/xmldom",
+    "raw": "^0.8.15",
+    "installed": [
+      "0.8.13"
+    ],
+    "paths": [
+      "plist@3.1.0/dependencies"
+    ],
+    "rejected": [],
+    "disposition": "compatible floor"
+  },
+  {
+    "selector": "shell-quote",
+    "raw": "1.11.0",
+    "disposition": "already carried"
+  },
+  {
+    "selector": "minimatch@3>brace-expansion",
+    "raw": "1.1.21",
+    "disposition": "already carried"
+  },
+  {
+    "selector": "minimatch@5>brace-expansion",
+    "raw": "2.1.7",
+    "disposition": "already carried"
+  },
+  {
+    "selector": "minimatch@9>brace-expansion",
+    "raw": "2.1.7",
+    "disposition": "already carried"
+  },
+  {
+    "selector": "minimatch@10>brace-expansion",
+    "raw": "5.0.12",
+    "disposition": "already carried"
+  },
+  {
+    "selector": "@babel/core@>=7.0.0 <7.29.6",
+    "raw": "7.29.6",
+    "installed": [
+      "7.29.0"
+    ],
+    "paths": [
+      "@babel/helper-create-class-features-plugin@7.28.6/dependencies",
+      "@babel/helper-module-transforms@7.28.6/dependencies",
+      "@babel/helper-replace-supers@7.28.6/dependencies",
+      "@babel/plugin-syntax-jsx@7.28.6/dependencies",
+      "@babel/plugin-syntax-typescript@7.28.6/dependencies",
+      "@babel/plugin-transform-modules-commonjs@7.28.6/dependencies",
+      "@babel/plugin-transform-react-jsx-self@7.27.1/dependencies",
+      "@babel/plugin-transform-react-jsx-source@7.27.1/dependencies",
+      "@babel/plugin-transform-typescript@7.28.6/dependencies",
+      "@babel/preset-typescript@7.28.5/dependencies",
+      "@vitejs/plugin-react@5.2.0/dependencies",
+      "react-docgen@8.0.4/dependencies",
+      "shadcn@4.1.0/dependencies"
+    ],
+    "rejected": [],
+    "disposition": "lockfile peer conflict",
+    "peer_conflict": "Overridden peer conflicts with the newer locked Babel Core 7.29.21 in desktop."
+  },
+  {
+    "selector": "@humanfs/node@>=0.16.0 <0.16.8",
+    "raw": "0.16.8",
+    "installed": [
+      "0.16.7"
+    ],
+    "paths": [
+      "eslint@9.39.4/dependencies"
+    ],
+    "rejected": [],
+    "disposition": "compatible floor"
+  },
+  {
+    "selector": "@modelcontextprotocol/sdk@>=1.0.0 <1.32.0",
+    "raw": "1.32.0",
+    "installed": [
+      "1.27.1"
+    ],
+    "paths": [
+      "shadcn@4.1.0/dependencies"
+    ],
+    "rejected": [],
+    "disposition": "compatible floor"
+  },
+  {
+    "selector": "@opentelemetry/core@>=2.0.0 <2.8.0",
+    "raw": "2.8.0",
+    "installed": [
+      "2.2.0",
+      "2.7.0"
+    ],
+    "paths": [
+      "@opentelemetry/exporter-logs-otlp-http@0.208.0/dependencies",
+      "@opentelemetry/otlp-exporter-base@0.208.0/dependencies",
+      "@opentelemetry/otlp-transformer@0.208.0/dependencies",
+      "@opentelemetry/resources@2.2.0/dependencies",
+      "@opentelemetry/resources@2.7.0/dependencies",
+      "@opentelemetry/sdk-logs@0.208.0/dependencies",
+      "@opentelemetry/sdk-metrics@2.2.0/dependencies",
+      "@opentelemetry/sdk-trace-base@2.2.0/dependencies"
+    ],
+    "rejected": [
+      "@opentelemetry/exporter-logs-otlp-http@0.208.0/dependencies 2.2.0",
+      "@opentelemetry/otlp-exporter-base@0.208.0/dependencies 2.2.0",
+      "@opentelemetry/otlp-transformer@0.208.0/dependencies 2.2.0",
+      "@opentelemetry/resources@2.2.0/dependencies 2.2.0",
+      "@opentelemetry/resources@2.7.0/dependencies 2.7.0",
+      "@opentelemetry/sdk-logs@0.208.0/dependencies 2.2.0",
+      "@opentelemetry/sdk-metrics@2.2.0/dependencies 2.2.0",
+      "@opentelemetry/sdk-trace-base@2.2.0/dependencies 2.2.0"
+    ],
+    "disposition": "compatibility review"
+  },
+  {
+    "selector": "@protobufjs/utf8@>=1.0.0 <1.1.1",
+    "raw": "1.1.1",
+    "installed": [
+      "1.1.0"
+    ],
+    "paths": [
+      "protobufjs@7.5.5/dependencies"
+    ],
+    "rejected": [],
+    "disposition": "compatible floor"
+  },
+  {
+    "selector": "@vitest/mocker@>=4.0.0 <4.1.12",
+    "raw": "4.1.12",
+    "installed": [
+      "4.1.0"
+    ],
+    "paths": [
+      "vitest@4.1.0/dependencies"
+    ],
+    "rejected": [
+      "vitest@4.1.0/dependencies 4.1.0"
+    ],
+    "disposition": "compatibility review"
+  },
+  {
+    "selector": "baseline-browser-mapping@>=2.0.0 <2.11.0",
+    "raw": "2.11.0",
+    "installed": [
+      "2.10.9"
+    ],
+    "paths": [
+      "browserslist@4.28.1/dependencies",
+      "next@16.4.5/dependencies"
+    ],
+    "rejected": [],
+    "disposition": "compatible floor"
+  },
+  {
+    "selector": "body-parser@>=2.0.0 <2.4.0",
+    "raw": "2.4.0",
+    "installed": [
+      "2.2.2"
+    ],
+    "paths": [
+      "express@5.2.1/dependencies"
+    ],
+    "rejected": [],
+    "disposition": "compatible floor"
+  },
+  {
+    "selector": "browserslist@>=4.0.0 <4.28.7",
+    "raw": "4.28.7",
+    "installed": [
+      "4.28.1"
+    ],
+    "paths": [
+      "@babel/helper-compilation-targets@7.28.6/dependencies",
+      "@babel/helper-compilation-targets@7.29.17/dependencies",
+      "shadcn@4.1.0/dependencies",
+      "update-browserslist-db@1.2.3/dependencies"
+    ],
+    "rejected": [],
+    "disposition": "compatible floor with mature child",
+    "blocked_path": "shadcn@4.1.0 > browserslist@4.28.7 > node-releases@2.0.72",
+    "resolved_path": "browserslist@4.28.7 > node-releases@2.0.71",
+    "eligible_at": "2026-12-31T10:08:35.769000+00:00"
+  },
+  {
+    "selector": "compression@>=1.0.0 <1.8.2",
+    "raw": "1.8.2",
+    "installed": [],
+    "disposition": "absent or already at the historical floor"
+  },
+  {
+    "selector": "dompurify@>=3.0.0 <3.4.17",
+    "raw": "3.4.17",
+    "installed": [
+      "3.4.0"
+    ],
+    "paths": [
+      "posthog-js@1.369.3/dependencies"
+    ],
+    "rejected": [],
+    "disposition": "compatible floor"
+  },
+  {
+    "selector": "fast-uri@>=3.0.0 <3.1.9",
+    "raw": "3.1.9",
+    "installed": [
+      "3.1.0"
+    ],
+    "paths": [
+      "ajv@8.18.0/dependencies"
+    ],
+    "rejected": [],
+    "disposition": "compatible floor"
+  },
+  {
+    "selector": "fflate@>=0.4.0 <0.4.9",
+    "raw": "0.4.9",
+    "installed": [
+      "0.4.8"
+    ],
+    "paths": [
+      "posthog-js@1.369.3/dependencies"
+    ],
+    "rejected": [],
+    "disposition": "compatible floor"
+  },
+  {
+    "selector": "form-data@>=4.0.0 <4.0.6",
+    "raw": "4.0.6",
+    "installed": [
+      "4.0.5"
+    ],
+    "paths": [
+      "electron-publish@26.8.1/dependencies"
+    ],
+    "rejected": [],
+    "disposition": "compatible floor"
+  },
+  {
+    "selector": "glob@>=10.0.0 <10.5.0",
+    "raw": "10.5.0",
+    "installed": [
+      "10.4.5"
+    ],
+    "paths": [
+      "cacache@19.0.1/dependencies"
+    ],
+    "rejected": [],
+    "disposition": "compatible floor"
+  },
+  {
+    "selector": "image-size@>=2.0.0 <2.0.3",
+    "raw": "2.0.3",
+    "installed": [],
+    "disposition": "absent or already at the historical floor"
+  },
+  {
+    "selector": "ip-address@>=10.0.0 <10.7.4",
+    "raw": "10.7.4",
+    "installed": [
+      "10.1.0"
+    ],
+    "paths": [
+      "express-rate-limit@8.3.1/dependencies",
+      "socks@2.8.7/dependencies"
+    ],
+    "rejected": [
+      "express-rate-limit@8.3.1/dependencies 10.1.0"
+    ],
+    "disposition": "compatibility review"
+  },
+  {
+    "selector": "js-yaml@>=4.0.0 <4.3.2",
+    "raw": "4.3.2",
+    "installed": [
+      "4.1.1"
+    ],
+    "paths": [
+      "@eslint/eslintrc@3.3.5/dependencies",
+      "app-builder-lib@26.8.1/dependencies",
+      "builder-util@26.8.1/dependencies",
+      "cosmiconfig@9.0.1/dependencies",
+      "dmg-builder@26.8.1/dependencies",
+      "electron-updater@6.8.3/dependencies"
+    ],
+    "rejected": [],
+    "disposition": "compatible floor"
+  },
+  {
+    "selector": "linkify-it@>=5.0.0 <5.0.2",
+    "raw": "5.0.2",
+    "installed": [
+      "5.0.0"
+    ],
+    "paths": [
+      "packages/ui/dependencies"
+    ],
+    "rejected": [],
+    "disposition": "compatible floor"
+  },
+  {
+    "selector": "mermaid@>=11.0.0 <11.16.1",
+    "raw": "11.16.1",
+    "installed": [
+      "11.14.0"
+    ],
+    "paths": [
+      "packages/views/dependencies"
+    ],
+    "rejected": [],
+    "disposition": "compatible floor"
+  },
+  {
+    "selector": "path-to-regexp@>=8.0.0 <8.4.0",
+    "raw": "8.4.0",
+    "installed": [
+      "8.3.0"
+    ],
+    "paths": [
+      "router@2.2.0/dependencies"
+    ],
+    "rejected": [],
+    "disposition": "compatible floor"
+  },
+  {
+    "selector": "picomatch@>=2.0.0 <2.3.2",
+    "raw": "2.3.2",
+    "installed": [
+      "2.3.1"
+    ],
+    "paths": [
+      "micromatch@4.0.8/dependencies"
+    ],
+    "rejected": [],
+    "disposition": "compatible floor"
+  },
+  {
+    "selector": "picomatch@>=4.0.0 <4.0.4",
+    "raw": "4.0.4",
+    "installed": [
+      "4.0.3"
+    ],
+    "paths": [
+      "fdir@6.5.0/optionalDependencies",
+      "tinyglobby@0.2.15/dependencies",
+      "vitest@4.1.0/dependencies"
+    ],
+    "rejected": [],
+    "disposition": "lockfile peer conflict",
+    "peer_conflict": "Overridden fdir peer conflicts with the 4.0.5 and 4.0.7 resolutions in knip and Vite."
+  },
+  {
+    "selector": "postcss-selector-parser@>=6.0.0 <6.1.5",
+    "raw": "6.1.5",
+    "installed": [],
+    "disposition": "absent or already at the historical floor"
+  },
+  {
+    "selector": "postcss-selector-parser@>=7.0.0 <7.1.6",
+    "raw": "7.1.6",
+    "installed": [
+      "7.1.1"
+    ],
+    "paths": [
+      "shadcn@4.1.0/dependencies"
+    ],
+    "rejected": [],
+    "disposition": "compatible floor"
+  },
+  {
+    "selector": "protobufjs@>=7.0.0 <7.6.5",
+    "raw": "7.6.5",
+    "installed": [
+      "7.5.5"
+    ],
+    "paths": [
+      "@opentelemetry/otlp-transformer@0.208.0/dependencies"
+    ],
+    "rejected": [],
+    "disposition": "compatible floor"
+  },
+  {
+    "selector": "proxy-addr@>=2.0.0 <2.0.8",
+    "raw": "2.0.8",
+    "installed": [],
+    "disposition": "absent or already at the historical floor"
+  },
+  {
+    "selector": "qs@>=6.0.0 <6.16.1",
+    "raw": "6.16.1",
+    "installed": [
+      "6.15.0"
+    ],
+    "paths": [
+      "body-parser@2.2.2/dependencies",
+      "express@5.2.1/dependencies"
+    ],
+    "rejected": [],
+    "disposition": "compatible floor"
+  },
+  {
+    "selector": "react-router@>=7.0.0 <7.18.2",
+    "raw": "7.18.2",
+    "installed": [
+      "7.14.0"
+    ],
+    "paths": [
+      "fumadocs-core@16.17.8/optionalDependencies",
+      "react-router-dom@7.14.0/dependencies"
+    ],
+    "rejected": [
+      "react-router-dom@7.14.0/dependencies 7.14.0"
+    ],
+    "disposition": "compatibility review"
+  },
+  {
+    "selector": "smol-toml@>=1.0.0 <1.9.0",
+    "raw": "1.9.0",
+    "installed": [
+      "1.8.0"
+    ],
+    "paths": [
+      "knip@6.32.2/dependencies"
+    ],
+    "rejected": [],
+    "disposition": "compatible floor"
+  },
+  {
+    "selector": "source-map-js@>=1.0.0 <1.2.2",
+    "raw": "1.2.2",
+    "installed": [
+      "1.2.1"
+    ],
+    "paths": [
+      "@tailwindcss/node@4.2.2/dependencies",
+      "css-tree@3.2.1/dependencies",
+      "postcss@8.5.26/dependencies"
+    ],
+    "rejected": [],
+    "disposition": "compatible floor"
+  },
+  {
+    "selector": "tar@>=7.0.0 <7.5.21",
+    "raw": "7.5.21",
+    "installed": [],
+    "disposition": "absent or already at the historical floor"
+  },
+  {
+    "selector": "turbo@>=2.0.0 <2.9.14",
+    "raw": "2.9.14",
+    "installed": [],
+    "disposition": "absent or already at the historical floor"
+  },
+  {
+    "selector": "undici@>=7.0.0 <7.30.1",
+    "raw": "7.30.1",
+    "installed": [
+      "7.24.5"
+    ],
+    "paths": [
+      "@electron/get@5.1.0/optionalDependencies",
+      "jsdom@29.0.1/dependencies"
+    ],
+    "rejected": [],
+    "disposition": "compatible floor"
+  },
+  {
+    "selector": "vitest@>=4.0.0 <4.1.12",
+    "raw": "4.1.12",
+    "installed": [
+      "4.1.0"
+    ],
+    "paths": [
+      "apps/collab/devDependencies",
+      "apps/desktop/devDependencies",
+      "apps/docs/devDependencies",
+      "apps/web/devDependencies",
+      "packages/core/devDependencies",
+      "packages/ee/devDependencies",
+      "packages/ui/devDependencies",
+      "packages/views/devDependencies"
+    ],
+    "rejected": [],
+    "disposition": "compatible floor"
+  },
+  {
+    "selector": "ws@>=7.0.0 <7.5.11",
+    "raw": "7.5.11",
+    "installed": [],
+    "disposition": "absent or already at the historical floor"
+  },
+  {
+    "selector": "zod@>=4.0.0 <4.6.6",
+    "raw": "4.6.6",
+    "installed": [
+      "4.3.6"
+    ],
+    "paths": [
+      "apps/desktop/dependencies",
+      "apps/web/dependencies",
+      "fumadocs-core@16.17.8/optionalDependencies",
+      "packages/core/dependencies",
+      "packages/ee/dependencies"
+    ],
+    "rejected": [],
+    "disposition": "lockfile peer conflict",
+    "peer_conflict": "Overridden peers in shadcn and fumadocs conflict with their existing Zod 3 and 4 resolutions."
+  },
+  {
+    "selector": "katex",
+    "raw": "0.18.2",
+    "installed": [
+      "0.16.45"
+    ],
+    "paths": [
+      "mermaid@11.14.0/dependencies",
+      "micromark-extension-math@3.1.0/dependencies",
+      "packages/ui/dependencies",
+      "packages/views/dependencies",
+      "rehype-katex@7.0.1/dependencies"
+    ],
+    "rejected": [
+      "mermaid@11.14.0/dependencies ^0.16.25",
+      "micromark-extension-math@3.1.0/dependencies ^0.16.0",
+      "packages/ui/dependencies ^0.16.45",
+      "packages/views/dependencies ^0.16.45",
+      "rehype-katex@7.0.1/dependencies ^0.16.0"
+    ],
+    "disposition": "compatibility review"
+  },
+  {
+    "selector": "vite",
+    "raw": "8.1.6",
+    "installed": [
+      "8.1.7"
+    ],
+    "disposition": "absent or already at the historical floor"
+  },
+  {
+    "selector": "electron-builder-squirrel-windows",
+    "raw": "26.18.0",
+    "installed": [
+      "26.8.1"
+    ],
+    "paths": [
+      "app-builder-lib@26.8.1/dependencies"
+    ],
+    "rejected": [
+      "app-builder-lib@26.8.1/dependencies 26.8.1"
+    ],
+    "disposition": "compatibility review"
+  },
+  {
+    "selector": "tmp",
+    "raw": "0.2.7",
+    "installed": [
+      "0.2.5"
+    ],
+    "paths": [
+      "tmp-promise@3.0.3/dependencies"
+    ],
+    "rejected": [],
+    "disposition": "compatible floor"
+  },
+  {
+    "selector": "decode-uri-component",
+    "raw": "0.5.1",
+    "installed": [],
+    "disposition": "absent or already at the historical floor"
+  },
+  {
+    "selector": "shadcn>zod",
+    "raw": "4.6.6",
+    "disposition": "parent-specific review"
+  },
+  {
+    "selector": "semver@>=6.0.0 <6.3.2",
+    "raw": "6.3.2",
+    "installed": [
+      "6.3.1"
+    ],
+    "paths": [
+      "@babel/core@7.29.0/dependencies",
+      "@babel/core@7.29.21/dependencies",
+      "@babel/helper-compilation-targets@7.28.6/dependencies",
+      "@babel/helper-compilation-targets@7.29.17/dependencies",
+      "@babel/helper-create-class-features-plugin@7.28.6/dependencies",
+      "@electron/get@3.1.0/dependencies",
+      "eslint-plugin-react@7.37.5/dependencies",
+      "node-exports-info@1.6.0/dependencies"
+    ],
+    "rejected": [],
+    "disposition": "compatible floor"
+  },
+  {
+    "selector": "@hono/node-server",
+    "raw": "2.1.6",
+    "installed": [
+      "1.19.11"
+    ],
+    "paths": [
+      "@modelcontextprotocol/sdk@1.27.1/dependencies"
+    ],
+    "rejected": [
+      "@modelcontextprotocol/sdk@1.27.1/dependencies ^1.19.9"
+    ],
+    "disposition": "compatibility review"
+  },
+  {
+    "selector": "semver@>=5.0.0 <5.7.3",
+    "raw": "5.7.3",
+    "installed": [
+      "5.7.2"
+    ],
+    "paths": [
+      "tiny-async-pool@1.3.0/dependencies"
+    ],
+    "rejected": [],
+    "disposition": "compatible floor"
+  },
+  {
+    "selector": "ws@>=8.0.0 <8.22.2",
+    "raw": "8.22.2",
+    "installed": [],
+    "disposition": "absent or already at the historical floor"
+  },
+  {
+    "selector": "@testing-library/user-event@14.6.10",
+    "raw": "14.6.9",
+    "installed": [
+      "14.6.10"
+    ],
+    "disposition": "absent or already at the historical floor"
+  },
+  {
+    "selector": "hono@>=4.0.0 <4.13.16",
+    "raw": "4.13.16",
+    "disposition": "already carried"
+  },
+  {
+    "selector": "node-forge@>=1.0.0 <1.4.3",
+    "raw": "1.4.3",
+    "disposition": "already carried"
+  }
+]

@@ -4,7 +4,7 @@ set -euo pipefail
 umask 077
 here=$(cd "$(dirname "$0")" && pwd)
 [[ $# == 3 && ( $1 == v0.11.0 || $1 == v0.19.2 ) ]] || { echo "Expected reviewed tag, stage, fresh directory"; exit 2; }
-case "$2" in typed|database|frontend|policy|web|scan) ;; *) exit 2;; esac
+case "$2" in typed|database|frontend|policy|web|storage|scan) ;; *) exit 2;; esac
 mkdir -- "$3"
 cd -- "$3"
 # The parent is private. Preserve the application's normal upload file modes.
@@ -46,12 +46,14 @@ case "$2" in
         ;;
     database)
         phase=postgres-and-tests
+        if [[ $1 == v0.19.2 ]]; then export FORK_UPGRADE_DB=1; fi
         bash "$here/database.sh" > database.log 2>&1 || {
             grep -E '^FAIL[[:space:]]+github.com/multica-ai/multica/server/[[:alnum:]_/-]+' database.log |
                 awk '{print $2}' >>evidence/gate.txt || true
             sed -nE 's/^--- FAIL: (Test[A-Za-z0-9_]+).*/\1/p' database.log | sort -u >>evidence/gate.txt
             echo "Migration or Go tests failed"; exit 1
         }
+        echo "PostgreSQL migration and server tests passed" >>evidence/gate.txt
         ;;
     policy)
         phase=lock-verification
@@ -84,12 +86,19 @@ case "$2" in
             -f source/Dockerfile.web source >offline.log 2>&1
         echo 'offline Web build passed' >>evidence/gate.txt
         if [[ $1 == v0.19.2 ]]; then
-            phase=isolated-storage-and-kind
+            phase=kind-and-external-postgresql
             bash "$here/upgrade.sh" "$web_image" >upgrade.log 2>&1 || {
-                echo 'Kind or storage compatibility failed. Inspect private stage logs.'; exit 1
+                echo 'Kind or external PostgreSQL failed. Inspect private stage logs.'; exit 1
             }
             tail -1 upgrade.log >>evidence/gate.txt
         fi
+        ;;
+    storage)
+        phase=external-minio
+        bash "$here/storage.sh" >storage.log 2>&1 || {
+            echo 'MinIO fixture or compatibility test failed. Inspect private stage logs.'; exit 1
+        }
+        tail -1 storage.log >>evidence/gate.txt
         ;;
     scan)
         phase=scanner-install

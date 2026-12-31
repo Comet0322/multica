@@ -84,7 +84,7 @@ class Repairs(unittest.TestCase):
             try:
                 run("git", "init", "-q")
                 (project / "package.json").write_text(json.dumps({"name": "fixture", "private": True,
-                    "packageManager": "pnpm@10.28.2", "dependencies": {"dry-leaf": "catalog:"}}))
+                    "packageManager": "pnpm@10.28.2", "dependencies": {"dry-leaf": "1.0.0" if scenario == "direct" else "catalog:"}}))
                 (project / ".gitignore").write_text("node_modules/\n")
                 (project / ".npmrc").write_text("min-release-age=7\n")
                 workspace = project / "pnpm-workspace.yaml"
@@ -92,6 +92,11 @@ class Repairs(unittest.TestCase):
                                      "trustPolicy: no-downgrade\nblockExoticSubdeps: true\ncatalog:\n  dry-leaf: 1.0.0\n")
                 run("pnpm", "install", "--ignore-scripts", "--lockfile-only", "--no-frozen-lockfile")
                 workspace.write_text(workspace.read_text().replace("dry-leaf: 1.0.0", "dry-leaf: ^1.0.0"))
+                if scenario == "direct":
+                    manifest = project / "package.json"
+                    data = json.loads(manifest.read_text())
+                    data["dependencies"]["dry-leaf"] = "^1.0.0"
+                    manifest.write_text(json.dumps(data))
                 lock = project / "pnpm-lock.yaml"
                 lock.write_text(lock.read_text().replace("specifier: 1.0.0", "specifier: ^1.0.0"))
                 run("git", "add", ".")
@@ -105,7 +110,7 @@ class Repairs(unittest.TestCase):
                 self.assertFalse(run("git", "status", "--porcelain"))
                 self.assertTrue((out / "repair.json").exists(), result.stderr)
                 evidence = json.loads((out / "repair.json").read_text())
-                if scenario == "positive":
+                if scenario in ("positive", "direct"):
                     self.assertEqual(result.returncode, 0, evidence)
                     self.assertEqual(server.audits, 2)
                     self.assertEqual(evidence["cleared"], ["GHSA-test-1234-abcd"])
@@ -126,6 +131,9 @@ class Repairs(unittest.TestCase):
 
     def test_real_pnpm_repairs_catalog(self):
         self.check("positive")
+
+    def test_real_pnpm_repairs_plain_manifest(self):
+        self.check("direct")
 
     def test_uncleared_advisory_discards_patch(self):
         self.check("uncleared")

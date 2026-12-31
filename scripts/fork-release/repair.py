@@ -190,12 +190,15 @@ def update(repo, root, evidence, name, initial):
     importers = paths(before, name)
     coordinates = []
     transitive = {}
+    constraints = set()
     evidence["paths"] = [f"{owner}/{section}" for owner, section, _ in importers]
     for _, _, entry in importers:
         spec = entry["specifier"]
         if spec == "catalog:":
             require(name in catalog and config["catalog"][name] == catalog[name]["specifier"], "catalog mismatch")
             spec = catalog[name]["specifier"]
+        constraints.add(spec)
+        evidence["constraints"] = sorted(constraints)
         selected = select({name: {"specifier": spec, "version": entry["version"].split("(")[0]}}, initial)
         coordinates.append(selected)
     if not importers:
@@ -225,13 +228,16 @@ def update(repo, root, evidence, name, initial):
                 require(meta["name"] == pkg and meta["version"] == revision, "parent registry version mismatch")
                 spec = meta.get(section, {}).get(name)
                 require(isinstance(spec, str), "parent constraint missing")
+                parent_integrity = before["packages"].get(parent, {}).get("resolution", {}).get("integrity")
+                require(parent_integrity and meta["dist"]["integrity"] == parent_integrity, "parent integrity mismatch")
                 transitive[edge] = spec
+                constraints.add(spec)
+                evidence["constraints"] = sorted(constraints)
                 coordinates.append(select({name: {"specifier": spec, "version": deps[name].split("(")[0]}}, initial))
     require(coordinates, "no supported dependency path")
     require(all(row == coordinates[0] for row in coordinates), "multiple direct resolutions require review")
     _, old, target, ids = coordinates[0]
-    evidence.update(package=name, previous=old, fixed=target, advisories=ids,
-                    constraints=sorted({entry["specifier"] for _, _, entry in importers} | set(transitive.values())))
+    evidence.update(package=name, previous=old, fixed=target, advisories=ids)
     evidence["phase"] = "metadata"
     metadata = json.loads(command(repo, "npm", "view", name + "@" + target, "--json"))
     integrity = check_metadata(metadata, name, target, evidence)
@@ -276,12 +282,18 @@ def propose(repo, output, allow_unchanged=False):
                 remaining = initial
                 transactions = []
                 evidence["transactions"] = transactions
+                for row in initial:
+                    require(re.fullmatch(r"(?:@[a-z0-9][a-z0-9._-]*/)?[a-z0-9][a-z0-9._-]*", row["module_name"])
+                            and all(re.fullmatch(r"[a-zA-Z0-9.+_-]{1,90}", item["version"]) for item in row["findings"]),
+                            "unexpected audit package coordinates")
                 for name in sorted({row["module_name"] for row in initial}):
                     hits = [row for row in remaining if row["module_name"] == name]
                     if not hits:
                         continue
                     transaction = {"package": name, "phase": "selection", "advisories": sorted(audit_ids(hits)),
-                                   "installed": sorted({finding["version"] for row in hits for finding in row["findings"]})}
+                                   "installed": sorted({finding["version"] for row in hits for finding in row["findings"]}),
+                                   "fixed_ranges": sorted({row["patched_versions"] for row in hits
+                                                           if re.fullmatch(r"[0-9.vx~^<>=|* -]{1,100}", row["patched_versions"])})}
                     transactions.append(transaction)
                     previous = command(work, "git", "rev-parse", "HEAD")
                     try:
@@ -309,6 +321,8 @@ def propose(repo, output, allow_unchanged=False):
                         evidence["go"] = audit_and_update(work, scanner, transactions)
                     except Blocked as exc:
                         evidence["go"] = {"blocked": str(exc)}
+                    except (OSError, ValueError, KeyError, TypeError, subprocess.TimeoutExpired):
+                        evidence["go"] = {"blocked": "missing or invalid Go scanner output"}
                 candidate = command(work, "git", "rev-parse", "HEAD")
                 if candidate != base:
                     command(work, "git", "bundle", "create", root / "repair.bundle", "HEAD", "^" + base)

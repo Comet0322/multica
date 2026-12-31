@@ -34,7 +34,7 @@ removed. A fixed commit identity and timestamp make the final SHA reproducible.
 The bundle is incremental relative to the official base. Verify with
 `git bundle verify` in a repository with that base, then check
 `git bundle list-heads` against the reported candidate. A bundle alone says
-nothing about acceptance. All six jobs must pass for the same SHA and run.
+nothing about acceptance. All applicable jobs must pass for the same SHA and run.
 
 The reference is a separate detached worktree. The pinned reference's Go
 credscan matches the installed scanner and includes test packages. Step 3
@@ -99,7 +99,9 @@ bash "$here/run.sh" v0.11.0 scan "$root/repaired-scan"
 The output is a sanitized decision, lockfile patch and incremental commit
 bundle. Every verification job independently reconstructs the parent, then
 checks the repair SHA, linear ancestry and per-transaction changed paths before running its gate.
-Only a separate reviewed series can promote a proposed change.
+Only a separate reviewed series can promote a proposed change. The v0.19.2
+workflow also checks preserved PostgreSQL data after historical migrations,
+kind readiness with external PostgreSQL, and pre-upgrade objects in MinIO.
 
 ## Dependency and test triage
 

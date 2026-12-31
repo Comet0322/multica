@@ -34,8 +34,10 @@ def scan(tree, source, cache):
         aliases = [[v["id"], *v.get("aliases", [])] for v in hits]
         require(bool(output.returncode) == bool(findings), "inconsistent OSV status")
     elif source == "trivy":
-        report = json.loads(command(tree, "docker", "run", "--rm", "-v", f"{tree}:/src:ro",
-            "-v", f"{cache}:/root/.cache", TRIVY, "fs", "--scanners", "vuln", "--format", "json",
+        cache.mkdir(exist_ok=True)
+        report = json.loads(command(tree, "docker", "run", "--rm",
+            "--user", f"{os.getuid()}:{os.getgid()}", "-v", f"{tree}:/src:ro",
+            "-v", f"{cache}:/cache", TRIVY, "--cache-dir", "/cache", "fs", "--scanners", "vuln", "--format", "json",
             "--output", "/dev/stdout", "/src"))
         require(set(LOCKS) <= {result["Target"] for result in report["Results"]}, "Trivy lockfile coverage incomplete")
         findings = {v["VulnerabilityID"] for result in report["Results"] for v in result.get("Vulnerabilities", [])}

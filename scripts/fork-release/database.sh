@@ -11,6 +11,17 @@ done
 addr=$(docker port "$id" 5432/tcp)
 export DATABASE_URL="postgres://multica:$POSTGRES_PASSWORD@$addr/multica?sslmode=disable"
 unset POSTGRES_PASSWORD
+if [[ ${FORK_UPGRADE_DB:-} == 1 ]]; then
+    (cd reference/server && go run ./cmd/migrate up)
+    docker exec "$id" psql -U multica -v ON_ERROR_STOP=1 -c \
+        "INSERT INTO \"user\" (name, email) VALUES ('Historical test user', 'upgrade-fixture@example.invalid');"
+fi
 cd source/server
 go run ./cmd/migrate up
+if [[ ${FORK_UPGRADE_DB:-} == 1 ]]; then
+    [[ $(docker exec "$id" psql -U multica -Atc \
+        "SELECT name FROM \"user\" WHERE email = 'upgrade-fixture@example.invalid'") == 'Historical test user' ]]
+    docker exec "$id" psql -U multica -v ON_ERROR_STOP=1 -c \
+        "DELETE FROM \"user\" WHERE email = 'upgrade-fixture@example.invalid';"
+fi
 go test -p 4 ./...

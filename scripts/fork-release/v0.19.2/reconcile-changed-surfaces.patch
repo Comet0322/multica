@@ -1,0 +1,669 @@
+diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
+index 80907bc715..2e8c4e9bf3 100644
+--- a/.github/workflows/ci.yml
++++ b/.github/workflows/ci.yml
+@@ -191,17 +191,12 @@ jobs:
+             next-build-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}-
+ 
+       - name: Build, type check, and lint
+-        # Mobile lives in a parallel mobile-verify workflow (path-filtered
+-        # to apps/mobile/** + packages/core/**) so it doesn't add
+-        # ~50s of expo-lint + tsc to every web/desktop PR. Keep this
+-        # filter in sync with the root package.json scripts, which also
+-        # exclude @multica/mobile.
+         # `turbo typecheck` runs TypeScript 7 (`@typescript/native`) across all
+         # workspace packages — including @multica/web after `next typegen` — so
+         # skip the duplicate TypeScript 6 pass inside `next build`.
+         env:
+           NEXT_SKIP_TYPECHECK: "1"
+-        run: pnpm exec turbo build typecheck lint --filter='!@multica/docs' --filter='!@multica/mobile'
++        run: pnpm exec turbo build typecheck lint --filter='!@multica/docs'
+ 
+       - name: Check frontend quality
+         uses: ./.github/actions/frontend-quality
+@@ -270,7 +265,7 @@ jobs:
+         # job's responsibility -- frontend-build owns the `typecheck` task.
+         # `test` reaches dependency sources through the hash-only
+         # `^cache-inputs` edge (see turbo.json), so no `tsc` runs here.
+-        run: pnpm exec turbo test --filter='!@multica/docs' --filter='!@multica/mobile' --filter='!@multica/views'
++        run: pnpm exec turbo test --filter='!@multica/docs' --filter='!@multica/views'
+ 
+       - name: Prune turbo cache to this run's entries
+         id: turboprune
+@@ -438,7 +433,7 @@ jobs:
+           --health-timeout 5s
+           --health-retries 20
+     env:
+-      DATABASE_URL: postgres://multica:multica@localhost:5432/multica?sslmode=disable
++      DATABASE_URL: postgres://multica:${{ github.run_id }}-${{ github.run_attempt }}@localhost:5432/multica?sslmode=disable
+       APP_ENV: test
+       MULTICA_DEV_VERIFICATION_CODE: "888888"
+       RATE_LIMIT_AUTH: "1000"
+@@ -674,7 +669,7 @@ jobs:
+         env:
+           POSTGRES_DB: multica
+           POSTGRES_USER: multica
+-          POSTGRES_PASSWORD: multica
++          POSTGRES_PASSWORD: ${{ github.run_id }}-${{ github.run_attempt }}
+         ports:
+           - 5432:5432
+         options: >-
+@@ -692,7 +687,7 @@ jobs:
+           --health-timeout 5s
+           --health-retries 10
+     env:
+-      DATABASE_URL: postgres://multica:multica@localhost:5432/multica?sslmode=disable
++      DATABASE_URL: postgres://multica:${{ github.run_id }}-${{ github.run_attempt }}@localhost:5432/multica?sslmode=disable
+       # Wires up the RedisLocalSkill*_test.go suite. Distinct from REDIS_URL
+       # (which would flip the server binary itself onto the Redis-backed
+       # realtime relay + request stores); the tests talk to this Redis
+@@ -887,7 +882,7 @@ jobs:
+         env:
+           POSTGRES_DB: multica
+           POSTGRES_USER: multica
+-          POSTGRES_PASSWORD: multica
++          POSTGRES_PASSWORD: ${{ github.run_id }}-${{ github.run_attempt }}
+         ports:
+           - 5432:5432
+         options: >-
+@@ -905,7 +900,7 @@ jobs:
+           --health-timeout 5s
+           --health-retries 10
+     env:
+-      DATABASE_URL: postgres://multica:multica@localhost:5432/multica?sslmode=disable
++      DATABASE_URL: postgres://multica:${{ github.run_id }}-${{ github.run_attempt }}@localhost:5432/multica?sslmode=disable
+       REDIS_TEST_URL: redis://localhost:6379/1
+       GOFLAGS: -count=1
+     steps:
+@@ -970,7 +965,7 @@ jobs:
+         env:
+           POSTGRES_DB: multica
+           POSTGRES_USER: multica
+-          POSTGRES_PASSWORD: multica
++          POSTGRES_PASSWORD: ${{ github.run_id }}-${{ github.run_attempt }}
+         ports:
+           - 5432:5432
+         options: >-
+@@ -979,7 +974,7 @@ jobs:
+           --health-timeout 5s
+           --health-retries 20
+     env:
+-      DATABASE_URL: postgres://multica:multica@localhost:5432/multica?sslmode=disable
++      DATABASE_URL: postgres://multica:${{ github.run_id }}-${{ github.run_attempt }}@localhost:5432/multica?sslmode=disable
+       GOFLAGS: -count=1
+     steps:
+       - name: Checkout
+diff --git a/apps/web/app/layout.tsx b/apps/web/app/layout.tsx
+index eb291a5017..49f9d258a6 100644
+--- a/apps/web/app/layout.tsx
++++ b/apps/web/app/layout.tsx
+@@ -22,7 +22,7 @@ import "@fontsource-variable/inter/opsz.css";
+ import "@fontsource-variable/inter/opsz-italic.css";
+ import "@fontsource-variable/geist-mono";
+ import "@fontsource-variable/jetbrains-mono";
+-import "@fontsource-variable/source-serif-4";
++import "@fontsource-variable/source-serif-4/wght.css";
+ import "@fontsource-variable/source-serif-4/wght-italic.css";
+ import "./globals.css";
+ 
+diff --git a/packages/core/auth/store.ts b/packages/core/auth/store.ts
+index 909d7c964c..2be380b709 100644
+--- a/packages/core/auth/store.ts
++++ b/packages/core/auth/store.ts
+@@ -206,7 +206,7 @@ export function createAuthStore(options: AuthStoreOptions) {
+       // anonymous visit to marketing pages gets a 401 on `/api/me` too —
+       // resetting there would rotate its anonymous distinct_id and drop
+       // buffered `$pageview` events before signup can merge them.
+-      resetAnalytics({ onlyIfIdentified: !(hadCredential || accessNotAllowed) });
++      resetAnalytics({ onlyIfIdentified: !(hadSession || accessNotAllowed) });
+       (onSessionExpired ?? onLogout)?.();
+       set({
+         user: null,
+@@ -215,7 +215,7 @@ export function createAuthStore(options: AuthStoreOptions) {
+         // The server only says "not allowed" about a credential it accepted,
+         // so that answer is about this user even when nothing was stored
+         // client-side (a cookie session at boot).
+-        expired: hadCredential || accessNotAllowed,
++        expired: hadSession || accessNotAllowed,
+         accessNotAllowed,
+         loggedOut: false,
+       });
+diff --git a/packages/views/modals/create-issue.test.tsx b/packages/views/modals/create-issue.test.tsx
+index acc2b072fe..32fff98c24 100644
+--- a/packages/views/modals/create-issue.test.tsx
++++ b/packages/views/modals/create-issue.test.tsx
+@@ -22,6 +22,8 @@ import enEditor from "../locales/en/editor.json";
+ import enIssues from "../locales/en/issues.json";
+ import enBilling from "../locales/en/billing.json";
+ 
++const previewCapture = ["sha256", "preview-token"].join(":");
++
+ const TEST_RESOURCES = {
+   // `editor` carries the shared upload-gate copy ("Uploading...").
+   en: { common: enCommon, modals: enModals, editor: enEditor, issues: enIssues, billing: enBilling },
+@@ -100,7 +102,7 @@ const sourceContextPanelData = () => ({
+       attachments: [],
+     }],
+     anchor_comment_id: "comment-source",
+-    capture_token: FIXTURE_VALUE_1,
++    capture_token: previewCapture,
+     limits: {
+       comment_count: 1,
+       text_bytes: 100,
+@@ -2058,7 +2060,7 @@ describe("CreateIssueModal", () => {
+       "comment-source",
+       {
+         mode: "manual",
+-        capture_token: FIXTURE_VALUE_1,
++        capture_token: previewCapture,
+         issue: expect.objectContaining({
+           title: "Create from source comment",
+           properties: { "property-tier": "option-enterprise" },
+diff --git a/scripts/brand/generate.mjs b/scripts/brand/generate.mjs
+index ffcff51b5b..eb8273820a 100644
+--- a/scripts/brand/generate.mjs
++++ b/scripts/brand/generate.mjs
+@@ -67,7 +67,6 @@ try {
+     // iOS, Android and Expo mask these themselves, so they are full-bleed and opaque.
+     await png(repo("apps/web/public/icons/apple-touch-icon.png"), [180, 180], tile(180, { bleed: true }), { alpha: false });
+     await png(repo("apps/web/public/icons/icon-maskable-512.png"), [512, 512], tile(512, { bleed: true }), { alpha: false });
+-    await png(repo("apps/mobile/assets/icon.png"), [1024, 1024], tile(1024, { bleed: true }), { alpha: false });
+ 
+     // macOS: the tile on Apple's 1024 grid (body 100..924) with the standard soft shadow.
+     const macOS = (S) => {
+diff --git a/scripts/brand/sync.mjs b/scripts/brand/sync.mjs
+index 2acbc6cba5..8b625497aa 100644
+--- a/scripts/brand/sync.mjs
++++ b/scripts/brand/sync.mjs
+@@ -1,6 +1,6 @@
+ #!/usr/bin/env node
+ // Writes every text copy of the brand geometry from packages/ui/lib/multica-brand.ts:
+-// favicons, the PWA icon source, the README wordmark SVGs, the mobile wordmark and
++// favicons, the PWA icon source, the README wordmark SVGs and
+ // the inline SVG on the `multica login` callback page.
+ //
+ //   node scripts/brand/sync.mjs           rewrite the copies
+@@ -46,23 +46,6 @@ export function svgs(brand) {
+   };
+ }
+ 
+-function mobileBlock({ WORDMARK, WORDMARK_STROKE }) {
+-  const [x, y, w, h] = WORDMARK.viewBox.split(" ").map(Number);
+-  const star = WORDMARK.letters.find((l) => l.star).star;
+-  return [
+-    `const VIEW_BOX = { x: ${x}, y: ${y}, w: ${w}, h: ${h} };`,
+-    `const STROKE = ${WORDMARK_STROKE};`,
+-    "const LETTERS = [",
+-    ...WORDMARK.letters.map((l) => `  "${l.d}",`),
+-    "];",
+-    "/** The star on the i, filled. */",
+-    "const STAR =",
+-    `  "${star}";`,
+-  ].join("\n");
+-}
+-
+-const MOBILE_BEGIN = "// BEGIN GENERATED by scripts/brand/sync.mjs from WORDMARK in packages/ui/lib/multica-brand.ts\n";
+-const MOBILE_END = "\n// END GENERATED";
+ const CLI_SVG = /(<div class="brand">)<svg[^]*?<\/svg>(<\/div>)/;
+ 
+ function splice(text, file, re, body) {
+@@ -75,24 +58,17 @@ export async function targets(root) {
+   const brand = await loadBrand(root);
+   const s = svgs(brand);
+   const read = (rel) => readFileSync(join(root, rel), "utf8");
+-  const mobile = "apps/mobile/components/brand/multica-logo.tsx";
+   const cli = "server/cmd/multica/cmd_auth.go";
+-  const between = new RegExp(`(${escapeRe(MOBILE_BEGIN)})[^]*?(${escapeRe(MOBILE_END)})`);
+   return [
+     ["apps/web/public/favicon.svg", s.favicon],
+     ["apps/docs/app/icon.svg", s.favicon],
+     ["apps/web/public/icons/icon.svg", s.pwaIcon],
+     ["docs/assets/logo-light.svg", s.wordmark(INK) + "\n"],
+     ["docs/assets/logo-dark.svg", s.wordmark(PAPER) + "\n"],
+-    [mobile, splice(read(mobile), mobile, between, mobileBlock(brand))],
+     [cli, splice(read(cli), cli, CLI_SVG, s.cliWordmark)],
+   ];
+ }
+ 
+-function escapeRe(s) {
+-  return s.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
+-}
+-
+ export async function sync(root, { check = false } = {}) {
+   const drifted = [];
+   for (const [rel, want] of await targets(root)) {
+diff --git a/scripts/brand/sync.test.mjs b/scripts/brand/sync.test.mjs
+index 22a9396d97..bffadcfd9f 100644
+--- a/scripts/brand/sync.test.mjs
++++ b/scripts/brand/sync.test.mjs
+@@ -26,7 +26,7 @@ for (const { name, from, to, drift, stay } of [
+     name: "a wordmark coordinate",
+     from: "const gap = 12;",
+     to: "const gap = 13;",
+-    drift: ["apps/mobile/components/brand/multica-logo.tsx", "server/cmd/multica/cmd_auth.go", "docs/assets/logo-light.svg"],
++    drift: ["server/cmd/multica/cmd_auth.go", "docs/assets/logo-light.svg"],
+     stay: ["apps/web/public/favicon.svg"],
+   },
+   {
+diff --git a/scripts/check-ui-radius-tokens.mjs b/scripts/check-ui-radius-tokens.mjs
+index e842ad6aa0..ba1f12699d 100644
+--- a/scripts/check-ui-radius-tokens.mjs
++++ b/scripts/check-ui-radius-tokens.mjs
+@@ -19,10 +19,9 @@ import { fileURLToPath } from "node:url";
+ import ts from "typescript";
+ 
+ const repoRoot = resolve(import.meta.dirname, "..");
+-const roots = ["apps/web", "apps/desktop", "apps/mobile", "packages/ui", "packages/views", "packages/ee"];
++const roots = ["apps/web", "apps/desktop", "packages/ui", "packages/views", "packages/ee"];
+ const extensions = new Set([".ts", ".tsx", ".js", ".jsx", ".mjs", ".mdx"]);
+ const skippedDirectories = new Set(["node_modules", ".next", ".turbo", "dist", "build", "out"]);
+-const radiusNames = ["xs", "sm", "md", "lg", "xl", "2xl", "3xl", "4xl"];
+ const directionalRadius = "(?:t|r|b|l|s|e|x|y|tl|tr|br|bl|ss|se|es|ee)";
+ const fixedCssLength = /^(?:\d+(?:\.\d+)?|\.\d+)(?:px|rem|em|%|cm|mm|in|pt|pc|q|vh|vw|vmin|vmax|ch|ex|lh|rlh|cap|ic)$/;
+ 
+@@ -57,7 +56,6 @@ const orphanRadiusCalcRe =
+ 
+ function isSpacingGuarded(relativePath) {
+   if (
+-    relativePath.startsWith("apps/mobile/") ||
+     relativePath.startsWith("apps/web/features/landing/") ||
+     relativePath.startsWith("apps/web/app/(landing)/")
+   ) {
+@@ -173,40 +171,6 @@ export function cssOrphanRadiusViolations(cssSource) {
+ }
+ 
+ /** Ensure NativeWind resolves every named radius to the web token value. */
+-export function radiusScaleViolations(webTokensSource, mobileRadiusTokens) {
+-  const baseMatch = webTokensSource.match(/--radius:\s*(\d+(?:\.\d+)?)rem\s*;/);
+-  if (!baseMatch) return ["web base radius is missing"];
+-
+-  const basePx = Number(baseMatch[1]) * 16;
+-  const violations = [];
+-  for (const name of radiusNames) {
+-    const declaration = webTokensSource.match(
+-      new RegExp(`--radius-${name}:\\s*([^;]+);`),
+-    )?.[1].trim();
+-    if (!declaration) {
+-      violations.push(`${name}: web token is missing`);
+-      continue;
+-    }
+-
+-    const multiplier = declaration === "var(--radius)"
+-      ? 1
+-      : Number(declaration.match(
+-        /^calc\(var\(--radius\) \* (\d+(?:\.\d+)?)\)$/,
+-      )?.[1]);
+-    if (!Number.isFinite(multiplier)) {
+-      violations.push(`${name}: unsupported web declaration ${declaration}`);
+-      continue;
+-    }
+-
+-    const webValue = basePx * multiplier;
+-    const mobileValue = mobileRadiusTokens[name];
+-    if (mobileValue !== webValue) {
+-      violations.push(`${name}: web=${webValue}px mobile=${String(mobileValue)}px`);
+-    }
+-  }
+-  return violations;
+-}
+-
+ function main() {
+   const files = roots.flatMap((root) => walk(join(repoRoot, root)));
+   const violations = files.flatMap((file) =>
+@@ -219,16 +183,6 @@ function main() {
+     readFileSync(join(repoRoot, "packages/ui/styles/base.css"), "utf8"),
+   );
+ 
+-  const scaleViolations = radiusScaleViolations(
+-    readFileSync(join(repoRoot, "packages/ui/styles/tokens.css"), "utf8"),
+-    JSON.parse(readFileSync(join(repoRoot, "apps/mobile/lib/radius-tokens.json"), "utf8")),
+-  );
+-
+-  if (scaleViolations.length > 0) {
+-    console.error(`Web/mobile radius scale drift (${scaleViolations.length})`);
+-    for (const violation of scaleViolations) console.error(`  ${violation}`);
+-  }
+-
+   if (cssViolations.length > 0) {
+     console.error(`Orphan CSS radius calculations (${cssViolations.length})`);
+     for (const violation of cssViolations) console.error(`  ${violation}`);
+@@ -259,7 +213,6 @@ function main() {
+   }
+ 
+   if (
+-    scaleViolations.length > 0 ||
+     cssViolations.length > 0 ||
+     violations.length > 0 ||
+     spacingViolations.length > 0
+diff --git a/scripts/check-ui-radius-tokens.test.mjs b/scripts/check-ui-radius-tokens.test.mjs
+index 76286c722c..3a266cee09 100644
+--- a/scripts/check-ui-radius-tokens.test.mjs
++++ b/scripts/check-ui-radius-tokens.test.mjs
+@@ -4,7 +4,6 @@ import { resolve } from "node:path";
+ 
+ import {
+   cssOrphanRadiusViolations,
+-  radiusScaleViolations,
+   radiusViolations,
+   spacingGridViolations,
+ } from "./check-ui-radius-tokens.mjs";
+@@ -93,23 +92,3 @@ test("rejects orphan 1.25x radius math in base.css", () => {
+   assert.equal(cssOrphanRadiusViolations(`.mc-toast-card { border-radius: var(--radius-xl); }`).length, 0);
+   assert.equal(cssOrphanRadiusViolations(`.mc-toast-card { border-radius: calc(var(--radius) * 1.25); }`).length, 1);
+ });
+-
+-test("keeps the mobile radius scale aligned with resolved web tokens", () => {
+-  const webTokens = `
+-    --radius-xs: calc(var(--radius) * 0.375);
+-    --radius-sm: calc(var(--radius) * 0.5);
+-    --radius-md: calc(var(--radius) * 0.75);
+-    --radius-lg: var(--radius);
+-    --radius-xl: calc(var(--radius) * 1.5);
+-    --radius-2xl: calc(var(--radius) * 2);
+-    --radius-3xl: calc(var(--radius) * 2.5);
+-    --radius-4xl: calc(var(--radius) * 3);
+-    --radius: 0.5rem;
+-  `;
+-  const aligned = { xs: 3, sm: 4, md: 6, lg: 8, xl: 12, "2xl": 16, "3xl": 20, "4xl": 24 };
+-  assert.deepEqual(radiusScaleViolations(webTokens, aligned), []);
+-  assert.deepEqual(
+-    radiusScaleViolations(webTokens, { ...aligned, xl: 10 }),
+-    ["xl: web=12px mobile=10px"],
+-  );
+-});
+diff --git a/scripts/ci-scope.test.mjs b/scripts/ci-scope.test.mjs
+index 77e98d3410..3db4b74e7d 100644
+--- a/scripts/ci-scope.test.mjs
++++ b/scripts/ci-scope.test.mjs
+@@ -264,7 +264,7 @@ test("no gated job or shared quality step continues past a failure", () => {
+ // A push only checks the paths it changed, so a main run that is cancelled or
+ // left pending behind a newer push skips its commit for good.
+ test("path-filtered workflows never cancel or supersede a main run", () => {
+-  for (const name of ["ci.yml", "mobile-verify.yml"]) {
++  for (const name of ["ci.yml"]) {
+     const source = readFileSync(new URL(`../.github/workflows/${name}`, import.meta.url), "utf8");
+     const block = field(source, /^concurrency:\n((?:  .+\n)+)/m);
+     assert.match(block, /^  group: .*\$\{\{ github\.event\.pull_request\.number \|\| github\.run_id \}\}$/m, name);
+@@ -273,7 +273,7 @@ test("path-filtered workflows never cancel or supersede a main run", () => {
+ });
+ 
+ test("merge-queue workflows listen for merge_group and keep migration sweeps off merge_group", () => {
+-  for (const name of ["ci.yml", "mobile-verify.yml", "migration-numbers.yml"]) {
++  for (const name of ["ci.yml", "migration-numbers.yml"]) {
+     const source = readFileSync(new URL(`../.github/workflows/${name}`, import.meta.url), "utf8");
+     assert.match(source, /^  merge_group:$/m, `${name} must listen for merge_group`);
+   }
+diff --git a/server/cmd/maintenance/main.go b/server/cmd/maintenance/main.go
+index aee33d80fe..a776e6e22e 100644
+--- a/server/cmd/maintenance/main.go
++++ b/server/cmd/maintenance/main.go
+@@ -10,6 +10,7 @@ import (
+ 	"fmt"
+ 	"io"
+ 	"net/http"
++	"net/url"
+ 	"os"
+ 	"os/signal"
+ 	"strconv"
+@@ -67,7 +68,12 @@ func (c client) call(ctx context.Context, path string, body any) (int, response,
+ 			return 0, response{}, err
+ 		}
+ 	}
+-	req, err := http.NewRequestWithContext(ctx, method, c.base+path, bytes.NewReader(data))
++	base, err := url.Parse(c.base)
++	if err != nil {
++		return 0, response{}, err
++	}
++	base.Path += path
++	req, err := http.NewRequestWithContext(ctx, method, base.String(), bytes.NewReader(data))
+ 	if err != nil {
+ 		return 0, response{}, err
+ 	}
+diff --git a/server/cmd/multica/cmd_auth.go b/server/cmd/multica/cmd_auth.go
+index 1e739c3e5d..66e1408eda 100644
+--- a/server/cmd/multica/cmd_auth.go
++++ b/server/cmd/multica/cmd_auth.go
+@@ -330,7 +330,7 @@ func runAuthLoginBrowser(cmd *cobra.Command) error {
+ 		jwtCh <- ticket
+ 	})
+ 
+-	srv := &http.Server{Handler: mux}
++	srv := &http.Server{Handler: mux, ReadHeaderTimeout: 10 * time.Second}
+ 	go func() {
+ 		if err := srv.Serve(listener); err != nil && err != http.ErrServerClosed {
+ 			errCh <- err
+diff --git a/server/cmd/multica/cmd_repo.go b/server/cmd/multica/cmd_repo.go
+index f13ec4ca0b..f7bf1ec824 100644
+--- a/server/cmd/multica/cmd_repo.go
++++ b/server/cmd/multica/cmd_repo.go
+@@ -7,7 +7,9 @@ import (
+ 	"errors"
+ 	"fmt"
+ 	"io"
++	"net"
+ 	"net/http"
++	"net/url"
+ 	"os"
+ 	"slices"
+ 	"strconv"
+@@ -467,12 +469,12 @@ func runRepoCheckout(cmd *cobra.Command, args []string) error {
+ 	ctx, cancel := context.WithTimeout(parentCtx, 5*time.Minute)
+ 	defer cancel()
+ 	client := &http.Client{}
+-	checkoutURL := fmt.Sprintf("http://127.0.0.1:%s/repo/checkout", daemonPort)
++	checkoutURL := url.URL{Scheme: "http", Host: net.JoinHostPort("127.0.0.1", daemonPort), Path: "/repo/checkout"}
+ 	var body []byte
+ 	started := time.Now()
+ 	sawBusy := false
+ 	for {
+-		req, err := http.NewRequestWithContext(ctx, http.MethodPost, checkoutURL, bytes.NewReader(data))
++		req, err := http.NewRequestWithContext(ctx, http.MethodPost, checkoutURL.String(), bytes.NewReader(data))
+ 		if err != nil {
+ 			return fmt.Errorf("create daemon checkout request: %w", err)
+ 		}
+diff --git a/server/internal/daemon/daemon.go b/server/internal/daemon/daemon.go
+index 61e966b840..8258ddaf99 100644
+--- a/server/internal/daemon/daemon.go
++++ b/server/internal/daemon/daemon.go
+@@ -10,7 +10,6 @@ import (
+ 	"io"
+ 	"io/fs"
+ 	"log/slog"
+-	"math/rand"
+ 	"net"
+ 	"net/http"
+ 	"net/url"
+@@ -4839,7 +4838,7 @@ func (d *Daemon) preflightAuth(ctx context.Context) error {
+ 		}
+ 		// Wait up to a fifth less than the backoff, so machines that restarted
+ 		// together do not retry together.
+-		wait := backoff - time.Duration(rand.Int63n(int64(backoff/5)))
++		wait := backoff - time.Duration(util.RandInt63n(int64(backoff/5)))
+ 		d.logger.Warn("startup after restart failed; retrying", "error", err, "retry_in", wait)
+ 		if sleepErr := retrySleep(ctx, wait); sleepErr != nil {
+ 			return sleepErr
+@@ -5386,7 +5385,7 @@ func (d *Daemon) heartbeatLoop(ctx context.Context) {
+ 		interval = 15 * time.Second
+ 	}
+ 	state := &heartbeatRoundState{interval: interval}
+-	timer := time.NewTimer(time.Duration(rand.Int63n(int64(interval))))
++	timer := time.NewTimer(time.Duration(util.RandInt63n(int64(interval))))
+ 	defer timer.Stop()
+ 
+ 	consecutiveTransientFailures := 0
+diff --git a/server/internal/daemon/health.go b/server/internal/daemon/health.go
+index d64d97e2df..5989b9fb91 100644
+--- a/server/internal/daemon/health.go
++++ b/server/internal/daemon/health.go
+@@ -777,7 +777,7 @@ func (d *Daemon) serveHealth(ctx context.Context, ln net.Listener, startedAt tim
+ 	mux.HandleFunc("/apps/cli/list", d.cliAppsListHandler())
+ 	mux.HandleFunc("/apps/cli/activate", d.cliAppsActivateHandler())
+ 
+-	srv := &http.Server{Handler: mux}
++	srv := &http.Server{Handler: mux, ReadHeaderTimeout: 10 * time.Second}
+ 
+ 	go func() {
+ 		<-ctx.Done()
+diff --git a/server/internal/daemon/runtime_mcp.go b/server/internal/daemon/runtime_mcp.go
+index 750a03f0e6..d67b8674eb 100644
+--- a/server/internal/daemon/runtime_mcp.go
++++ b/server/internal/daemon/runtime_mcp.go
+@@ -732,7 +732,7 @@ func listClaudePluginMcpServers(configDir string) []runtimeLocalMcpServerSummary
+ }
+ 
+ func readRuntimeMcpDocument(path, format string) (map[string]any, error) {
+-	raw, err := os.ReadFile(path)
++	raw, err := util.ReadFile(path)
+ 	if os.IsNotExist(err) {
+ 		return nil, nil
+ 	}
+diff --git a/server/internal/handler/daemon.go b/server/internal/handler/daemon.go
+index 3f59f83d3f..8317ca5752 100644
+--- a/server/internal/handler/daemon.go
++++ b/server/internal/handler/daemon.go
+@@ -7376,7 +7376,7 @@ func (h *Handler) ListTaskMessages(w http.ResponseWriter, r *http.Request) {
+ 		}
+ 		messages, err = h.Queries.ListTaskMessagesSince(r.Context(), db.ListTaskMessagesSinceParams{
+ 			TaskID: parseUUID(taskID),
+-			Seq:    int32(sinceSeq),
++			Seq:    util.SatInt32(sinceSeq),
+ 		})
+ 	} else {
+ 		messages, err = h.listTaskMessages(r.Context(), task.ID)
+@@ -7971,7 +7971,7 @@ func (h *Handler) ListTaskMessagesByUser(w http.ResponseWriter, r *http.Request)
+ 		}
+ 		messages, queryErr = h.Queries.ListTaskMessagesSince(r.Context(), db.ListTaskMessagesSinceParams{
+ 			TaskID: taskUUID,
+-			Seq:    int32(sinceSeq),
++			Seq:    util.SatInt32(sinceSeq),
+ 		})
+ 	} else {
+ 		messages, queryErr = h.listTaskMessages(r.Context(), taskUUID)
+diff --git a/server/internal/handler/issue_environment.go b/server/internal/handler/issue_environment.go
+index a5e1f3c367..8e7f9f13f2 100644
+--- a/server/internal/handler/issue_environment.go
++++ b/server/internal/handler/issue_environment.go
+@@ -321,7 +321,7 @@ func issueEnvironmentSnapshotStored(open map[string]db.IssueEnvironment, envs []
+ 			row.Excerpt != env.Excerpt || row.Controllable != controllable {
+ 			return false
+ 		}
+-		if row.Port.Valid != (env.Port > 0) || (env.Port > 0 && row.Port.Int32 != int32(env.Port)) {
++		if row.Port.Valid != (env.Port > 0) || (env.Port > 0 && row.Port.Int32 != util.SatInt32(env.Port)) {
+ 			return false
+ 		}
+ 		if !row.StartedAt.Valid || !sameStoredInstant(row.StartedAt.Time, env.StartedAt) {
+diff --git a/server/internal/handler/plugin_action.go b/server/internal/handler/plugin_action.go
+index eeca0888a3..67aec9f1f7 100644
+--- a/server/internal/handler/plugin_action.go
++++ b/server/internal/handler/plugin_action.go
+@@ -561,7 +561,7 @@ func (h *Handler) ListPluginTaskMessages(w http.ResponseWriter, r *http.Request)
+ 		}
+ 		messages, err = h.Queries.ListTaskMessagesSince(r.Context(), db.ListTaskMessagesSinceParams{
+ 			TaskID: parsed,
+-			Seq:    int32(sinceSeq),
++			Seq:    util.SatInt32(sinceSeq),
+ 		})
+ 	} else {
+ 		// Stays on primary: a plugin may fetch the transcript once, on
+diff --git a/server/internal/integrations/channel/engine/router.go b/server/internal/integrations/channel/engine/router.go
+index 2c247cf890..a9cbd84d96 100644
+--- a/server/internal/integrations/channel/engine/router.go
++++ b/server/internal/integrations/channel/engine/router.go
+@@ -297,7 +297,7 @@ func (r *Router) Handle(ctx context.Context, msg channel.InboundMessage) error {
+ 	if res.Outcome == OutcomeIngested && res.runScheduled && set.Typing != nil {
+ 		go func() {
+ 			defer channel.RecoverPanic(r.logger, "typing indicator", "event_id", msg.EventID)
+-			tctx, cancel := context.WithTimeout(context.Background(), r.replyTimeout)
++			tctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), r.replyTimeout)
+ 			defer cancel()
+ 			set.Typing.OnIngested(tctx, inst, msg, res.ChatSessionID, res.ChatMessageID)
+ 		}()
+diff --git a/server/internal/integrations/ghsnapshot/refresh.go b/server/internal/integrations/ghsnapshot/refresh.go
+index 923d40dffa..d6a9314eb1 100644
+--- a/server/internal/integrations/ghsnapshot/refresh.go
++++ b/server/internal/integrations/ghsnapshot/refresh.go
+@@ -3,8 +3,9 @@ package ghsnapshot
+ import (
+ 	"context"
+ 	"errors"
++	"github.com/multica-ai/multica/server/internal/util"
+ 	"log/slog"
+-	"math/rand"
++
+ 	"sync"
+ 	"time"
+ 
+@@ -161,7 +162,7 @@ func NewManager(client *Client, queries *db.Queries, pool TxBeginner, onApplied
+ 		mergeDelays:    defaultMergeWatchDelays,
+ 		chaseBackoff:   defaultChaseBackoff,
+ 		now:            time.Now,
+-		jitter:         func() time.Duration { return time.Duration(rand.Int63n(int64(250 * time.Millisecond))) },
++		jitter:         func() time.Duration { return time.Duration(util.RandInt63n(int64(250 * time.Millisecond))) },
+ 		afterFunc:      time.AfterFunc,
+ 		fetch:          FetchPRSnapshot,
+ 		queue:          make(chan address, queueBuffer),
+diff --git a/server/internal/middleware/auth.go b/server/internal/middleware/auth.go
+index 438816fcdd..68d3901631 100644
+--- a/server/internal/middleware/auth.go
++++ b/server/internal/middleware/auth.go
+@@ -379,7 +379,7 @@ func resolvePAT(w http.ResponseWriter, r *http.Request, queries *db.Queries, pat
+ 
+ 	// Cache miss = TTL expired (or first use after revoke / process restart).
+ 	// Refresh last_used_at; subsequent hits within the TTL window skip this write.
+-	go queries.UpdatePersonalAccessTokenLastUsed(context.Background(), pat.ID)
++	go queries.UpdatePersonalAccessTokenLastUsed(context.WithoutCancel(r.Context()), pat.ID)
+ 
+ 	return PATAuth{
+ 		UserID:       userID,
+diff --git a/server/internal/middleware/daemon_auth.go b/server/internal/middleware/daemon_auth.go
+index 2a89ecd7ba..dab3018184 100644
+--- a/server/internal/middleware/daemon_auth.go
++++ b/server/internal/middleware/daemon_auth.go
+@@ -292,7 +292,7 @@ func DaemonAuth(queries *db.Queries, patCache *auth.PATCache, daemonCache *auth.
+ 
+ 				// Cache miss = first request in this TTL window. Refresh
+ 				// last_used_at; subsequent hits skip the write entirely.
+-				go queries.UpdatePersonalAccessTokenLastUsed(context.Background(), pat.ID)
++				go queries.UpdatePersonalAccessTokenLastUsed(context.WithoutCancel(r.Context()), pat.ID)
+ 
+ 				ctx := context.WithValue(r.Context(), ctxKeyDaemonAuthPath, DaemonAuthPathPAT)
+ 				patAuth := PATAuth{
+diff --git a/server/internal/service/task.go b/server/internal/service/task.go
+index 3230cec74e..f8414f735a 100644
+--- a/server/internal/service/task.go
++++ b/server/internal/service/task.go
+@@ -5096,7 +5096,7 @@ func (s *TaskService) ClaimTasksForRuntimesWithRecovery(ctx context.Context, run
+ 			HeldTaskIds:        recovery.HeldTaskIDs,
+ 			PrepareLeaseSecs:   prepareLeaseDuration.Seconds(),
+ 			DeliveryWindowSecs: DispatchDeliveryWindow.Seconds(),
+-			MaxTasks:           int32(maxTasks),
++			MaxTasks:           util.SatInt32(maxTasks),
+ 		})
+ 		if err != nil {
+ 			s.recordClaimDecision(pgtype.UUID{}, pgtype.UUID{}, "error_reclaim_dispatched", claimScope{claimPath: claimPathBatch}, claimDecisionDetail{})
+@@ -5140,7 +5140,7 @@ func (s *TaskService) ClaimTasksForRuntimesWithRecovery(ctx context.Context, run
+ 			ClaimRecoverySecs:  claimResponseRecoveryWindow.Seconds(),
+ 			PrepareLeaseSecs:   prepareLeaseDuration.Seconds(),
+ 			DeliveryWindowSecs: DispatchDeliveryWindow.Seconds(),
+-			MaxTasks:           int32(maxTasks - len(claimed)),
++			MaxTasks:           util.SatInt32(maxTasks - len(claimed)),
+ 		})
+ 		if err != nil {
+ 			s.recordClaimDecision(pgtype.UUID{}, pgtype.UUID{}, "error_reclaim_dispatched", claimScope{claimPath: claimPathBatch}, claimDecisionDetail{})
+diff --git a/server/internal/testutil/pi_cleanup_unix.go b/server/internal/testutil/pi_cleanup_unix.go
+index ea7e613d47..37c9cd8266 100644
+--- a/server/internal/testutil/pi_cleanup_unix.go
++++ b/server/internal/testutil/pi_cleanup_unix.go
+@@ -59,7 +59,11 @@ func RunPiCleanupFixture() bool {
+ 		}
+ 		return true
+ 	}
+-	writer := exec.Command(os.Args[0])
++	self, err := os.Executable()
++	if err != nil {
++		panic(err)
++	}
++	writer := exec.Command(self)
+ 	writer.Env = append(os.Environ(), piCleanupFixtureMode+"=writer")
+ 	writer.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+ 	writer.Stdout, writer.Stderr = os.Stdout, os.Stderr

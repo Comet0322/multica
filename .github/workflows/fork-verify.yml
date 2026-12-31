@@ -76,7 +76,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        stage: [typed, database, frontend, policy, web, scan]
+        stage: ${{ fromJSON(inputs.tag == 'v0.19.2' && '["typed","database","frontend","policy","web","storage","scan"]' || '["typed","database","frontend","policy","web","scan"]') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

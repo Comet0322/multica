@@ -120,7 +120,7 @@ def check(raw, name, count):
 
 def report(raw, sha, count):
     require((raw / "commit").read_text().strip() == sha)
-    result = {"candidate": sha, "scanners": {}, "blocked": []}
+    result = {"candidate": sha, "excluded": ["gitleaks"], "scanners": {}, "blocked": []}
     for tool in "server credscan text semgrep gitlab-c gosec govulncheck pnpm-audit osv trivy clamav yara".split():
         try:
             row = check(raw, tool, count)
