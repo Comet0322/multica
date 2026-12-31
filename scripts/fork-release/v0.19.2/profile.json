@@ -2,7 +2,7 @@
   "tag": "v0.19.2",
   "base": "88c2c27dfcafa429ed3a039a801a4921a18b630f",
   "reference": "738d386698ca0378053a27135e663dfb07de3a54",
-  "candidate": "5bfa545d75dcd89e63de97779ad237fe57b995b6",
+  "candidate": "afbf9c968888f2bd0a5761195a64b021e05d979e",
   "steps": [
     {
       "patch": "server-hardening.patch",
@@ -53,6 +53,12 @@
       "message": "fix(deps): restore provenance on the compatible React Redux path",
       "tree": "84497022069ac9a96d6678f58a4a27e72237afb6",
       "sha256": "46237a2454aa66581f35f0330e420d6e70b40c934cbd391badad2815ae61d3ff"
+    },
+    {
+      "patch": "configured-inputs.patch",
+      "message": "fix(security): carry forward configured credential and request inputs",
+      "tree": "e414e336fd889c2d8f4fd1eb10e6b0c2de897f19",
+      "sha256": "353b801f40b750ff476da01ab7a86c803b8d083126f11aba47b0b643ab763c15"
     }
   ]
 }

@@ -62,6 +62,17 @@ def release_age(row, metadata):
     require(eligible <= datetime.now(timezone.utc), "Go release too young")
 
 
+def advisory_paths(findings):
+    return {(module, advisory) for module, rows in findings.items() for advisory, _, _ in rows}
+
+
+def verify_scope(before, after, module, selected):
+    before_paths, after_paths = advisory_paths(before), advisory_paths(after)
+    require(not {(module, advisory) for advisory in selected} & after_paths,
+            "Go advisory still present on the changed path")
+    require(after_paths <= before_paths, "new Go advisory path after update")
+
+
 BUILDER = re.compile(r"^FROM golang:(1\.\d+\.\d+)(-alpine(?:\d+\.\d+)?)(?:@sha256:[0-9a-f]{64})? AS builder$", re.M)
 
 
@@ -113,8 +124,7 @@ def repair_builder(work, repo, scanner, transactions):
         command(repo, "go", "build", "-mod=readonly", "./...")
         command(repo, "go", "vet", "-mod=readonly", "./...")
         after = scan(repo, scanner)
-        require(not set(row["advisories"]) & ids(after), "Go builder advisory still present")
-        require(ids(after) <= ids(before), "new Go builder advisory after update")
+        verify_scope(before, after, "stdlib", row["advisories"])
         require(command(work, "git", "status", "--porcelain") == "M Dockerfile", "unexpected builder file changes")
         command(work, "git", "commit", "-qm", f"fix(deps): update the Go builder to {fixed}", "--", "Dockerfile")
         row.update(status="applied", phase="verified")
@@ -176,8 +186,7 @@ def audit_and_update(work, scanner, transactions):
                 command(repo, "go", "build", "-mod=readonly", "./...")
                 command(repo, "go", "vet", "-mod=readonly", "./...")
                 audited = scan(repo, scanner)
-                require(not set(row["advisories"]) & ids(audited), "Go advisory still present")
-                require(ids(audited) <= ids(remaining), "new Go advisory after update")
+                verify_scope(remaining, audited, module, row["advisories"])
                 files = command(work, "git", "diff", "--name-only").splitlines()
                 require(files and set(files) <= {"server/go.mod", "server/go.sum"}, "unexpected Go file changes")
                 command(work, "git", "commit", "-qm", f"fix(deps): update {module} to {fixed}", "--", *files)
@@ -192,7 +201,8 @@ def audit_and_update(work, scanner, transactions):
                 os.environ["GOTOOLCHAIN"] = installed_toolchain
                 row.update(status="rejected", reason="missing or invalid Go tool output")
         summary = {"before": sorted(ids(initial)), "after": sorted(ids(remaining)),
-                   "removed": sorted(ids(initial) - ids(remaining))}
+                   "removed": sorted(ids(initial) - ids(remaining)),
+                   "remaining_paths": sorted(advisory_paths(remaining))}
         try:
             summary["builder"] = repair_builder(work, repo, scanner, transactions)
         except (Blocked, OSError, ValueError, KeyError, TypeError, subprocess.TimeoutExpired) as exc:

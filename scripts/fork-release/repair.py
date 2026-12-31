@@ -182,6 +182,10 @@ def audit_ids(rows):
     return ids
 
 
+def audit_paths(rows):
+    return {(row["module_name"], row["github_advisory_id"]) for row in rows}
+
+
 def update(repo, root, evidence, name, initial):
     config = yaml.safe_load((repo / "pnpm-workspace.yaml").read_text())
     lock = repo / "pnpm-lock.yaml"
@@ -252,10 +256,10 @@ def update(repo, root, evidence, name, initial):
     command(repo, "pnpm", "install", "--ignore-scripts", "--frozen-lockfile")
     evidence["phase"] = "re-audit"
     remaining = command(repo, "pnpm", "audit", "--json", audit=True)
-    outstanding = {a["github_advisory_id"] for a in remaining}
-    require(not set(ids).intersection(outstanding) and not any(a["module_name"] == name for a in remaining),
-            "target advisory still present")
-    require(outstanding <= audit_ids(initial), "new advisory after update")
+    outstanding = audit_ids(remaining)
+    after_paths = audit_paths(remaining)
+    require(not any(package == name for package, _ in after_paths), "target advisory still present")
+    require(after_paths <= audit_paths(initial), "new advisory path after update")
     require(command(repo, "git", "status", "--porcelain") == "M pnpm-lock.yaml", "unexpected tracked changes")
     evidence.update(frozen=True, changed_resolution_policy="passed", cleared=ids,
                     before_ids=len({a["github_advisory_id"] for a in initial}),

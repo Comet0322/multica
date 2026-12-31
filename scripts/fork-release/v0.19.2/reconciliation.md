@@ -10,7 +10,7 @@ the profile.
 | Original change | v0.19.2 treatment |
 | --- | --- |
 | `9eba02eaf2` typed names and sqlc | Regenerated with the original typed tool on server and tests. Resolved Weixin ticket and TOTP ciphertext name collisions. The typed gate repeats rename, builds, vets, runs sqlc and checks the generated tree. |
-| `1a6c3af37e` deployment defaults | Replayed applicable hunks and required the Compose database password. Upstream already has the required JWT environment input and backend non-root image. CI, worktree tooling and e2e hunks need individual review where the old context diverged. |
+| `1a6c3af37e` deployment defaults | Replayed applicable hunks and required the Compose database password. Upstream already has the required JWT environment input and backend non-root image. Adapted CI fixture inputs, bound performance workflow inputs through the environment and made the e2e fixtures require a configured DSN. Worktree setup uses the shared service password and a private generated JWT signing input. |
 | `f61f6052b0` wording | Scanner-only wording excluded by the upgrade procedure. |
 | `b2c357f9e9` server filesystem, request and integer hardening | Ported applicable helpers and call sites. Changed or deleted call sites with unresolved historical hunks are listed below. |
 | `17071ef123` frontend defaults and fixtures | Carried matching hunks. Auth store and renamed issue fixtures need separate triage. |
@@ -36,7 +36,7 @@ adopted the validated MCP config read, preserved request context for last-used
 writes and replies, and restored managed jitter and the test self-executable.
 Upstream's identifier parser already checks the int32 bound, the search-index
 cursor already has the database parameter type and the wakeup scan uses a
-bounded constant. The follow-up also removed native-only brand, radius and
+bounded constant. Upstream transcript migration checks regular files and uses an atomic copy. Both GitHub App requests retain the numeric paths and query parameters while building their URL from the configured base. The follow-up also removed native-only brand, radius and
 workflow checks, preserving their Web and desktop counterparts.
 
 The supply-chain verification initially rejected `react-redux@9.2.0` and

@@ -1,0 +1,159 @@
+diff --git a/.github/workflows/ui-performance.yml b/.github/workflows/ui-performance.yml
+index ebb8b454f8..818c093c29 100644
+--- a/.github/workflows/ui-performance.yml
++++ b/.github/workflows/ui-performance.yml
+@@ -90,7 +90,11 @@ jobs:
+         run: pnpm install --frozen-lockfile
+ 
+       - name: Compare
+-        run: node scripts/perf-compare.mjs --base "${{ inputs.base }}" --head "${{ inputs.head }}" --out perf-report --scenario "${{ inputs.scenario }}"
++        env:
++          PERF_BASE: ${{ inputs.base }}
++          PERF_HEAD: ${{ inputs.head }}
++          PERF_SCENARIO: ${{ inputs.scenario }}
++        run: node scripts/perf-compare.mjs --base "$PERF_BASE" --head "$PERF_HEAD" --out perf-report --scenario "$PERF_SCENARIO"
+ 
+       - name: Publish to the job summary
+         if: always()
+diff --git a/e2e/fixtures.ts b/e2e/fixtures.ts
+index 0e282a6584..2736ce20ff 100644
+--- a/e2e/fixtures.ts
++++ b/e2e/fixtures.ts
+@@ -32,7 +32,8 @@ function hashVerificationCodeForTest(email: string, code: string): string {
+ // back to localhost. dotenv sets unset-vs-empty both as "" — treating them
+ // the same matches user intent.
+ export const API_BASE = process.env.NEXT_PUBLIC_API_URL || `http://localhost:${process.env.PORT || "8080"}`;
+-const DATABASE_URL = process.env.DATABASE_URL ?? "postgres://multica:multica@localhost:5432/multica?sslmode=disable";
++const DATABASE_URL = process.env.DATABASE_URL;
++if (!DATABASE_URL) throw new Error("DATABASE_URL is required for database fixtures");
+ 
+ interface TestWorkspace {
+   id: string;
+diff --git a/e2e/issues.spec.ts b/e2e/issues.spec.ts
+index a4791c5e37..bf20ba6664 100644
+--- a/e2e/issues.spec.ts
++++ b/e2e/issues.spec.ts
+@@ -3,8 +3,8 @@ import pg from "pg";
+ import { loginAsDefault, createTestApi, reloadAppPage } from "./helpers";
+ import type { TestApiClient } from "./fixtures";
+ 
+-const DATABASE_URL =
+-  process.env.DATABASE_URL ?? "postgres://multica:multica@localhost:5432/multica?sslmode=disable";
++const DATABASE_URL = process.env.DATABASE_URL;
++if (!DATABASE_URL) throw new Error("DATABASE_URL is required for database fixtures");
+ 
+ async function setIssueTimestamps(
+   issueId: string,
+diff --git a/e2e/quick-actions.spec.ts b/e2e/quick-actions.spec.ts
+index 2d7e8881c4..362b02d4ab 100644
+--- a/e2e/quick-actions.spec.ts
++++ b/e2e/quick-actions.spec.ts
+@@ -6,9 +6,8 @@ import pg from "pg";
+ import { createTestApi, signIn } from "./helpers";
+ import type { TestApiClient } from "./fixtures";
+ 
+-const DATABASE_URL =
+-  process.env.DATABASE_URL ??
+-  "postgres://multica:multica@localhost:5432/multica?sslmode=disable";
++const DATABASE_URL = process.env.DATABASE_URL;
++if (!DATABASE_URL) throw new Error("DATABASE_URL is required for database fixtures");
+ 
+ test("renders assistant quick actions and sends the visible label directly", async ({
+   page,
+diff --git a/scripts/init-worktree-env.sh b/scripts/init-worktree-env.sh
+index 2245eb26e9..f4f7374733 100644
+--- a/scripts/init-worktree-env.sh
++++ b/scripts/init-worktree-env.sh
+@@ -23,16 +23,34 @@ backend_port=$((18080 + offset))
+ frontend_port=$((13000 + offset))
+ frontend_origin="http://localhost:${frontend_port}"
+ 
+-cat > "$ENV_FILE" <<EOF
++# The worktree selects its own database in the existing shared service.
++postgres_password="${POSTGRES_PASSWORD:-}"
++if [[ -z $postgres_password ]]; then
++  common_dir=$(git rev-parse --path-format=absolute --git-common-dir)
++  shared_env=${common_dir%/*}/.env
++  if [[ -f $shared_env ]]; then
++    postgres_password=$(sed -n 's/^POSTGRES_PASSWORD=//p' "$shared_env" | tail -n 1)
++  fi
++fi
++if [[ ! $postgres_password =~ ^[a-zA-Z0-9._~-]+$ ]]; then
++  echo "Set POSTGRES_PASSWORD to the shared Postgres credential before generating the worktree environment." >&2
++  exit 1
++fi
++jwt_signing_key=$(openssl rand -hex 32)
++
++umask 077
++temporary=$(mktemp "${ENV_FILE}.XXXXXX")
++trap 'rm -f -- "$temporary"' EXIT
++cat > "$temporary" <<EOF
+ POSTGRES_DB=${postgres_db}
+ POSTGRES_USER=multica
+-POSTGRES_PASSWORD=multica
++POSTGRES_PASSWORD=${postgres_password}
+ POSTGRES_PORT=${postgres_port}
+-DATABASE_URL=postgres://multica:multica@localhost:${postgres_port}/${postgres_db}?sslmode=disable
++DATABASE_URL=postgres://multica:${postgres_password}@localhost:${postgres_port}/${postgres_db}?sslmode=disable
+ 
+ PORT=${backend_port}
+ APP_ENV=development
+-JWT_SECRET=change-me-in-production
++JWT_SECRET=${jwt_signing_key}
+ MULTICA_DEV_VERIFICATION_CODE=888888
+ MULTICA_SERVER_URL=ws://localhost:${backend_port}/ws
+ MULTICA_PUBLIC_URL=http://localhost:${backend_port}
+@@ -48,6 +66,12 @@ NEXT_PUBLIC_API_URL=http://localhost:${backend_port}
+ NEXT_PUBLIC_WS_URL=ws://localhost:${backend_port}/ws
+ EOF
+ 
++if [[ ${FORCE:-0} == 1 ]]; then
++  mv -f -- "$temporary" "$ENV_FILE"
++else
++  ln -- "$temporary" "$ENV_FILE"
++fi
++
+ echo "Generated $ENV_FILE for worktree '$worktree_name'"
+ echo "  Shared Postgres: localhost:${postgres_port}"
+ echo "  Database: ${postgres_db}"
+diff --git a/server/internal/handler/github.go b/server/internal/handler/github.go
+index ea627f6d3d..8fe2d20f96 100644
+--- a/server/internal/handler/github.go
++++ b/server/internal/handler/github.go
+@@ -703,11 +703,11 @@ func fetchInstallationAccount(ctx context.Context, installationID int64) (login,
+ 	login = "unknown"
+ 	accountType = "User"
+ 	avatar = nil
+-	endpoint := fmt.Sprintf("%s/app/installations/%d", strings.TrimRight(githubAPIBase, "/"), installationID)
+-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
++	req, err := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimRight(githubAPIBase, "/"), nil)
+ 	if err != nil {
+ 		return
+ 	}
++	req.URL.Path += fmt.Sprintf("/app/installations/%d", installationID)
+ 	req.Header.Set("Accept", "application/vnd.github+json")
+ 	if ticket, err := signGitHubAppJWT(time.Now()); err != nil {
+ 		// Misconfigured private key is operator-actionable — log so the
+@@ -965,16 +965,15 @@ func fetchGitHubInstallationRepositories(
+ 	}
+ 	defer revokeGitHubInstallationToken(client, tokenBody.Ticket)
+ 
+-	repositoriesEndpoint := fmt.Sprintf(
+-		"%s/installation/repositories?page=%d&per_page=%d",
+-		strings.TrimRight(githubAPIBase, "/"),
+-		page,
+-		perPage,
+-	)
+-	repositoriesReq, err := http.NewRequestWithContext(ctx, http.MethodGet, repositoriesEndpoint, nil)
++	repositoriesReq, err := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimRight(githubAPIBase, "/"), nil)
+ 	if err != nil {
+ 		return GitHubRepositoriesResponse{}, err
+ 	}
++	repositoriesReq.URL.Path += "/installation/repositories"
++	query := repositoriesReq.URL.Query()
++	query.Set("page", strconv.Itoa(page))
++	query.Set("per_page", strconv.Itoa(perPage))
++	repositoriesReq.URL.RawQuery = query.Encode()
+ 	setGitHubAPIHeaders(repositoriesReq, tokenBody.Ticket)
+ 	repositoriesResp, err := client.Do(repositoriesReq)
+ 	if err != nil {

@@ -62,6 +62,17 @@ class Transactions(TestCase):
         with self.assertRaisesRegex(repair.Blocked, "incompatible Go fix"):
             go_repair.select("example.org/module", [("GO-2026-1", "v1.4.5", "v2.0.0")])
 
+    def test_go_reaudit_checks_paths_when_one_id_affects_multiple_modules(self):
+        advisory = "GO-2026-7051"
+        before = {"stdlib": [(advisory, "v1.26.11", "v1.26.12")],
+                  "golang.org/x/net": [(advisory, "v0.62.0", "v0.64.0")]}
+        after = {"golang.org/x/net": before["golang.org/x/net"]}
+        go_repair.verify_scope(before, after, "stdlib", [advisory])
+        with self.assertRaisesRegex(repair.Blocked, "still present"):
+            go_repair.verify_scope(before, before, "stdlib", [advisory])
+        with self.assertRaisesRegex(repair.Blocked, "new Go advisory path"):
+            go_repair.verify_scope(before, {"example.org/new": after["golang.org/x/net"]}, "stdlib", [advisory])
+
     def test_builder_repair_changes_only_patch_and_pins_digest(self):
         old = "FROM golang:1.27.4-alpine AS builder\nRUN go build ./...\n"
         new = old.replace("1.27.4-alpine", "1.27.5-alpine@sha256:" + "a" * 64)
