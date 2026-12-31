@@ -41,7 +41,7 @@ def check(raw, name, count):
             return int(re.search("^" + field + r": (\d+)$", text, re.M)[1])
         require(rc == 0 and number("Known viruses") >= 1000000 and number("Scanned files") >= count)
         return {"signatures": number("Known viruses"), "blocked": number("Infected files")}
-    if name == "govulncheck":
+    if name in ("govulncheck", "govulncheck-builder"):
         decoder = json.JSONDecoder()
         seen = collections.Counter()
         findings = set()
@@ -121,7 +121,7 @@ def check(raw, name, count):
 def report(raw, sha, count):
     require((raw / "commit").read_text().strip() == sha)
     result = {"candidate": sha, "excluded": ["gitleaks"], "scanners": {}, "blocked": []}
-    for tool in "server credscan text semgrep gitlab-c gosec govulncheck pnpm-audit osv trivy clamav yara".split():
+    for tool in "server credscan text semgrep gitlab-c gosec govulncheck govulncheck-builder pnpm-audit osv trivy clamav yara".split():
         try:
             row = check(raw, tool, count)
         except (ValueError, KeyError, TypeError, OSError, AttributeError, IndexError):

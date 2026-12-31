@@ -62,6 +62,69 @@ def release_age(row, metadata):
     require(eligible <= datetime.now(timezone.utc), "Go release too young")
 
 
+BUILDER = re.compile(r"^FROM golang:(1\.\d+\.\d+)(-alpine(?:\d+\.\d+)?)(?:@sha256:[0-9a-f]{64})? AS builder$", re.M)
+
+
+def builder_match(document):
+    lines = list(BUILDER.finditer(document))
+    require(len(lines) == 1, "unrecognized Go builder image")
+    return lines[0]
+
+
+def verify_toolchain_release(repo, fixed, row):
+    platform = command(repo, "go", "env", "GOHOSTOS", "GOHOSTARCH").splitlines()
+    require(len(platform) == 2 and all(re.fullmatch("[a-z0-9]+", part) for part in platform),
+            "unexpected Go host platform")
+    toolchain = "v0.0.1-" + fixed + "." + "-".join(platform)
+    info = json.loads(command(repo, "go", "list", "-m", "-json", "golang.org/toolchain@" + toolchain))
+    require(info["Path"] == "golang.org/toolchain" and info["Version"] == toolchain,
+            "Go toolchain provenance mismatch")
+    release_age(row, info)
+
+
+def repair_builder(work, repo, scanner, transactions):
+    dockerfile = work / "Dockerfile"
+    document = dockerfile.read_text()
+    builder = builder_match(document)
+    os.environ["GOTOOLCHAIN"] = "go" + builder[1]
+    before = scan(repo, scanner)
+    selected = before.get("stdlib")
+    if not selected:
+        return {"before": sorted(ids(before)), "after": sorted(ids(before)), "removed": []}
+    row = {"package": "stdlib", "paths": ["Dockerfile"],
+           "advisories": sorted({item[0] for item in selected}), "phase": "selection"}
+    transactions.append(row)
+    previous = command(work, "git", "rev-parse", "HEAD")
+    try:
+        old, fixed = select("stdlib", selected)
+        require(version(old.removeprefix("go").removeprefix("v")) == version(builder[1]), "Go builder scan drift")
+        row.update(previous=old, fixed=fixed, phase="resolution")
+        verify_toolchain_release(repo, fixed, row)
+        image = "docker.io/library/golang:" + fixed[2:] + builder[2]
+        manifest = command(work, "docker", "buildx", "imagetools", "inspect", image)
+        digest = re.search(r"^Digest:\s+(sha256:[a-f0-9]{64})$", manifest, re.M)
+        require(digest and re.search(r"^Name:\s+" + re.escape(image) + r"$", manifest, re.M),
+                "official builder image digest missing")
+        replacement = f"FROM golang:{fixed[2:]}{builder[2]}@{digest[1]} AS builder"
+        dockerfile.write_text(document[:builder.start()] + replacement + document[builder.end():])
+        row.update(phase="verification", image=image + "@" + digest[1])
+        os.environ["GOTOOLCHAIN"] = fixed
+        require(command(repo, "go", "env", "GOVERSION") == fixed, "Go builder toolchain mismatch")
+        command(repo, "go", "build", "-mod=readonly", "./...")
+        command(repo, "go", "vet", "-mod=readonly", "./...")
+        after = scan(repo, scanner)
+        require(not set(row["advisories"]) & ids(after), "Go builder advisory still present")
+        require(ids(after) <= ids(before), "new Go builder advisory after update")
+        require(command(work, "git", "status", "--porcelain") == "M Dockerfile", "unexpected builder file changes")
+        command(work, "git", "commit", "-qm", f"fix(deps): update the Go builder to {fixed}", "--", "Dockerfile")
+        row.update(status="applied", phase="verified")
+        return {"before": sorted(ids(before)), "after": sorted(ids(after)), "removed": sorted(ids(before) - ids(after))}
+    except (Blocked, OSError, ValueError, KeyError, TypeError, subprocess.TimeoutExpired) as exc:
+        command(work, "git", "reset", "--hard", previous)
+        row.update(status="rejected", reason=str(exc) if isinstance(exc, Blocked) else "missing or invalid builder tool output")
+        return {"before": sorted(ids(before)), "after": sorted(ids(before)), "removed": []}
+
+
 def audit_and_update(work, scanner, transactions):
     repo = work / "server"
     base = json.loads(command(repo, "go", "mod", "edit", "-json"))
@@ -89,14 +152,7 @@ def audit_and_update(work, scanner, transactions):
                 if module == "stdlib":
                     builder = re.search(r"^FROM golang:(\d+\.\d+\.\d+)-", (work / "Dockerfile").read_text(), re.M)
                     require(builder and version(builder[1]) >= version(fixed[2:]), "container toolchain needs coordinated change")
-                    platform = command(repo, "go", "env", "GOHOSTOS", "GOHOSTARCH").splitlines()
-                    require(len(platform) == 2 and all(re.fullmatch("[a-z0-9]+", part) for part in platform),
-                            "unexpected Go host platform")
-                    toolchain = "v0.0.1-" + fixed + "." + "-".join(platform)
-                    info = json.loads(command(repo, "go", "list", "-m", "-json", "golang.org/toolchain@" + toolchain))
-                    require(info["Path"] == "golang.org/toolchain" and info["Version"] == toolchain,
-                            "Go toolchain provenance mismatch")
-                    release_age(row, info)
+                    verify_toolchain_release(repo, fixed, row)
                     os.environ["GOTOOLCHAIN"] = fixed
                     require(command(repo, "go", "env", "GOVERSION") == fixed, "Go toolchain mismatch")
                     command(repo, "go", "mod", "edit", "-go=" + fixed[2:])
@@ -135,8 +191,13 @@ def audit_and_update(work, scanner, transactions):
                 command(work, "git", "reset", "--hard", previous)
                 os.environ["GOTOOLCHAIN"] = installed_toolchain
                 row.update(status="rejected", reason="missing or invalid Go tool output")
-        return {"before": sorted(ids(initial)), "after": sorted(ids(remaining)),
-                "removed": sorted(ids(initial) - ids(remaining))}
+        summary = {"before": sorted(ids(initial)), "after": sorted(ids(remaining)),
+                   "removed": sorted(ids(initial) - ids(remaining))}
+        try:
+            summary["builder"] = repair_builder(work, repo, scanner, transactions)
+        except (Blocked, OSError, ValueError, KeyError, TypeError, subprocess.TimeoutExpired) as exc:
+            summary["builder"] = {"blocked": str(exc) if isinstance(exc, Blocked) else "missing or invalid builder scan"}
+        return summary
     finally:
         if initial_toolchain is None:
             os.environ.pop("GOTOOLCHAIN", None)

@@ -2,6 +2,7 @@ from pathlib import Path
 import tempfile
 from unittest import TestCase, mock
 
+import check_builder
 import dependency_delta
 import go_repair
 import repair
@@ -60,6 +61,14 @@ class Transactions(TestCase):
                          ("v0.4.5", "v0.4.7"))
         with self.assertRaisesRegex(repair.Blocked, "incompatible Go fix"):
             go_repair.select("example.org/module", [("GO-2026-1", "v1.4.5", "v2.0.0")])
+
+    def test_builder_repair_changes_only_patch_and_pins_digest(self):
+        old = "FROM golang:1.27.4-alpine AS builder\nRUN go build ./...\n"
+        new = old.replace("1.27.4-alpine", "1.27.5-alpine@sha256:" + "a" * 64)
+        check_builder.verify(old, new)
+        for invalid in (new.replace("1.27.5", "1.28.0"), new.replace("go build", "go test")):
+            with self.assertRaises(repair.Blocked):
+                check_builder.verify(old, invalid)
 
     def test_aliases_count_once_and_live_alias_prevents_cleared_claim(self):
         groups = [["GHSA-abcd-efgh-abcd", "CVE-2026-1234"]]

@@ -9,7 +9,7 @@ import sys
 import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from go_repair import records
+from go_repair import builder_match, records
 from repair import Blocked, audit_ids, command, require
 
 OSV = "ghcr.io/google/osv-scanner@sha256:a70ffffc2bfd33482953e5d6b64c6fcdb30239717a07b0f0d3ab2859ce3e4cde"
@@ -44,7 +44,8 @@ def scan(tree, source, cache):
     else:
         version = re.search(r"^go (1\.\d+\.\d+)$", (tree / "server/go.mod").read_text(), re.M)
         require(version and os.environ.get("FORK_GOVULNCHECK"), "Go toolchain or scanner unavailable")
-        data = list(records(command(tree / "server", "env", "GOTOOLCHAIN=go" + version[1],
+        selected = builder_match((tree / "Dockerfile").read_text())[1] if source == "go-builder" else version[1]
+        data = list(records(command(tree / "server", "env", "GOTOOLCHAIN=go" + selected,
                                     os.environ["FORK_GOVULNCHECK"], "-json", "./...")))
         require({"config", "SBOM", "progress"} <= {key for row in data for key in row}, "Go audit coverage incomplete")
         findings = {row["finding"]["osv"] for row in data if "finding" in row}
@@ -88,7 +89,7 @@ def compare(repo, output):
     require(all(re.fullmatch(r"[0-9a-f]{40}", ref) for ref in (baseline, candidate)), "invalid comparison commit")
     require(command(repo, "git", "rev-parse", "HEAD") == baseline, "baseline SHA mismatch")
     require(not command(repo, "git", "status", "--porcelain"), "baseline is dirty")
-    with tempfile.TemporaryDirectory(dir=output.parent) as temp, ThreadPoolExecutor(max_workers=4) as pool:
+    with tempfile.TemporaryDirectory(dir=output.parent) as temp, ThreadPoolExecutor(max_workers=5) as pool:
         root = Path(temp)
         first = root / "before"
         first.mkdir()
@@ -99,7 +100,7 @@ def compare(repo, output):
             command(repo, "git", "worktree", "add", "-q", "--detach", second, candidate)
         try:
             tasks = {source: pool.submit(comparison, first, second, source, root / "trivy")
-                     for source in ("pnpm", "osv", "trivy", "go")}
+                     for source in ("pnpm", "osv", "trivy", "go", "go-builder")}
             sources, aliases = {}, []
             for source, task in tasks.items():
                 sources[source], links = task.result()

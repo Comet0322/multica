@@ -2,7 +2,7 @@
   "tag": "v0.19.2",
   "base": "88c2c27dfcafa429ed3a039a801a4921a18b630f",
   "reference": "738d386698ca0378053a27135e663dfb07de3a54",
-  "candidate": "2c828c9a5aff33a45dda6b099be2ee6347b1a34d",
+  "candidate": "5bfa545d75dcd89e63de97779ad237fe57b995b6",
   "steps": [
     {
       "patch": "server-hardening.patch",
@@ -47,6 +47,12 @@
       "message": "fix(deps): carry forward compatible historical dependency floors",
       "tree": "e301d4d63fae43da9806cc4e5d78dd344fdcb19e",
       "sha256": "e0232b8880c90085ab22c073d9b18e91fdf3fb610de294390b1368270c7d36c1"
+    },
+    {
+      "patch": "compatible-provenance.patch",
+      "message": "fix(deps): restore provenance on the compatible React Redux path",
+      "tree": "84497022069ac9a96d6678f58a4a27e72237afb6",
+      "sha256": "46237a2454aa66581f35f0330e420d6e70b40c934cbd391badad2815ae61d3ff"
     }
   ]
 }

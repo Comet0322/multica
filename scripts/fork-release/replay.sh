@@ -56,6 +56,9 @@ if [[ -n ${REPAIR_SHA:-} ]]; then
         files=$(git diff-tree --no-commit-id --name-only -r "$commit")
         case "$files" in
             pnpm-lock.yaml|server/go.mod|$'server/go.mod\nserver/go.sum') ;;
+            Dockerfile)
+                python3 -I "$here/check_builder.py" "$commit"
+                ;;
             *) echo 'Unexpected repair paths'; exit 1 ;;
         esac
     done < <(git rev-list "$candidate"..FETCH_HEAD)

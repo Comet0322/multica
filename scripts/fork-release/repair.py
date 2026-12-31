@@ -326,7 +326,7 @@ def propose(repo, output, allow_unchanged=False):
                 candidate = command(work, "git", "rev-parse", "HEAD")
                 if candidate != base:
                     command(work, "git", "bundle", "create", root / "repair.bundle", "HEAD", "^" + base)
-                    diff = command(work, "git", "diff", base, candidate, "--", "pnpm-lock.yaml", "server/go.mod", "server/go.sum")
+                    diff = command(work, "git", "diff", base, candidate, "--", "pnpm-lock.yaml", "server/go.mod", "server/go.sum", "Dockerfile")
                     (output / "repair.bundle").write_bytes((root / "repair.bundle").read_bytes())
                     (output / "lockfile.patch").write_text(diff + "\n")
                     evidence.update(candidate=candidate, status="proposed", phase="verified")

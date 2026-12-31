@@ -39,6 +39,14 @@ cursor already has the database parameter type and the wakeup scan uses a
 bounded constant. The follow-up also removed native-only brand, radius and
 workflow checks, preserving their Web and desktop counterparts.
 
+The supply-chain verification initially rejected `react-redux@9.2.0` and
+`reselect@5.1.1`. The profile moves the first path to the mature attested
+`react-redux@9.3.1` using the existing peer and dependency ranges.
+`recharts@3.8.0` pins `reselect@5.1.1` exactly, and the workspace catalog
+pins Recharts to 3.8.0. Recharts 3.11.3 changes that exact inner version to
+5.2.0, outside the maintained Recharts constraint. The remaining provenance
+gate stays visible.
+
 The following sections record the **initial** failed hunk paths for traceability.
 Some were ported manually or superseded above. They also identify remaining
 individual equivalence and historical dependency-floor checks.

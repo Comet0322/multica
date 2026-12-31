@@ -18,7 +18,7 @@ class Gates(unittest.TestCase):
         (self.root / "commit").write_text("a")
         (self.root / "semgrep.json").write_text("{}")
         (self.root / "semgrep.exit").write_text("0")
-        self.assertEqual(len(report.report(self.root, "a", 1)["blocked"]), 12)
+        self.assertEqual(len(report.report(self.root, "a", 1)["blocked"]), 13)
         with self.assertRaises(ValueError):
             report.report(self.root, "b", 1)
 

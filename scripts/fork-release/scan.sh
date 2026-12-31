@@ -39,6 +39,10 @@ run semgrep semgrep "${args[@]}" &
 run gitlab-c semgrep --config "$cache/sast-rules/c"
 run gosec server "$cache/bin/gosec" -fmt=json -exclude-generated -exclude-dir=pkg/db ./...
 run govulncheck server "$cache/bin/govulncheck" -json ./...
+builder=$(sed -nE 's/^FROM golang:(1\.[0-9]+\.[0-9]+)-alpine[^ ]* AS builder$/\1/p' Dockerfile)
+if [[ $builder =~ ^1\.[0-9]+\.[0-9]+$ ]]; then
+    run govulncheck-builder server env GOTOOLCHAIN="go$builder" "$cache/bin/govulncheck" -json ./... &
+fi
 run pnpm-audit pnpm audit --json
 run text python3 -I "$here/credscan_text.py" . --json "$out/text-results.json"
 for module in server scripts/credscan; do

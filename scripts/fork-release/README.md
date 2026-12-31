@@ -71,7 +71,9 @@ use the existing workspace manifest and catalog. Each transaction regenerates
 lock state, freezes installation and re-audits before committing. A rejected
 transaction rolls back independently. Supported Go changes preserve the
 existing checksum policy, the module graph outside the selected module and
-the Go minor version for toolchain patches.
+the Go minor version for toolchain patches. The installed container builder
+is checked separately. The builder transaction selects a compatible official
+patch image, pins its digest, and rechecks live Go advisories on that toolchain.
 
 The selected version must be mature, nondeprecated and match the registry
 SHA-512 integrity. A pnpm 12 probe enforces the source age and trust policy

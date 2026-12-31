@@ -90,7 +90,7 @@ case "$2" in
             bash "$here/upgrade.sh" "$web_image" >upgrade.log 2>&1 || {
                 echo 'Kind or external PostgreSQL failed. Inspect private stage logs.'; exit 1
             }
-            tail -1 upgrade.log >>evidence/gate.txt
+            grep -Fx 'kind readiness, backend health and external PostgreSQL retention passed' upgrade.log >>evidence/gate.txt
         fi
         ;;
     storage)
