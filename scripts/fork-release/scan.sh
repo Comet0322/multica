@@ -41,7 +41,13 @@ if [[ ${FORK_SCAN_PROFILE:-} == v0.19.2 ]]; then
     mkdir -p "$rendered"
     helm lint deploy/helm/multica >"$out/helm-lint.log"
     helm template multica deploy/helm/multica --namespace multica >"$rendered/default.yaml"
-    helm template multica deploy/helm/multica --namespace multica +        --set postgres.external.enabled=true --set collab.enabled=true +        --set collab.networkPolicy.enabled=true --set backend.serviceAccount.create=true +        >"$rendered/external.yaml"
+    settings=(
+        --set postgres.external.enabled=true
+        --set collab.enabled=true
+        --set collab.networkPolicy.enabled=true
+        --set backend.serviceAccount.create=true
+    )
+    helm template multica deploy/helm/multica --namespace multica "${settings[@]}" >"$rendered/external.yaml"
     run helm-semgrep semgrep "${args[@]}" "$rendered" &
 fi
 run gitlab-c semgrep --config "$cache/sast-rules/c"
