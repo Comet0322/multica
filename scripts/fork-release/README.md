@@ -1,7 +1,7 @@
 # Fork acceptance
 
-Use a trusted implementation checkout. Only the reviewed v0.11.0 fixture is enabled.
-Validation is read-only. The bootstrap push trigger runs only for changes to
+Use a trusted implementation checkout. The v0.11.0 regression and v0.19.2 upgrade have separate pinned profiles.
+Validation is read-only. The bootstrap push triggers run only for changes to
 this directory or the workflow on the isolated implementation branch.
 Remove it when manual dispatch is available on the
 maintained default branch. Run only on ephemeral Linux hosts with Docker. Never
@@ -23,10 +23,12 @@ done
 test "$failed" = 0
 ```
 
-Every job fetches the official tag into a new repository and checks its full
+Every verification job fetches the official tag into a new repository and checks its full
 commit. It fetches the pinned historical tip from the fork, applies each of
 the 19 original diffs in order, verifies every intermediate tree, then
-preserves the original commit object. The separate offline font diff comes
+preserves the original commit object for v0.11.0. For v0.19.2 it applies
+tree-checked profile patches and the explicit native deletion. See
+[v0.19.2 reconciliation](v0.19.2/reconciliation.md). The v0.11.0 offline font diff comes
 from the installed fork procedure, with mail headers and blank context padding
 removed. A fixed commit identity and timestamp make the final SHA reproducible.
 The bundle is incremental relative to the official base. Verify with
@@ -61,12 +63,15 @@ artifacts while tests use the normal 022 mask.
 
 Push validation enables repair. Manual dispatch can opt into it with
 `repair`. The immutable baseline is always replayed first. The repair job
-uses live pnpm audit data, considers unscoped default-catalog entries in
-lexical order and attempts one package. A supported target has a single
-locked version, direct catalog importers, a stable nonzero-major caret or
-tilde range, and unambiguous inclusive minimum fixes for every matching
-advisory. The largest minimum must satisfy that range. Ambiguous, mixed or
-unsupported cases block for review. Never substitute an arbitrary latest version.
+uses live pnpm audit data and considers affected names in lexical order.
+A supported npm target has one locked resolution, compatible caret or tilde
+constraints and unambiguous inclusive minimum fixes. Parent manifests supply
+transitive constraints for supported registry leaf packages. Direct importers
+use the existing workspace manifest and catalog. Each transaction regenerates
+lock state, freezes installation and re-audits before committing. A rejected
+transaction rolls back independently. Supported Go changes preserve the
+existing checksum policy, the module graph outside the selected module and
+the Go minor version for toolchain patches.
 
 The selected version must be mature, nondeprecated and match the registry
 SHA-512 integrity. A pnpm 12 probe enforces the source age and trust policy
@@ -75,7 +80,7 @@ updates its importer and peer references. pnpm 10 regenerates the full lock
 under the original catalog constraints. Only the target, integrity and peer
 references can differ. Metadata changes or additional packages require review. A full frozen install
 and live re-audit must clear all selected IDs without introducing new ones.
-Any failure discards the working copy. The independent full lockfile gate
+A failed transaction discards its changes. The independent full lockfile gate
 still rejects pre-existing trust failures. Unrelated findings stay visible
 in the full scan. Neither a repair nor a partial rerun can publish.
 
@@ -93,7 +98,7 @@ bash "$here/run.sh" v0.11.0 scan "$root/repaired-scan"
 
 The output is a sanitized decision, lockfile patch and incremental commit
 bundle. Every verification job independently reconstructs the parent, then
-checks the repair SHA, parent and changed path before running its gate.
+checks the repair SHA, linear ancestry and per-transaction changed paths before running its gate.
 Only a separate reviewed series can promote a proposed change.
 
 ## Dependency and test triage

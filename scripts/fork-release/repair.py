@@ -1,4 +1,4 @@
-"""Propose one compatible catalog update in a disposable checkout, without changing release refs."""
+"""Propose compatible dependency updates in a disposable checkout, without changing release refs."""
 from datetime import datetime, timedelta, timezone
 import copy
 import json
@@ -22,7 +22,7 @@ def require(condition, reason):
 
 
 def version(text):
-    require(re.fullmatch(r"[1-9]\d*\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)", text), "unsupported semver")
+    require(re.fullmatch(r"(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)", text), "unsupported semver")
     return tuple(map(int, text.split(".")))
 
 
@@ -30,7 +30,7 @@ def select(catalog, advisories):
     # Each name is considered once. Do not interpret a transitive hit as a
     # direct dependency or guess which arm of a compound range is safe.
     for name in sorted(catalog):
-        if not re.fullmatch("[a-z][a-z0-9-]*", name):
+        if not re.fullmatch(r"(?:@[a-z0-9][a-z0-9._-]*/)?[a-z0-9][a-z0-9._-]*", name):
             continue
         hits = [a for a in advisories if a["module_name"] == name]
         if not hits:
@@ -50,7 +50,9 @@ def select(catalog, advisories):
             fixes.append(version(minimum[2:]))
             ids.add(ghsa)
         fixed = max(fixes)
-        width = 1 if spec.startswith("^") else 2
+        width = 2
+        if spec.startswith("^"):
+            width = 1 if lower[0] else (2 if lower[1] else 3)
         require(lower <= old < fixed and lower[:width] == fixed[:width], "incompatible fix")
         return name, current, ".".join(map(str, fixed)), sorted(ids)
     raise Blocked("no supported direct catalog advisory")
@@ -107,7 +109,7 @@ def verify_target(probe, config, npmrc, name, target, integrity):
     return packages[key]
 
 
-def project_lock(original, name, old, target, resolved):
+def project_lock(original, name, old, target, resolved, transitive=None):
     # Project only the record pnpm just resolved. A broad catalog re-resolution
     # can also change or re-evaluate unrelated workspaces and their dependencies.
     before = copy.deepcopy(original)
@@ -118,24 +120,32 @@ def project_lock(original, name, old, target, resolved):
     require(set(record["resolution"]) == {"integrity"}, "unsupported package source")
     record["resolution"] = resolved["resolution"]
     require(record == resolved, "metadata changed beyond the resolution")
-    before["catalogs"]["default"][name]["version"] = target
+    catalog = before.get("catalogs", {}).get("default", {})
+    if name in catalog:
+        catalog[name]["version"] = target
     imports = 0
     for importer in before["importers"].values():
-        for section in ("dependencies", "devDependencies"):
+        for section in ("dependencies", "devDependencies", "optionalDependencies"):
             if name in importer.get(section, {}):
                 entry = importer[section][name]
-                require(entry["specifier"] == "catalog:" and entry["version"].split("(")[0] == old,
+                require(entry["version"].split("(")[0] == old,
                         "ambiguous direct constraint")
                 entry["version"] = target + entry["version"][len(old):]
                 imports += 1
-    require(imports > 0, "no catalog importer")
+    require(imports or transitive, "no verified dependency path")
     for owner, snapshot in before["snapshots"].items():
-        deps = snapshot.get("dependencies", {})
-        if name in deps:
-            peers = before["packages"][owner.split("(")[0]].get("peerDependencies", {})
-            require(name in peers and deps[name].split("(")[0] == old, "unsupported transitive edge")
-            minimum = re.fullmatch(r">=\s*(\d+\.\d+\.\d+)", peers[name])
-            require(minimum and version(minimum[1]) <= version(target), "review peer constraint")
+        for section in ("dependencies", "optionalDependencies"):
+            deps = snapshot.get(section, {})
+            if name not in deps:
+                continue
+            parent = owner.split("(")[0]
+            peers = before["packages"][parent].get("peerDependencies", {})
+            require(deps[name].split("(")[0] == old, "multiple transitive versions require review")
+            if transitive and (parent, section) in transitive:
+                pass
+            else:
+                minimum = re.fullmatch(r">=\s*(\d+\.\d+\.\d+)", peers.get(name, ""))
+                require(minimum and version(minimum[1]) <= version(target), "review peer constraint or transitive edge")
             deps[name] = target + deps[name][len(old):]
 
     # Snapshot keys carry peer versions inside parentheses. Do not perform
@@ -159,26 +169,76 @@ def project_lock(original, name, old, target, resolved):
     return before
 
 
-def update(repo, root, evidence):
-    manifest = repo / "pnpm-workspace.yaml"
+def paths(graph, name):
+    return [(owner, section, entries[name]) for owner, importer in sorted(graph["importers"].items())
+            for section in ("dependencies", "devDependencies", "optionalDependencies")
+            if name in (entries := importer.get(section, {}))]
+
+
+def audit_ids(rows):
+    ids = {row["github_advisory_id"] for row in rows}
+    require(all(re.fullmatch(r"GHSA-[a-z0-9]{4}-[a-z0-9]{4}-[a-z0-9]{4}", entry) for entry in ids),
+            "unknown advisory ID")
+    return ids
+
+
+def update(repo, root, evidence, name, initial):
+    config = yaml.safe_load((repo / "pnpm-workspace.yaml").read_text())
     lock = repo / "pnpm-lock.yaml"
-    original = manifest.read_text()
-    config = yaml.safe_load(original)
     before = yaml.safe_load(lock.read_text())
-    require(command(repo, "pnpm", "-v") == "10.28.2", "unexpected project pnpm")
-    evidence["phase"] = "audit"
-    initial = command(repo, "pnpm", "audit", "--json", audit=True)
-    name, old, target, ids = select(before["catalogs"]["default"], initial)
-    spec = config["catalog"][name]
-    require(spec == before["catalogs"]["default"][name]["specifier"], "catalog mismatch")
-    evidence.update(package=name, previous=old, fixed=target, advisories=ids, constraint=spec)
+    catalog = before.get("catalogs", {}).get("default", {})
+    importers = paths(before, name)
+    coordinates = []
+    transitive = {}
+    evidence["paths"] = [f"{owner}/{section}" for owner, section, _ in importers]
+    for _, _, entry in importers:
+        spec = entry["specifier"]
+        if spec == "catalog:":
+            require(name in catalog and config["catalog"][name] == catalog[name]["specifier"], "catalog mismatch")
+            spec = catalog[name]["specifier"]
+        selected = select({name: {"specifier": spec, "version": entry["version"].split("(")[0]}}, initial)
+        coordinates.append(selected)
+    if not importers:
+        require(not any(name in key for key in (config.get("overrides") or {})),
+                "transitive override requires review")
+        manifest = json.loads((repo / "package.json").read_text())
+        require(not (repo / ".pnpmfile.cjs").exists(), "transitive resolution hook requires review")
+        require(not any(name in key for key in manifest.get("pnpm", {}).get("overrides", {})),
+                "transitive override requires review")
+        for owner, snapshot in sorted(before["snapshots"].items()):
+            parent = owner.split("(")[0]
+            for section in ("dependencies", "optionalDependencies"):
+                deps = snapshot.get(section, {})
+                if name not in deps:
+                    continue
+                evidence["paths"].append(f"{owner}/{section}")
+                edge = (parent, section)
+                if edge in transitive:
+                    continue
+                pkg, _, revision = parent.rpartition("@")
+                require(re.fullmatch(r"(?:@[a-z0-9][a-z0-9._-]*/)?[a-z0-9][a-z0-9._-]*", pkg),
+                        "unrecognized parent package")
+                version(revision)
+                patches = set(config.get("patchedDependencies", {})) | set(manifest.get("pnpm", {}).get("patchedDependencies", {}))
+                require(not any(key in patches for key in (parent, pkg, name)), "patched package requires review")
+                meta = json.loads(command(repo, "npm", "view", parent, "--json"))
+                require(meta["name"] == pkg and meta["version"] == revision, "parent registry version mismatch")
+                spec = meta.get(section, {}).get(name)
+                require(isinstance(spec, str), "parent constraint missing")
+                transitive[edge] = spec
+                coordinates.append(select({name: {"specifier": spec, "version": deps[name].split("(")[0]}}, initial))
+    require(coordinates, "no supported dependency path")
+    require(all(row == coordinates[0] for row in coordinates), "multiple direct resolutions require review")
+    _, old, target, ids = coordinates[0]
+    evidence.update(package=name, previous=old, fixed=target, advisories=ids,
+                    constraints=sorted({entry["specifier"] for _, _, entry in importers} | set(transitive.values())))
     evidence["phase"] = "metadata"
     metadata = json.loads(command(repo, "npm", "view", name + "@" + target, "--json"))
     integrity = check_metadata(metadata, name, target, evidence)
     evidence["phase"] = "changed-resolution-policy"
     resolved = verify_target(root / "probe", config, (repo / ".npmrc").read_text(), name, target, integrity)
     evidence["phase"] = "regenerate"
-    expected = project_lock(before, name, old, target, resolved)
+    expected = project_lock(before, name, old, target, resolved, transitive)
     lock.write_text(yaml.safe_dump(expected, sort_keys=False, width=100000))
     command(repo, "pnpm", "install", "--lockfile-only", "--ignore-scripts", "--no-frozen-lockfile")
     require(yaml.safe_load(lock.read_text()) == expected, "unexpected lockfile changes")
@@ -189,18 +249,17 @@ def update(repo, root, evidence):
     outstanding = {a["github_advisory_id"] for a in remaining}
     require(not set(ids).intersection(outstanding) and not any(a["module_name"] == name for a in remaining),
             "target advisory still present")
-    require(outstanding <= {a["github_advisory_id"] for a in initial}, "new advisory after update")
+    require(outstanding <= audit_ids(initial), "new advisory after update")
     require(command(repo, "git", "status", "--porcelain") == "M pnpm-lock.yaml", "unexpected tracked changes")
     evidence.update(frozen=True, changed_resolution_policy="passed", cleared=ids,
                     before_ids=len({a["github_advisory_id"] for a in initial}),
                     remaining_ids=len(outstanding), phase="commit")
-    diff = command(repo, "git", "diff", "--", "pnpm-lock.yaml")
     command(repo, "git", "commit", "-qm", f"fix(deps): update {name} to {target} ({', '.join(ids)})",
             "--", "pnpm-lock.yaml")
-    return diff
+    return remaining
 
 
-def propose(repo, output):
+def propose(repo, output, allow_unchanged=False):
     output.mkdir()
     base = command(repo, "git", "rev-parse", "HEAD")
     evidence = {"baseline": base, "phase": "checkout", "status": "blocked"}
@@ -210,13 +269,57 @@ def propose(repo, output):
             work = root / "proposal"
             command(repo, "git", "worktree", "add", "-q", "--detach", work, base)
             try:
-                diff = update(work, root, evidence)
+                require(command(work, "pnpm", "-v") == "10.28.2", "unexpected project pnpm")
+                evidence["phase"] = "audit"
+                initial = command(work, "pnpm", "audit", "--json", audit=True)
+                before_ids = audit_ids(initial)
+                remaining = initial
+                transactions = []
+                evidence["transactions"] = transactions
+                for name in sorted({row["module_name"] for row in initial}):
+                    hits = [row for row in remaining if row["module_name"] == name]
+                    if not hits:
+                        continue
+                    transaction = {"package": name, "phase": "selection", "advisories": sorted(audit_ids(hits)),
+                                   "installed": sorted({finding["version"] for row in hits for finding in row["findings"]})}
+                    transactions.append(transaction)
+                    previous = command(work, "git", "rev-parse", "HEAD")
+                    try:
+                        with tempfile.TemporaryDirectory(dir=root) as probe:
+                            remaining = update(work, Path(probe), transaction, name, remaining)
+                        transaction["status"] = "applied"
+                    except Blocked as exc:
+                        command(work, "git", "reset", "--hard", previous)
+                        transaction.update(status="rejected", reason=str(exc))
+                    except (OSError, ValueError, KeyError, TypeError, subprocess.TimeoutExpired, yaml.YAMLError):
+                        command(work, "git", "reset", "--hard", previous)
+                        transaction.update(status="rejected", reason="missing or invalid tool output")
+                after_ids = audit_ids(remaining)
+                evidence.update(before_advisories=sorted(before_ids), after_advisories=sorted(after_ids),
+                                before_ids=len(before_ids), remaining_ids=len(after_ids),
+                                cleared=sorted(before_ids - after_ids))
+                if len(transactions) == 1:
+                    for key in ("phase", "reason", "frozen", "changed_resolution_policy"):
+                        if key in transactions[0]:
+                            evidence[key] = transactions[0][key]
+                scanner = os.getenv("FORK_GOVULNCHECK")
+                if scanner:
+                    from go_repair import audit_and_update
+                    try:
+                        evidence["go"] = audit_and_update(work, scanner, transactions)
+                    except Blocked as exc:
+                        evidence["go"] = {"blocked": str(exc)}
                 candidate = command(work, "git", "rev-parse", "HEAD")
-                command(work, "git", "bundle", "create", root / "repair.bundle", "HEAD", "^" + base)
-                (root / "lockfile.patch").write_text(diff + "\n")
-                for file in ("repair.bundle", "lockfile.patch"):
-                    (output / file).write_bytes((root / file).read_bytes())
-                evidence.update(candidate=candidate, status="proposed", phase="verified")
+                if candidate != base:
+                    command(work, "git", "bundle", "create", root / "repair.bundle", "HEAD", "^" + base)
+                    diff = command(work, "git", "diff", base, candidate, "--", "pnpm-lock.yaml", "server/go.mod", "server/go.sum")
+                    (output / "repair.bundle").write_bytes((root / "repair.bundle").read_bytes())
+                    (output / "lockfile.patch").write_text(diff + "\n")
+                    evidence.update(candidate=candidate, status="proposed", phase="verified")
+                else:
+                    evidence.setdefault("reason", "no eligible transaction verified")
+                    if allow_unchanged:
+                        evidence.update(status="unchanged", phase="verified")
             finally:
                 command(repo, "git", "worktree", "remove", "--force", work)
     except Blocked as exc:
@@ -228,9 +331,10 @@ def propose(repo, output):
 
 
 if __name__ == "__main__":
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
     os.environ.update(GIT_AUTHOR_NAME="Multica", GIT_COMMITTER_NAME="Multica",
                       GIT_AUTHOR_EMAIL="release@example.invalid", GIT_COMMITTER_EMAIL="release@example.invalid",
                       GIT_AUTHOR_DATE="2026-11-22T00:00:41+0800", GIT_COMMITTER_DATE="2026-11-22T00:00:41+0800")
-    outcome = propose(Path(sys.argv[1]).resolve(), Path(sys.argv[2]).resolve())
+    outcome = propose(Path(sys.argv[1]).resolve(), Path(sys.argv[2]).resolve(), "--allow-unchanged" in sys.argv[3:])
     print(json.dumps(outcome))
-    sys.exit(outcome["status"] != "proposed")
+    sys.exit(outcome["status"] == "blocked")

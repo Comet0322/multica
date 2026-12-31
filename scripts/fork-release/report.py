@@ -1,6 +1,7 @@
 """Fail closed on incomplete coverage. Never copy a scanner message or code snippet."""
 import collections
 import json
+import os
 import re
 import sys
 from pathlib import Path
@@ -30,7 +31,7 @@ def check(raw, name, count):
     if name in ("server", "credscan"):
         require(rc == 0 and not (raw / (name + ".log")).read_text().strip())
         m = re.fullmatch(r"credscan: 0 findings \(([1-9]\d*) loaded packages\)\s*", text)
-        require(m and int(m[1]) == (280 if name == "server" else 1))
+        require(m and int(m[1]) == (int(os.getenv("SERVER_PACKAGES", "280")) if name == "server" else 1))
         return {"packages": int(m[1]), "findings": 0}
     if name == "text":
         require(rc == 0 and json.loads((raw / "text-results.json").read_text()) == [])
@@ -98,7 +99,9 @@ def check(raw, name, count):
             r["Target"] for r in data["Results"]))
         counts = {k: sum(len(r.get(k, [])) for r in data["Results"])
                   for k in ("Vulnerabilities", "Secrets", "Misconfigurations", "Licenses")}
-        return {**counts, "blocked": sum(counts.values())}
+        ids = {identifier(hit["VulnerabilityID"]) for result in data["Results"]
+               for hit in result.get("Vulnerabilities", [])}
+        return {**counts, "advisories": sorted(ids), "blocked": sum(counts.values())}
     require(name == "pnpm-audit" and rc in (0, 1) and data["metadata"]["totalDependencies"] > 0)
     issues = collections.defaultdict(list)
     for advisory in data["advisories"].values():

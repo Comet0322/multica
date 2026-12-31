@@ -1,9 +1,10 @@
 name: Fork release acceptance
+run-name: Fork acceptance ${{ github.event_name == 'push' && 'v0.11.0 regression' || inputs.tag }}
 on:
   workflow_dispatch:
     inputs:
       repair:
-        description: Propose one compatible catalog update and verify the disposable candidate
+        description: Try compatible dependency repairs and verify the disposable candidate
         type: boolean
         default: false
       publish:
@@ -18,114 +19,17 @@ on:
   # Bootstrap only. Remove when workflow_dispatch is available on the default branch.
   push:
     branches: [Comet0322/multica-fork-actions]
-    paths: [.github/workflows/fork-acceptance.yml, 'scripts/fork-release/**']
+    paths: [.github/workflows/fork-acceptance.yml, .github/workflows/fork-verify.yml, 'scripts/fork-release/**']
 
 permissions:
   contents: read
 
 jobs:
-  repair:
-    if: github.repository == 'Comet0322/multica' && (github.event_name == 'push' || inputs.repair)
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    outputs:
-      candidate: ${{ steps.propose.outputs.candidate }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          sparse-checkout: scripts/fork-release
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
-        with:
-          node-version: 24.21.0
-          package-manager-cache: false
-      - name: Reproduce historical series and prepare pinned tooling
-        env:
-          RELEASE_TAG: ${{ github.event_name == 'push' && 'v0.11.0' || inputs.tag }}
-        run: |
-          npm install --global pnpm@12.9.1
-          mkdir "$RUNNER_TEMP/baseline"
-          cd "$RUNNER_TEMP/baseline"
-          bash "$GITHUB_WORKSPACE/scripts/fork-release/replay.sh" "$RELEASE_TAG"
-          cd source
-          pnpm -v
-      - name: Test remediation against the loopback registry
-        run: python3 -m unittest discover -s scripts/fork-release -p test_repair.py -v
-      - name: Select, verify, re-audit and commit a lockfile-only proposal
-        id: propose
-        run: |
-          python3 -I scripts/fork-release/repair.py "$RUNNER_TEMP/baseline/source" "$RUNNER_TEMP/proposal"
-          jq -er '"candidate=" + .candidate' "$RUNNER_TEMP/proposal/repair.json" >> "$GITHUB_OUTPUT"
-      - name: Store proposal or rejection evidence
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: proposal-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/proposal/
-          if-no-files-found: error
-          retention-days: 7
-
   verify:
-    needs: repair
-    if: >-
-      always() && !cancelled() && github.repository == 'Comet0322/multica' &&
-      ((needs.repair.result == 'success' && needs.repair.outputs.candidate != '') ||
-       (needs.repair.result == 'skipped' && github.event_name == 'workflow_dispatch' && !inputs.repair))
-    runs-on: ubuntu-24.04
-    timeout-minutes: 90
-    strategy:
-      fail-fast: false
-      matrix:
-        stage: [typed, database, frontend, policy, web, scan]
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          sparse-checkout: scripts/fork-release
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
-        with:
-          node-version: 24.21.0
-          package-manager-cache: false
-      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
-        with:
-          go-version: 1.26.11
-          cache: false
-      - name: Install package managers and run negative tests
-        run: |
-          npm install --global pnpm@12.9.1
-          (cd scripts/fork-release && python3 -m unittest test_publish test_release)
-      - name: Download the verified proposal from this attempt
-        if: needs.repair.result == 'success'
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: proposal-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/proposal
-          digest-mismatch: error
-      - name: Replay and verify ${{ matrix.stage }}
-        env:
-          RELEASE_TAG: ${{ github.event_name == 'push' && 'v0.11.0' || inputs.tag }}
-          STAGE: ${{ matrix.stage }}
-          REPAIR_DIR: ${{ runner.temp }}/proposal
-          REPAIR_SHA: ${{ needs.repair.outputs.candidate }}
-        run: bash scripts/fork-release/run.sh "$RELEASE_TAG" "$STAGE" "$RUNNER_TEMP/release"
-      - name: Store gate summary
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: gate-${{ matrix.stage }}-${{ github.run_attempt }}
-          path: |
-            ${{ runner.temp }}/release/evidence/gate.txt
-            ${{ runner.temp }}/release/evidence/scan.json
-          if-no-files-found: error
-          retention-days: 7
-      - name: Store candidate bundle
-        if: success() && matrix.stage == 'typed'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: candidate-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/release/candidate.bundle
-          if-no-files-found: error
-          retention-days: 7
+    uses: ./.github/workflows/fork-verify.yml
+    with:
+      tag: ${{ github.event_name == 'push' && 'v0.11.0' || inputs.tag }}
+      repair: ${{ github.event_name == 'push' || inputs.repair }}
 
   publish:
     needs: verify

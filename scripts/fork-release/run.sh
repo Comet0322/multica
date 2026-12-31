@@ -3,7 +3,7 @@
 set -euo pipefail
 umask 077
 here=$(cd "$(dirname "$0")" && pwd)
-[[ $# == 3 && $1 == v0.11.0 ]] || { echo "Expected reviewed tag v0.11.0, stage, fresh directory"; exit 2; }
+[[ $# == 3 && ( $1 == v0.11.0 || $1 == v0.19.2 ) ]] || { echo "Expected reviewed tag, stage, fresh directory"; exit 2; }
 case "$2" in typed|database|frontend|policy|web|scan) ;; *) exit 2;; esac
 mkdir -- "$3"
 cd -- "$3"
@@ -12,12 +12,21 @@ umask 022
 mkdir evidence tmp tools tools/bin
 export TMPDIR=$PWD/tmp GOTOOLCHAIN=go1.26.11 GOMAXPROCS=4 CI=true
 unset DATABASE_URL GITHUB_TOKEN GH_TOKEN NODE_AUTH_TOKEN NPM_TOKEN
+phase=replay
+printf 'tag=%s\nstage=%s\n' "$1" "$2" >evidence/gate.txt
+trap 'rc=$?; echo "failed=$phase" >>evidence/gate.txt; echo "exit=$rc" >>evidence/gate.txt' EXIT
 bash "$here/replay.sh" "$1"
+trap - EXIT
+go_version=$(awk '$1 == "go" { print $2 }' source/server/go.mod)
+[[ $go_version =~ ^1\.[0-9]+\.[0-9]+$ ]]
+export GOTOOLCHAIN=go$go_version SERVER_PACKAGES=280
+if [[ $1 == v0.19.2 ]]; then export SERVER_PACKAGES=348; fi
 sha=$(git -C source rev-parse HEAD)
 count=$(git -C source ls-files | wc -l)
 printf 'tag=%s\ncandidate=%s\nstage=%s\nfiles=%s\n' "$1" "$sha" "$2" "$count" > evidence/gate.txt
 printf 'controller=%s\nrun=%s\nattempt=%s\n' "${GITHUB_SHA:-local}" "${GITHUB_RUN_ID:-local}" "${GITHUB_RUN_ATTEMPT:-local}" >>evidence/gate.txt
 sha256sum candidate.bundle >>evidence/gate.txt
+git -C source rev-list --max-parents=0 HEAD | sed 's/^/upstream=/' >>evidence/gate.txt
 phase=setup
 finish() {
     local rc=$?
@@ -70,8 +79,17 @@ case "$2" in
         ;;
     web)
         phase=offline-web
-        docker build --add-host fonts.googleapis.com:127.0.0.1 --add-host fonts.gstatic.com:127.0.0.1 \
+        web_image="fork-ci-web:$(git -C source rev-parse --short=12 HEAD)"
+        docker build -t "$web_image" --add-host fonts.googleapis.com:127.0.0.1 --add-host fonts.gstatic.com:127.0.0.1 \
             -f source/Dockerfile.web source >offline.log 2>&1
+        echo 'offline Web build passed' >>evidence/gate.txt
+        if [[ $1 == v0.19.2 ]]; then
+            phase=isolated-storage-and-kind
+            bash "$here/upgrade.sh" "$web_image" >upgrade.log 2>&1 || {
+                echo 'Kind or storage compatibility failed. Inspect private stage logs.'; exit 1
+            }
+            tail -1 upgrade.log >>evidence/gate.txt
+        fi
         ;;
     scan)
         phase=scanner-install

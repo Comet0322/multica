@@ -1,0 +1,40 @@
+{
+  "tag": "v0.19.2",
+  "base": "88c2c27dfcafa429ed3a039a801a4921a18b630f",
+  "reference": "738d386698ca0378053a27135e663dfb07de3a54",
+  "candidate": "622d3baa6a21c51a10cde73579bb6e259751b135",
+  "steps": [
+    {
+      "patch": "server-hardening.patch",
+      "message": "fix(security): port Go hardening and regenerate typed identifiers",
+      "tree": "8cf693496d6b8ad5c0ea264fb74afcfe8edcc7d9",
+      "sha256": "a92f83582de6e7e2e94b399a79b0ef4b03d76378882100682b13152439a61151"
+    },
+    {
+      "patch": "deployment-hardening.patch",
+      "message": "fix(deploy): restore deployment hardening",
+      "tree": "1e00a6cec1679d26dd7a85f5e78921ca6feabfca",
+      "sha256": "14789aea3eb34be82da9dbe63abd3ff25a47979d839a5235a5131e6305fa86d8"
+    },
+    {
+      "patch": "remove-native-and-lock.patch",
+      "message": "chore: remove native workspace and regenerate retained dependencies",
+      "tree": "2e19c93cabdad71ea69c2a548427c29294f81238",
+      "sha256": "90a32434370d081ad1e9229f84c09273881108987d3b6deb97241f51f1f825f8",
+      "remove_native_mobile": true,
+      "native_tree": "7a6306c463fabe16385390f8897ffbef5196ba49"
+    },
+    {
+      "patch": "offline-web.patch",
+      "message": "fix(web): use bundled fonts and carry forward frontend hardening",
+      "tree": "8f7c3b3ca3c0b326407eebe3e2916b3bea757860",
+      "sha256": "d88071fa52e0afae956be888478d97465fa43d5bb18ef113b47b96eaa6c161d2"
+    },
+    {
+      "patch": "storage-regression.patch",
+      "message": "test(release): verify retained object storage and remove unreachable fixture defaults",
+      "tree": "37e75dcfd7478b70cd6415406d6620aceab8f57e",
+      "sha256": "5e48a6ccced23aebe9127d82f8047951a3e6b18dedf35f200226481975e9cc75"
+    }
+  ]
+}

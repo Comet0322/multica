@@ -1,0 +1,374 @@
+diff --git a/.env.example b/.env.example
+index 165f3e3160..2be7ab163d 100644
+--- a/.env.example
++++ b/.env.example
+@@ -1,9 +1,9 @@
+ # Database
+ POSTGRES_DB=multica
+ POSTGRES_USER=multica
+-POSTGRES_PASSWORD=multica
++POSTGRES_PASSWORD=
+ POSTGRES_PORT=5432
+-DATABASE_URL=postgres://multica:multica@localhost:5432/multica?sslmode=disable
++DATABASE_URL=postgres://multica:@localhost:5432/multica?sslmode=disable
+ # Optional pgxpool tuning. Defaults are 25 / 5 per pod and are usually fine.
+ # You can also set pool_max_conns / pool_min_conns as query params on
+ # DATABASE_URL; env vars below take precedence over URL params.
+@@ -26,7 +26,7 @@ DATABASE_URL=postgres://multica:multica@localhost:5432/multica?sslmode=disable
+ # after 5m by default so a promoted node is revalidated promptly. Replica
+ # failures fall back to primary and open a short passive circuit; no background
+ # database probe is added. Replica reads may return stale data without a bound.
+-# DATABASE_REPLICA_URL=postgres://multica:multica@replica:5432/multica?sslmode=require&target_session_attrs=read-only
++# DATABASE_REPLICA_URL=postgres://multica:<password>@replica:5432/multica?sslmode=require&target_session_attrs=read-only
+ # Replica pool sizing is independent so enabling it does not clone the primary
+ # pool's 25 / 5 connection budget per API process.
+ # DATABASE_REPLICA_MAX_CONNS=10
+diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
+index d2f8e76a48..80907bc715 100644
+--- a/.github/workflows/ci.yml
++++ b/.github/workflows/ci.yml
+@@ -429,7 +429,7 @@ jobs:
+         env:
+           POSTGRES_DB: multica
+           POSTGRES_USER: multica
+-          POSTGRES_PASSWORD: multica
++          POSTGRES_PASSWORD: ${{ github.run_id }}-${{ github.run_attempt }}
+         ports:
+           - 5432:5432
+         options: >-
+diff --git a/Dockerfile b/Dockerfile
+index 8e2eb0c028..4f8bc2308c 100644
+--- a/Dockerfile
++++ b/Dockerfile
+@@ -64,6 +64,13 @@ COPY server/ee/LICENSE ./ee/LICENSE
+ COPY docker/entrypoint.sh .
+ RUN sed -i 's/\r$//' entrypoint.sh && chmod +x entrypoint.sh
+ 
++# Run unprivileged. /app/data/uploads is created here so a fresh named volume
++# mounted over it inherits this owner; a volume created by an earlier root image
++# needs `chown -R 10001:10001` once.
++RUN addgroup -S -g 10001 multica && adduser -S -u 10001 -G multica multica \
++    && mkdir -p /app/data/uploads && chown -R multica:multica /app
++USER multica
++
+ EXPOSE 8080
+ 
+ ENTRYPOINT ["./entrypoint.sh"]
+diff --git a/deploy/helm/multica/templates/backend.yaml b/deploy/helm/multica/templates/backend.yaml
+index 81de29a326..b5348eb930 100644
+--- a/deploy/helm/multica/templates/backend.yaml
++++ b/deploy/helm/multica/templates/backend.yaml
+@@ -64,6 +64,9 @@ spec:
+         {{- include "multica.labels" . | nindent 8 }}
+         app.kubernetes.io/component: backend
+     spec:
++      securityContext:
++        seccompProfile:
++          type: RuntimeDefault
+       {{- with (default dict .Values.backend.serviceAccount) }}
+       {{- if or .create .name }}
+       serviceAccountName: {{ default (include "multica.backend.fullname" $) .name }}
+@@ -129,18 +132,16 @@ spec:
+               value: ":8096"
+             {{- end }}
+           {{- end }}
+-          {{- if or .Values.backend.uploads.persistence.enabled $extraCACerts }}
+           volumeMounts:
+-            {{- if .Values.backend.uploads.persistence.enabled }}
++            - name: tmp
++              mountPath: /tmp
+             - name: uploads
+               mountPath: /app/data/uploads
+-            {{- end }}
+             {{- if $extraCACerts }}
+             - name: extra-ca-certs
+               mountPath: /etc/multica/ca-certs
+               readOnly: true
+             {{- end }}
+-          {{- end }}
+           # The entrypoint runs `./migrate up` before serving traffic. On a
+           # cold cluster (Postgres still coming up) this can take minutes. The
+           # startupProbe holds off liveness/readiness until /healthz is OK.
+@@ -177,19 +178,21 @@ spec:
+       tolerations:
+         {{- toYaml . | nindent 8 }}
+       {{- end }}
+-      {{- if or .Values.backend.uploads.persistence.enabled $extraCACerts }}
+       volumes:
+-        {{- if .Values.backend.uploads.persistence.enabled }}
++        - name: tmp
++          emptyDir: {}
+         - name: uploads
++          {{- if .Values.backend.uploads.persistence.enabled }}
+           persistentVolumeClaim:
+             claimName: {{ include "multica.backend.fullname" . }}-uploads
+-        {{- end }}
++          {{- else }}
++          emptyDir: {}
++          {{- end }}
+         {{- if $extraCACerts }}
+         - name: extra-ca-certs
+           configMap:
+             name: {{ $extraCACerts }}
+         {{- end }}
+-      {{- end }}
+ ---
+ apiVersion: v1
+ kind: Service
+diff --git a/deploy/helm/multica/templates/frontend.yaml b/deploy/helm/multica/templates/frontend.yaml
+index eb8d606924..77dd2f492b 100644
+--- a/deploy/helm/multica/templates/frontend.yaml
++++ b/deploy/helm/multica/templates/frontend.yaml
+@@ -20,10 +20,18 @@ spec:
+         {{- include "multica.labels" . | nindent 8 }}
+         app.kubernetes.io/component: frontend
+     spec:
++      securityContext:
++        seccompProfile:
++          type: RuntimeDefault
+       containers:
+         - name: frontend
+           image: "{{ .Values.images.frontend.repository }}:{{ $frontendImageTag }}"
+           imagePullPolicy: {{ .Values.images.frontend.pullPolicy }}
++          securityContext:
++            allowPrivilegeEscalation: false
++            readOnlyRootFilesystem: true
++            capabilities:
++              drop: ["ALL"]
+           ports:
+             - containerPort: 3000
+               name: http
+@@ -50,6 +58,12 @@ spec:
+             - name: GOOGLE_ANALYTICS_ID
+               value: {{ .Values.frontend.config.googleAnalyticsId | quote }}
+             {{- end }}
++          volumeMounts:
++            # The root filesystem is read-only; these are the paths Next.js writes.
++            - name: tmp
++              mountPath: /tmp
++            - name: next-cache
++              mountPath: /app/apps/web/.next/cache
+           resources:
+             {{- toYaml .Values.frontend.resources | nindent 12 }}
+       {{- with .Values.frontend.affinity }}
+@@ -60,6 +74,11 @@ spec:
+       tolerations:
+         {{- toYaml . | nindent 8 }}
+       {{- end }}
++      volumes:
++        - name: tmp
++          emptyDir: {}
++        - name: next-cache
++          emptyDir: {}
+ ---
+ apiVersion: v1
+ kind: Service
+diff --git a/deploy/helm/multica/templates/postgres.yaml b/deploy/helm/multica/templates/postgres.yaml
+index 0ff8204e6e..acd44bc92d 100644
+--- a/deploy/helm/multica/templates/postgres.yaml
++++ b/deploy/helm/multica/templates/postgres.yaml
+@@ -37,10 +37,16 @@ spec:
+         {{- include "multica.labels" . | nindent 8 }}
+         app.kubernetes.io/component: postgres
+     spec:
++      securityContext:
++        seccompProfile:
++          type: RuntimeDefault
+       containers:
+         - name: postgres
+           image: "{{ .Values.images.postgres.repository }}:{{ .Values.images.postgres.tag }}"
+           imagePullPolicy: {{ .Values.images.postgres.pullPolicy }}
++          securityContext:
++            allowPrivilegeEscalation: false
++            readOnlyRootFilesystem: true
+           ports:
+             - containerPort: 5432
+               name: postgres
+@@ -67,6 +73,11 @@ spec:
+           volumeMounts:
+             - name: data
+               mountPath: /var/lib/postgresql/data
++            # The root filesystem is read-only; these are the paths Postgres writes.
++            - name: run
++              mountPath: /var/run/postgresql
++            - name: tmp
++              mountPath: /tmp
+           readinessProbe:
+             exec:
+               command:
+@@ -86,6 +97,10 @@ spec:
+         {{- toYaml . | nindent 8 }}
+       {{- end }}
+       volumes:
++        - name: run
++          emptyDir: {}
++        - name: tmp
++          emptyDir: {}
+         - name: data
+           persistentVolumeClaim:
+             claimName: {{ include "multica.postgres.fullname" . }}-data
+diff --git a/deploy/helm/multica/values.yaml b/deploy/helm/multica/values.yaml
+index 96c2d1ac2f..f35047b0eb 100644
+--- a/deploy/helm/multica/values.yaml
++++ b/deploy/helm/multica/values.yaml
+@@ -130,6 +130,7 @@ backend:
+   # (set MULTICA_ALLOW_PROCESS_DUMP=true to debug with a core dump).
+   securityContext:
+     allowPrivilegeEscalation: false
++    readOnlyRootFilesystem: true
+     capabilities:
+       drop:
+         - ALL
+diff --git a/docker-compose.selfhost.yml b/docker-compose.selfhost.yml
+index 3381bac90a..7b302c93a3 100644
+--- a/docker-compose.selfhost.yml
++++ b/docker-compose.selfhost.yml
+@@ -40,7 +40,7 @@ services:
+     environment:
+       POSTGRES_DB: ${POSTGRES_DB:-multica}
+       POSTGRES_USER: ${POSTGRES_USER:-multica}
+-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-multica}
++      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+     volumes:
+       - pgdata:/var/lib/postgresql/data
+     restart: unless-stopped
+@@ -64,7 +64,7 @@ services:
+     volumes:
+       - backend_uploads:/app/data/uploads
+     environment:
+-      DATABASE_URL: postgres://${POSTGRES_USER:-multica}:${POSTGRES_PASSWORD:-multica}@postgres:5432/${POSTGRES_DB:-multica}?sslmode=disable
++      DATABASE_URL: postgres://${POSTGRES_USER:-multica}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:-multica}?sslmode=disable
+       DATABASE_MAX_CONNS: ${DATABASE_MAX_CONNS:-}
+       DATABASE_MIN_CONNS: ${DATABASE_MIN_CONNS:-}
+       DATABASE_SEARCH_WORK_MEM_MB: ${DATABASE_SEARCH_WORK_MEM_MB:-64}
+diff --git a/docker-compose.yml b/docker-compose.yml
+index a53a6b3f59..f101ff6722 100644
+--- a/docker-compose.yml
++++ b/docker-compose.yml
+@@ -6,7 +6,7 @@ services:
+     environment:
+       POSTGRES_DB: multica
+       POSTGRES_USER: ${POSTGRES_USER:-multica}
+-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-multica}
++      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+     ports:
+       - "127.0.0.1:5432:5432"
+     volumes:
+diff --git a/e2e/chat-attachments.spec.ts b/e2e/chat-attachments.spec.ts
+index 08ebb065bf..05ba9de663 100644
+--- a/e2e/chat-attachments.spec.ts
++++ b/e2e/chat-attachments.spec.ts
+@@ -16,8 +16,8 @@ import type { TestApiClient } from "./fixtures";
+ 
+ const API_BASE =
+   process.env.NEXT_PUBLIC_API_URL || `http://localhost:${process.env.PORT || "8080"}`;
+-const DATABASE_URL =
+-  process.env.DATABASE_URL ?? "postgres://multica:multica@localhost:5432/multica?sslmode=disable";
++const DATABASE_URL = process.env.DATABASE_URL;
++if (!DATABASE_URL) throw new Error("DATABASE_URL is not set");
+ 
+ interface UploadRow {
+   id: string;
+diff --git a/scripts/dev-env.sh b/scripts/dev-env.sh
+index c67e600e4d..825e72b2f9 100755
+--- a/scripts/dev-env.sh
++++ b/scripts/dev-env.sh
+@@ -1886,6 +1886,7 @@ cmd_up() {
+       bash "$REPO_ROOT/scripts/init-worktree-env.sh" "$ENV_FILE" >/dev/null
+     else
+       cp "$REPO_ROOT/.env.example" "$REPO_ROOT/$ENV_FILE"
++      bash "$REPO_ROOT/scripts/seed-env.sh" "$REPO_ROOT/$ENV_FILE"
+     fi
+     info "Created $ENV_FILE"
+   fi
+diff --git a/scripts/dev.sh b/scripts/dev.sh
+index 312de856f9..001e5fc4df 100755
+--- a/scripts/dev.sh
++++ b/scripts/dev.sh
+@@ -13,7 +13,7 @@ command -v docker >/dev/null 2>&1 || missing+=("docker")
+ 
+ if [ ${#missing[@]} -gt 0 ]; then
+   echo "✗ Missing prerequisites: ${missing[*]}"
+-  echo "  Please install: Node.js 22, pnpm 10.28.2, Go 1.26.9, Docker"
++  echo "  Please install: Node.js 22, pnpm 10.28.2, Go 1.26.10, Docker"
+   exit 1
+ fi
+ 
+@@ -30,6 +30,7 @@ else
+   if [ ! -f "$ENV_FILE" ]; then
+     echo "==> Creating $ENV_FILE from .env.example..."
+     cp .env.example "$ENV_FILE"
++    bash scripts/seed-env.sh "$ENV_FILE"
+   fi
+ fi
+ 
+diff --git a/scripts/ensure-postgres.sh b/scripts/ensure-postgres.sh
+index 17525cf31b..5d9285f970 100644
+--- a/scripts/ensure-postgres.sh
++++ b/scripts/ensure-postgres.sh
+@@ -16,7 +16,7 @@ set +a
+ 
+ POSTGRES_DB="${POSTGRES_DB:-multica}"
+ POSTGRES_USER="${POSTGRES_USER:-multica}"
+-POSTGRES_PASSWORD="${POSTGRES_PASSWORD:-multica}"
++POSTGRES_PASSWORD="${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is not set in $ENV_FILE}"
+ DATABASE_URL="${DATABASE_URL:-}"
+ 
+ export PGPASSWORD="$POSTGRES_PASSWORD"
+diff --git a/scripts/seed-env.sh b/scripts/seed-env.sh
+new file mode 100755
+index 0000000000..1c50ed80f0
+--- /dev/null
++++ b/scripts/seed-env.sh
+@@ -0,0 +1,30 @@
++#!/usr/bin/env bash
++# Fill the credentials a freshly copied .env.example leaves empty: the database
++# password (and the password inside DATABASE_URL) and JWT_SECRET. Values that are
++# already set are kept. POSTGRES_PASSWORD from the environment wins over a
++# generated one, so a worktree can reuse the password of the shared Postgres.
++set -euo pipefail
++
++file="${1:?usage: seed-env.sh ENV_FILE}"
++
++current() { sed -n "s/^$1=//p" "$file" | tail -1; }
++
++set_value() {
++  if grep -q "^$1=" "$file"; then
++    sed -i.bak "s|^$1=.*|$1=$2|" "$file" && rm -f "$file.bak"
++  else
++    printf '%s=%s\n' "$1" "$2" >> "$file"
++  fi
++}
++
++pgpass="$(current POSTGRES_PASSWORD)"
++pgpass="${pgpass:-${POSTGRES_PASSWORD:-$(openssl rand -hex 24)}}"
++set_value POSTGRES_PASSWORD "$pgpass"
++
++if grep -q '^DATABASE_URL=postgres' "$file"; then
++  sed -i.bak -E "s#^(DATABASE_URL=postgres(ql)?://[^:@/]+)(:[^@]*)?@#\1:${pgpass}@#" "$file" && rm -f "$file.bak"
++fi
++
++if [ -z "$(current JWT_SECRET)" ]; then
++  set_value JWT_SECRET "$(openssl rand -hex 32)"
++fi
+diff --git a/scripts/selfhost-config.test.sh b/scripts/selfhost-config.test.sh
+index 5148346909..aba563350d 100755
+--- a/scripts/selfhost-config.test.sh
++++ b/scripts/selfhost-config.test.sh
+@@ -11,6 +11,7 @@ cd "$ROOT_DIR"
+ # include .env and bare-`export` it to the recipe environment, clobbering
+ # this value, so run_recipe seeds it into the recipe .env as well.
+ export JWT_SECRET=test-secret-for-config-test
++export POSTGRES_PASSWORD=test-pg-for-config-test
+ 
+ require_config() {
+   local config=$1
+@@ -534,7 +535,7 @@ run_recipe() {
+   # empty value .env.example ships; docker-compose.selfhost.yml now refuses
+   # to interpolate an empty JWT_SECRET. Seed the throwaway value into the
+   # recipe .env so make, the stub, and Compose all see a usable secret.
+-  sed "s/^JWT_SECRET=.*/JWT_SECRET=$JWT_SECRET/" "$recipe_dir/.env" >"$recipe_dir/.env.tmp"
++  sed -e "s/^JWT_SECRET=.*/JWT_SECRET=$JWT_SECRET/" -e "s/^POSTGRES_PASSWORD=.*/POSTGRES_PASSWORD=$POSTGRES_PASSWORD/" "$recipe_dir/.env" >"$recipe_dir/.env.tmp"
+   mv "$recipe_dir/.env.tmp" "$recipe_dir/.env"
+   if [ -n "$env_mutation" ]; then
+     sed "$env_mutation" "$recipe_dir/.env" >"$recipe_dir/.env.tmp"

@@ -18,7 +18,9 @@ check() {
 check typecheck pnpm typecheck
 check lint pnpm lint
 for p in core ui web views; do check "$p" pnpm --filter "@multica/$p" test; done
-for task in typecheck lint test; do check "mobile-$task" pnpm --filter @multica/mobile "$task"; done
+if [[ -d apps/mobile ]]; then
+    for task in typecheck lint test; do check "mobile-$task" pnpm --filter @multica/mobile "$task"; done
+fi
 check scripts pnpm test:scripts
 for f in scripts/*.test.sh; do check "${f##*/}" bash "$f"; done
 exit "$fail"

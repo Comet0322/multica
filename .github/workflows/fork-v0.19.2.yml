@@ -1,0 +1,20 @@
+name: Fork v0.19.2 upgrade dry-run
+run-name: Fork v0.19.2 full upgrade dry-run
+on:
+  workflow_dispatch:
+  push:
+    branches: [Comet0322/multica-fork-actions]
+    paths:
+      - .github/workflows/fork-v0.19.2.yml
+      - .github/workflows/fork-verify.yml
+      - scripts/fork-release/**
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    uses: ./.github/workflows/fork-verify.yml
+    with:
+      tag: v0.19.2
+      repair: true

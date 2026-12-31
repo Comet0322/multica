@@ -1,10 +1,6 @@
 name: Official v0.19.2 dependency measurement
 on:
   workflow_dispatch:
-  push:
-    branches: [Comet0322/multica-fork-actions]
-    paths: [.github/workflows/fork-measure.yml, 'scripts/fork-measure/**']
-
 permissions:
   contents: read
 

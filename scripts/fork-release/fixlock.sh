@@ -17,7 +17,7 @@ w = Path("pnpm-workspace.yaml")
 package = json.loads(p.read_text())
 settings = yaml.safe_load(w.read_text())
 if (settings["minimumReleaseAge"] != 10080 or settings["trustPolicy"] != "no-downgrade"
-        or settings["trustPolicyExclude"] != ["@expo/config-plugins@57.0.10"]
+        or settings.get("trustPolicyExclude", []) not in ([], ["@expo/config-plugins@57.0.10"])
         or "minimumReleaseAgeExclude" in settings or not settings["blockExoticSubdeps"]
         or "min-release-age=7" not in Path(".npmrc").read_text().splitlines()):
     raise SystemExit("Unexpected supply-chain policy")
