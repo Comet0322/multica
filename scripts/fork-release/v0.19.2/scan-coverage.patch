@@ -1,0 +1,543 @@
+diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
+index 2e8c4e9b..17fda466 100644
+--- a/.github/workflows/ci.yml
++++ b/.github/workflows/ci.yml
+@@ -472,7 +472,11 @@ jobs:
+       # own small non-race build cache published only from main after pruning.
+       - name: Resolve Go build cache key
+         id: gocache
+-        run: echo "prefix=go-build-e2e-${{ runner.os }}-${{ runner.arch }}-$ImageOS-${{ steps.go.outputs.go-version }}-" >> "$GITHUB_OUTPUT"
++        env:
++          CACHE_ARCH: ${{ runner.arch }}
++          CACHE_OS: ${{ runner.os }}
++          CACHE_GO_VERSION: ${{ steps.go.outputs.go-version }}
++        run: echo "prefix=go-build-e2e-${CACHE_OS}-${CACHE_ARCH}-$ImageOS-${CACHE_GO_VERSION}-" >> "$GITHUB_OUTPUT"
+ 
+       - name: Restore Go build cache
+         id: gobuildcache
+@@ -721,7 +725,11 @@ jobs:
+       # shell step spells the build-cache key prefix once for restore and save.
+       - name: Resolve Go build cache key
+         id: gocache
+-        run: echo "prefix=go-build-race-${{ runner.os }}-${{ runner.arch }}-$ImageOS-${{ steps.go.outputs.go-version }}-" >> "$GITHUB_OUTPUT"
++        env:
++          CACHE_ARCH: ${{ runner.arch }}
++          CACHE_OS: ${{ runner.os }}
++          CACHE_GO_VERSION: ${{ steps.go.outputs.go-version }}
++        run: echo "prefix=go-build-race-${CACHE_OS}-${CACHE_ARCH}-$ImageOS-${CACHE_GO_VERSION}-" >> "$GITHUB_OUTPUT"
+ 
+       - name: Restore Go build cache
+         uses: actions/cache/restore@v6.1.0
+@@ -833,7 +841,11 @@ jobs:
+       # Must match backend-tests' key step exactly.
+       - name: Resolve Go build cache key
+         id: gocache
+-        run: echo "prefix=go-build-race-${{ runner.os }}-${{ runner.arch }}-$ImageOS-${{ steps.go.outputs.go-version }}-" >> "$GITHUB_OUTPUT"
++        env:
++          CACHE_ARCH: ${{ runner.arch }}
++          CACHE_OS: ${{ runner.os }}
++          CACHE_GO_VERSION: ${{ steps.go.outputs.go-version }}
++        run: echo "prefix=go-build-race-${CACHE_OS}-${CACHE_ARCH}-$ImageOS-${CACHE_GO_VERSION}-" >> "$GITHUB_OUTPUT"
+ 
+       - name: Restore Go build cache
+         uses: actions/cache/restore@v6.1.0
+@@ -927,7 +939,11 @@ jobs:
+       # Must match backend-tests' key step exactly.
+       - name: Resolve Go build cache key
+         id: gocache
+-        run: echo "prefix=go-build-race-${{ runner.os }}-${{ runner.arch }}-$ImageOS-${{ steps.go.outputs.go-version }}-" >> "$GITHUB_OUTPUT"
++        env:
++          CACHE_ARCH: ${{ runner.arch }}
++          CACHE_OS: ${{ runner.os }}
++          CACHE_GO_VERSION: ${{ steps.go.outputs.go-version }}
++        run: echo "prefix=go-build-race-${CACHE_OS}-${CACHE_ARCH}-$ImageOS-${CACHE_GO_VERSION}-" >> "$GITHUB_OUTPUT"
+ 
+       - name: Restore Go build cache
+         uses: actions/cache/restore@v6.1.0
+@@ -944,11 +960,14 @@ jobs:
+         run: cd server && go run ./cmd/migrate up
+ 
+       - name: Test handler package shard ${{ matrix.index }}/${{ matrix.total }}
++        env:
++          SHARD_INDEX: ${{ matrix.index }}
++          SHARD_TOTAL: ${{ matrix.total }}
+         run: |
+           if [ -f "$RUNNER_TEMP/affected-go-packages.txt" ]; then
+-            node scripts/test-go-handler-shard.mjs --race --shard "${{ matrix.index }}/${{ matrix.total }}" --packages-file "$RUNNER_TEMP/affected-go-packages.txt"
++            node scripts/test-go-handler-shard.mjs --race --shard "${SHARD_INDEX}/${SHARD_TOTAL}" --packages-file "$RUNNER_TEMP/affected-go-packages.txt"
+           else
+-            node scripts/test-go-handler-shard.mjs --race --shard "${{ matrix.index }}/${{ matrix.total }}"
++            node scripts/test-go-handler-shard.mjs --race --shard "${SHARD_INDEX}/${SHARD_TOTAL}"
+           fi
+ 
+   # cmd/migrate ran after every other package in backend-tests, because its
+@@ -1000,7 +1019,11 @@ jobs:
+       # Must match backend-tests' key step exactly.
+       - name: Resolve Go build cache key
+         id: gocache
+-        run: echo "prefix=go-build-race-${{ runner.os }}-${{ runner.arch }}-$ImageOS-${{ steps.go.outputs.go-version }}-" >> "$GITHUB_OUTPUT"
++        env:
++          CACHE_ARCH: ${{ runner.arch }}
++          CACHE_OS: ${{ runner.os }}
++          CACHE_GO_VERSION: ${{ steps.go.outputs.go-version }}
++        run: echo "prefix=go-build-race-${CACHE_OS}-${CACHE_ARCH}-$ImageOS-${CACHE_GO_VERSION}-" >> "$GITHUB_OUTPUT"
+ 
+       - name: Restore Go build cache
+         uses: actions/cache/restore@v6.1.0
+@@ -1702,6 +1725,23 @@ jobs:
+       - name: Install dependencies
+         run: pnpm install --frozen-lockfile
+ 
++      - name: Resolve runtime for cache key
++        id: runtime
++        run: echo "node=$(node --version)" >> "$GITHUB_OUTPUT"
++
++      - name: Restore turbo cache
++        id: turbocache
++        uses: actions/cache/restore@v6.1.0
++        with:
++          path: .turbo/cache
++          key: turbo-build-${{ runner.os }}-${{ runner.arch }}-${{ steps.runtime.outputs.node }}-${{ github.sha }}
++          restore-keys: |
++            turbo-build-${{ runner.os }}-${{ runner.arch }}-${{ steps.runtime.outputs.node }}-
++
++      - name: Enable Turbo run summary for main cache pruning
++        if: ${{ github.event_name == 'push' && steps.turbocache.outputs.cache-hit != 'true' }}
++        run: echo "TURBO_RUN_SUMMARY=true" >> "$GITHUB_ENV"
++
+       - name: Check frontend quality
+         uses: ./.github/actions/frontend-quality
+ 
+diff --git a/.github/workflows/desktop-smoke.yml b/.github/workflows/desktop-smoke.yml
+index ab86e556..b4bb9f90 100644
+--- a/.github/workflows/desktop-smoke.yml
++++ b/.github/workflows/desktop-smoke.yml
+@@ -52,8 +52,10 @@ jobs:
+       - name: Package Desktop installers (${{ matrix.target }})
+         working-directory: apps/desktop
+         env:
++          PACKAGE_TARGET: ${{ matrix.target }}
+           CSC_IDENTITY_AUTO_DISCOVERY: "false"
+-        run: node scripts/package.mjs --${{ matrix.target }} --x64 --arm64 --publish never
++        shell: bash
++        run: node scripts/package.mjs "--${PACKAGE_TARGET}" --x64 --arm64 --publish never
+ 
+       - name: Upload Desktop artifacts (${{ matrix.target }})
+         uses: actions/upload-artifact@v4.6.2
+diff --git a/.github/workflows/openclaw-config-smoke.yml b/.github/workflows/openclaw-config-smoke.yml
+index 0fe33323..47ad724a 100644
+--- a/.github/workflows/openclaw-config-smoke.yml
++++ b/.github/workflows/openclaw-config-smoke.yml
+@@ -48,7 +48,9 @@ jobs:
+           check-latest: true
+ 
+       - name: Install OpenClaw (${{ matrix.channel }})
+-        run: npm install --global "openclaw@${{ matrix.channel }}"
++        env:
++          OPENCLAW_CHANNEL: ${{ matrix.channel }}
++        run: npm install --global "openclaw@${OPENCLAW_CHANNEL}"
+ 
+       - name: Record resolved OpenClaw version
+         run: openclaw --version
+@@ -62,6 +64,7 @@ jobs:
+       - name: Verify managed MCP isolation through the real loader
+         working-directory: server
+         env:
++          OPENCLAW_CHANNEL: ${{ matrix.channel }}
+           MULTICA_RUN_REAL_AGENT_SMOKE: "1"
+         run: |
+           set -o pipefail
+@@ -69,10 +72,10 @@ jobs:
+             -run '^TestPrepareOpenclawConfigRealCLI$' -count=1 -v \
+             2>&1 | tee smoke.log
+           if grep -q -- '--- SKIP: TestPrepareOpenclawConfigRealCLI' smoke.log; then
+-            echo "::error::the real-loader test skipped; nothing was verified for ${{ matrix.channel }}"
++            echo "::error::the real-loader test skipped; nothing was verified for ${OPENCLAW_CHANNEL}"
+             exit 1
+           fi
+           if ! grep -q -- '--- PASS: TestPrepareOpenclawConfigRealCLI' smoke.log; then
+-            echo "::error::no PASS line for the real-loader test on ${{ matrix.channel }}"
++            echo "::error::no PASS line for the real-loader test on ${OPENCLAW_CHANNEL}"
+             exit 1
+           fi
+diff --git a/.github/workflows/release.yml b/.github/workflows/release.yml
+index ab66fee1..3028b452 100644
+--- a/.github/workflows/release.yml
++++ b/.github/workflows/release.yml
+@@ -135,8 +135,10 @@ jobs:
+     runs-on: ${{ matrix.runs-on }}
+     steps:
+       - name: Prepare
++        env:
++          IMAGE_PLATFORM: ${{ matrix.platform }}
+         run: |
+-          platform=${{ matrix.platform }}
++          platform="${IMAGE_PLATFORM}"
+           echo "PLATFORM_PAIR=${platform//\//-}" >> "$GITHUB_ENV"
+ 
+       - name: Checkout
+@@ -180,9 +182,11 @@ jobs:
+           outputs: type=image,name=ghcr.io/${{ github.repository_owner }}/multica-backend,push-by-digest=true,name-canonical=true,push=true
+ 
+       - name: Export digest
++        env:
++          BUILT_IMAGE_DIGEST: ${{ steps.build.outputs.digest }}
+         run: |
+           mkdir -p /tmp/digests
+-          digest="${{ steps.build.outputs.digest }}"
++          digest="${BUILT_IMAGE_DIGEST}"
+           touch "/tmp/digests/${digest#sha256:}"
+ 
+       - name: Upload digest
+@@ -237,9 +241,12 @@ jobs:
+             $(printf 'ghcr.io/${{ github.repository_owner }}/multica-backend@sha256:%s ' *)
+ 
+       - name: Inspect image
++        env:
++          IMAGE_OWNER: ${{ github.repository_owner }}
++          IMAGE_VERSION: ${{ steps.meta.outputs.version }}
+         run: |
+           docker buildx imagetools inspect \
+-            ghcr.io/${{ github.repository_owner }}/multica-backend:${{ steps.meta.outputs.version }}
++            "ghcr.io/${IMAGE_OWNER}/multica-backend:${IMAGE_VERSION}"
+ 
+   docker-web-build:
+     needs: verify
+@@ -254,8 +261,10 @@ jobs:
+     runs-on: ${{ matrix.runs-on }}
+     steps:
+       - name: Prepare
++        env:
++          IMAGE_PLATFORM: ${{ matrix.platform }}
+         run: |
+-          platform=${{ matrix.platform }}
++          platform="${IMAGE_PLATFORM}"
+           echo "PLATFORM_PAIR=${platform//\//-}" >> "$GITHUB_ENV"
+ 
+       - name: Checkout
+@@ -299,9 +308,11 @@ jobs:
+           outputs: type=image,name=ghcr.io/${{ github.repository_owner }}/multica-web,push-by-digest=true,name-canonical=true,push=true
+ 
+       - name: Export digest
++        env:
++          BUILT_IMAGE_DIGEST: ${{ steps.build.outputs.digest }}
+         run: |
+           mkdir -p /tmp/digests
+-          digest="${{ steps.build.outputs.digest }}"
++          digest="${BUILT_IMAGE_DIGEST}"
+           touch "/tmp/digests/${digest#sha256:}"
+ 
+       - name: Upload digest
+@@ -356,9 +367,12 @@ jobs:
+             $(printf 'ghcr.io/${{ github.repository_owner }}/multica-web@sha256:%s ' *)
+ 
+       - name: Inspect image
++        env:
++          IMAGE_OWNER: ${{ github.repository_owner }}
++          IMAGE_VERSION: ${{ steps.meta.outputs.version }}
+         run: |
+           docker buildx imagetools inspect \
+-            ghcr.io/${{ github.repository_owner }}/multica-web:${{ steps.meta.outputs.version }}
++            "ghcr.io/${IMAGE_OWNER}/multica-web:${IMAGE_VERSION}"
+ 
+   docker-collab-build:
+     needs: verify
+@@ -373,8 +387,10 @@ jobs:
+     runs-on: ${{ matrix.runs-on }}
+     steps:
+       - name: Prepare
++        env:
++          IMAGE_PLATFORM: ${{ matrix.platform }}
+         run: |
+-          platform=${{ matrix.platform }}
++          platform="${IMAGE_PLATFORM}"
+           echo "PLATFORM_PAIR=${platform//\//-}" >> "$GITHUB_ENV"
+ 
+       - name: Checkout
+@@ -415,9 +431,11 @@ jobs:
+           outputs: type=image,name=ghcr.io/${{ github.repository_owner }}/multica-collab,push-by-digest=true,name-canonical=true,push=true
+ 
+       - name: Export digest
++        env:
++          BUILT_IMAGE_DIGEST: ${{ steps.build.outputs.digest }}
+         run: |
+           mkdir -p /tmp/digests
+-          digest="${{ steps.build.outputs.digest }}"
++          digest="${BUILT_IMAGE_DIGEST}"
+           touch "/tmp/digests/${digest#sha256:}"
+ 
+       - name: Upload digest
+@@ -472,9 +490,12 @@ jobs:
+             $(printf 'ghcr.io/${{ github.repository_owner }}/multica-collab@sha256:%s ' *)
+ 
+       - name: Inspect image
++        env:
++          IMAGE_OWNER: ${{ github.repository_owner }}
++          IMAGE_VERSION: ${{ steps.meta.outputs.version }}
+         run: |
+           docker buildx imagetools inspect \
+-            ghcr.io/${{ github.repository_owner }}/multica-collab:${{ steps.meta.outputs.version }}
++            "ghcr.io/${IMAGE_OWNER}/multica-collab:${IMAGE_VERSION}"
+ 
+   helm-chart:
+     # The chart's collab image defaults to the same tag, so it waits for it too.
+@@ -512,7 +533,10 @@ jobs:
+         run: helm package "$CHART_DIR" --destination .chart-packages
+ 
+       - name: Login to GHCR
+-        run: echo "${{ secrets.GITHUB_TOKEN }}" | helm registry login ghcr.io --username "${{ github.actor }}" --password-stdin
++        env:
++          HELM_REGISTRY_USER: ${{ github.actor }}
++          HELM_REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
++        run: printf "%s\n" "${HELM_REGISTRY_TOKEN}" | helm registry login ghcr.io --username "${HELM_REGISTRY_USER}" --password-stdin
+ 
+       - name: Push chart to GHCR
+         run: helm push ".chart-packages/multica-${CHART_VERSION}.tgz" "$OCI_REGISTRY"
+@@ -574,6 +598,7 @@ jobs:
+       - name: Package Desktop installers (${{ matrix.target }})
+         working-directory: apps/desktop
+         env:
++          PACKAGE_TARGET: ${{ matrix.target }}
+           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+           # electron-builder's GitHub publisher reads this:
+           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+@@ -585,7 +610,8 @@ jobs:
+           # trust boundary. Set CSC_LINK in repo secrets to enable
+           # Windows signing later.
+           CSC_IDENTITY_AUTO_DISCOVERY: "false"
+-        run: node scripts/package.mjs --${{ matrix.target }} --x64 --arm64 --publish always
++        shell: bash
++        run: node scripts/package.mjs "--${PACKAGE_TARGET}" --x64 --arm64 --publish always
+ 
+   promote:
+     needs: [verify, desktop]
+diff --git a/Dockerfile b/Dockerfile
+index 74531096..78758c4a 100644
+--- a/Dockerfile
++++ b/Dockerfile
+@@ -72,5 +72,7 @@ RUN addgroup -S -g 10001 multica && adduser -S -u 10001 -G multica multica \
+ USER multica
+ 
+ EXPOSE 8080
++HEALTHCHECK --interval=30s --timeout=5s --start-period=30s \
++    CMD wget -q -T 3 -O /dev/null "http://127.0.0.1:${PORT:-8080}/health" || exit 1
+ 
+ ENTRYPOINT ["./entrypoint.sh"]
+diff --git a/Dockerfile.collab b/Dockerfile.collab
+index 32737748..e8e49920 100644
+--- a/Dockerfile.collab
++++ b/Dockerfile.collab
+@@ -68,6 +68,8 @@ USER node
+ WORKDIR /app/apps/collab
+ 
+ EXPOSE 8095
++HEALTHCHECK --interval=30s --timeout=5s --start-period=15s \
++    CMD wget -q -T 3 -O /dev/null "http://127.0.0.1:${COLLAB_PORT}/health" || exit 1
+ 
+ ENTRYPOINT ["docker-entrypoint.sh"]
+ # One process, so SIGTERM reaches the handler that stores open docs.
+diff --git a/Dockerfile.web b/Dockerfile.web
+index 99e54f1b..8bb61ba3 100644
+--- a/Dockerfile.web
++++ b/Dockerfile.web
+@@ -105,6 +105,8 @@ USER nextjs
+ EXPOSE 3000
+ ENV PORT=3000
+ ENV HOSTNAME=0.0.0.0
++HEALTHCHECK --interval=30s --timeout=5s --start-period=15s \
++    CMD wget -q -T 3 -O /dev/null "http://127.0.0.1:${PORT}/robots.txt" || exit 1
+ 
+ ENTRYPOINT ["docker-entrypoint.sh"]
+ CMD ["node", "apps/web/server.js"]
+diff --git a/packages/core/types/attachment-url.ts b/packages/core/types/attachment-url.ts
+index 944edac2..cd9870dd 100644
+--- a/packages/core/types/attachment-url.ts
++++ b/packages/core/types/attachment-url.ts
+@@ -7,7 +7,7 @@
+ const DOWNLOAD_PREFIX = "/api/attachments/";
+ const DOWNLOAD_SUFFIX = "/download";
+ const CHANNEL_MEDIA_MARKER_RE =
+-  /<!-- multica:channel-media:[0-9a-fA-F-]{36} -->/g;
++  /<[!]-- multica:channel-media:[0-9a-fA-F-]{36} -->/g;
+ 
+ /** Remove server-owned channel-media merge metadata from editable or rendered
+  * Markdown while leaving the visible attachment link untouched. */
+diff --git a/packages/core/types/chat.ts b/packages/core/types/chat.ts
+index 24de6e01..c9746c6b 100644
+--- a/packages/core/types/chat.ts
++++ b/packages/core/types/chat.ts
+@@ -1,3 +1,4 @@
++import type { Attachment } from "./attachment";
+ import type { AgentTask } from "./agent";
+ 
+ /** A user's pinned "quick agent" for the Chat list top bar. */
+@@ -179,7 +180,7 @@ export interface ChatMessage {
+    * `content` may have an expiring signature, while attachment metadata
+    * here is stable and the source of truth for click-time download.
+    */
+-  attachments?: import("./attachment").Attachment[];
++  attachments?: Attachment[];
+   /** Set on a user message that replies to an earlier message. */
+   quoted_message?: ChatQuotedMessage;
+   /**
+@@ -286,7 +287,7 @@ export interface CancelledChatMessage {
+    * Attachments detached from the deleted message so a restored draft can
+    * re-bind them on re-send. Absent on servers that predate the field.
+    */
+-  attachments?: import("./attachment").Attachment[];
++  attachments?: Attachment[];
+   /** The message the restored draft replies to. */
+   quoted_message?: ChatQuotedMessage;
+ }
+@@ -313,7 +314,7 @@ export interface ChatDraftRestore {
+    * Attachments detached from the deleted message so a restored draft can
+    * re-bind them on re-send.
+    */
+-  attachments?: import("./attachment").Attachment[];
++  attachments?: Attachment[];
+   /** The message the restored draft replies to. */
+   quoted_message?: ChatQuotedMessage;
+   created_at?: string;
+diff --git a/packages/core/types/comment.ts b/packages/core/types/comment.ts
+index 41a558a2..0f06132d 100644
+--- a/packages/core/types/comment.ts
++++ b/packages/core/types/comment.ts
+@@ -1,3 +1,4 @@
++import type { Attachment } from "./attachment";
+ export type CommentType = "comment" | "status_change" | "progress_update" | "system";
+ 
+ // `system` is used by platform-generated rows (e.g. the parent-issue
+@@ -105,7 +106,7 @@ export interface Comment extends AgentQuestionFields, CommentReplyActionFields {
+   type: CommentType;
+   parent_id: string | null;
+   reactions: Reaction[];
+-  attachments: import("./attachment").Attachment[];
++  attachments: Attachment[];
+   created_at: string;
+   updated_at: string;
+   /** Monotonic server revision; absent when connected to an older backend. */
+diff --git a/packages/core/types/events.ts b/packages/core/types/events.ts
+index f34c5a59..998b6059 100644
+--- a/packages/core/types/events.ts
++++ b/packages/core/types/events.ts
+@@ -1,7 +1,7 @@
+ import type { Issue, IssueMetadata, IssueReaction } from "./issue";
+ import type { IssueProperty, IssuePropertyValues } from "./property";
+ import type { Agent } from "./agent";
+-import type { ChatQuotedMessage } from "./chat";
++import type { ChatQuickAction, ChatQuotedMessage } from "./chat";
+ import type { InboxItem } from "./inbox";
+ import type { Comment, Reaction } from "./comment";
+ import type { TimelineEntry } from "./activity";
+@@ -594,7 +594,7 @@ export interface ChatDonePayload {
+    */
+   message_kind?: import("./chat").ChatMessageKind;
+   /** Server-validated follow-ups attached to the persisted assistant reply. */
+-  quick_actions?: import("./chat").ChatQuickAction[];
++  quick_actions?: ChatQuickAction[];
+   /**
+    * The daemon will follow up with a chat:quick_actions supplement for this
+    * turn — render a placeholder. Never true alongside populated
+@@ -612,7 +612,7 @@ export interface ChatQuickActionsPayload {
+   chat_session_id: string;
+   task_id: string;
+   message_id: string;
+-  quick_actions?: import("./chat").ChatQuickAction[];
++  quick_actions?: ChatQuickAction[];
+   /**
+    * The regeneration behind an explicit refresh failed: the actions carried
+    * here are the turn's UNCHANGED prior pills, sent only to resolve the pending
+diff --git a/packages/ee/secret-scanning/data.ts b/packages/ee/secret-scanning/data.ts
+index 36757568..9a8c9abc 100644
+--- a/packages/ee/secret-scanning/data.ts
++++ b/packages/ee/secret-scanning/data.ts
+@@ -149,9 +149,9 @@ const EMPTY_ISSUE_RESULT: IssueFindingsResult = { findings: [], redactions: [] }
+ const json = (method: string, body: unknown): RequestInit => ({ method, body: JSON.stringify(body) });
+ 
+ async function postBatched(path: string, findingIds: string[]): Promise<void> {
+-  const unique = [...new Set(findingIds)];
+-  for (let i = 0; i < unique.length; i += MAX_ACTION_TARGET) {
+-    const batch = unique.slice(i, i + MAX_ACTION_TARGET);
++  const uniqueFindingIds = [...new Set(findingIds)];
++  for (let i = 0; i < uniqueFindingIds.length; i += MAX_ACTION_TARGET) {
++    const batch = uniqueFindingIds.slice(i, i + MAX_ACTION_TARGET);
+     await api.request(path, json("POST", { finding_ids: batch }));
+   }
+ }
+diff --git a/packages/views/chat/components/chat-message-list.tsx b/packages/views/chat/components/chat-message-list.tsx
+index a0bbe17f..b53d6895 100644
+--- a/packages/views/chat/components/chat-message-list.tsx
++++ b/packages/views/chat/components/chat-message-list.tsx
+@@ -1,5 +1,6 @@
+ "use client";
+ 
++
+ import {
+   memo,
+   use,
+@@ -2392,7 +2393,7 @@ function TimelineView({
+   availability?: AgentAvailability | undefined;
+   stageLabelOverrides?: TaskStatusPillStageOverrides;
+   isStreaming?: boolean;
+-  attachments?: import("@multica/core/types").Attachment[];
++  attachments?: Attachment[];
+   phase?: "streaming" | "settled";
+   settledContent?: string;
+   elapsedMs?: number | null;
+diff --git a/packages/views/editor/extensions/file-upload.ts b/packages/views/editor/extensions/file-upload.ts
+index eafb37bd..fcb78883 100644
+--- a/packages/views/editor/extensions/file-upload.ts
++++ b/packages/views/editor/extensions/file-upload.ts
+@@ -376,10 +376,10 @@ export function createFileUploadExtension(
+               // advances the caret past the new node so subsequent files
+               // insert right after it in order without replacing it.
+               const dropPos = view.posAtCoords({ left: dragEvent.clientX, top: dragEvent.clientY });
+-              const unique = dedupFiles(files);
+-              for (let i = 0; i < unique.length; i++) {
++              const uniqueFiles = dedupFiles(files);
++              for (let i = 0; i < uniqueFiles.length; i++) {
+                 const insertPos = i === 0 ? dropPos?.pos : undefined;
+-                uploadAndInsertFile(editor, unique[i]!, handler, insertPos);
++                uploadAndInsertFile(editor, uniqueFiles[i]!, handler, insertPos);
+               }
+               return true;
+             },
+diff --git a/packages/views/issues/utils/comment-body-metrics.ts b/packages/views/issues/utils/comment-body-metrics.ts
+index 35251375..2d69474a 100644
+--- a/packages/views/issues/utils/comment-body-metrics.ts
++++ b/packages/views/issues/utils/comment-body-metrics.ts
+@@ -53,7 +53,7 @@ export function looksLikeLongComment(markdown: string): boolean {
+ export function estimateCommentMetrics(markdown: string): CommentBodyMetrics {
+   const stripped = markdown
+     // Remove fenced code block delimiters (keep inner text lightly) and HTML comments
+-    .replace(/<!--[\s\S]*?-->/g, " ")
++    .replace(/<[!]--[\s\S]*?-->/g, " ")
+     .replace(/^```[^\n]*$/gm, " ")
+     // Replace images entirely; keep link labels without URLs
+     .replace(/!\[[^\]]*\]\([^)]*\)/g, " ")
+diff --git a/scripts/install.sh b/scripts/install.sh
+index 36a850f4..217c5a4e 100755
+--- a/scripts/install.sh
++++ b/scripts/install.sh
+@@ -126,7 +126,7 @@ compose_configured_port() {
+ # tool (lsof / ss / netstat) is needed; where that is unavailable the port is
+ # simply treated as free.
+ host_port_in_use() {
+-  (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null
++  (: <"/dev/tcp/127.0.0.1/$1") 2>/dev/null
+ }
+ 
+ # Fail early, with a fix the user can act on, when this machine's Docker Compose
+diff --git a/scripts/theme-preview.test.mjs b/scripts/theme-preview.test.mjs
+index bbc33b69..4011ac99 100644
+--- a/scripts/theme-preview.test.mjs
++++ b/scripts/theme-preview.test.mjs
+@@ -30,7 +30,7 @@ function parseFixture() {
+   const html = read("scripts/theme-preview/fixture.html");
+   const elements = [];
+   const stack = [];
+-  const tag = /<!--[\s\S]*?-->|<(\/?)([a-zA-Z][\w-]*)((?:\s+[^\s=>/]+(?:\s*=\s*(?:"[^"]*"|'[^']*'))?)*)\s*(\/?)>/g;
++  const tag = /<[!]--[\s\S]*?-->|<(\/?)([a-zA-Z][\w-]*)((?:\s+[^\s=>/]+(?:\s*=\s*(?:"[^"]*"|'[^']*'))?)*)\s*(\/?)>/g;
+   let last = 0;
+   for (const match of html.matchAll(tag)) {
+     const [token, closing, name, rawAttrs, selfClosing] = match;

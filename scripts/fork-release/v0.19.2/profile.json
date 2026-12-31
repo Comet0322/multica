@@ -2,7 +2,7 @@
   "tag": "v0.19.2",
   "base": "88c2c27dfcafa429ed3a039a801a4921a18b630f",
   "reference": "738d386698ca0378053a27135e663dfb07de3a54",
-  "candidate": "d235a084322711e9727107975a54b2419a2bb678",
+  "candidate": "bbbf9c2d8ad4367dec4e9446ce776fb8c2940905",
   "steps": [
     {
       "patch": "server-hardening.patch",
@@ -77,6 +77,24 @@
       "message": "fix(security): bound numeric inputs and harden retained scan surfaces",
       "tree": "ac81a4413152b719d171ce704beadd140bb916f6",
       "sha256": "b074c30caa175ab0f4b26e8e55a154e862cbe42491d23d486dab7466ff32069f"
+    },
+    {
+      "patch": "supported-renderers.patch",
+      "message": "fix(deps): upgrade math rendering and Storybook without stale audit paths",
+      "tree": "9e8bda44db9d9c19094811d05f19372f2cad7b07",
+      "sha256": "f96aa8b2bf03fa7c13c96c08dff22b7607c0a8458773d8b9f8a1bc646bef3f76"
+    },
+    {
+      "patch": "scan-coverage.patch",
+      "message": "fix(ci): preserve workflow and shell semantics for scanner coverage",
+      "tree": "45c776734adcd16dcab8616200bde62bb98d26ef",
+      "sha256": "240f6e408cb31f4049211de4f2b23025e8e3e1509eb669d136ca71cbcd13d94b"
+    },
+    {
+      "patch": "desktop-builder.patch",
+      "message": "fix(deps): upgrade Electron builder and rebuild together",
+      "tree": "29df6aad293572cf9d879d69be1f1c1118ee4188",
+      "sha256": "54ff49b21d37f17185460d509740466864dd9e6360f6daad304a414b4dbcc515"
     }
   ]
 }

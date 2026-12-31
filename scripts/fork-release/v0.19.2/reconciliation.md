@@ -67,10 +67,19 @@ The separately pinned scan batch bounds integer values, escapes the GitHub
 callback page, sets the TLS floor, removes fixed verification defaults and
 provisions the chart's application containers with their image user IDs.
 
+The renderer follow-up coordinates Mermaid 12.4.1 with KaTeX 0.18.2.
+Markdown and table parsing share the original micromark syntax tokenizer
+without its separate HTML renderer dependency. The shared KaTeX renderer runs
+after sanitization. Storybook 11.0.2 uses the existing React docgen implementation
+without its optional TypeScript docgen peer. Electron Builder and its Squirrel
+peer move together to 26.18.1, whose rebuild path uses node-gyp 12 and no longer
+pulls the vulnerable glob 10 path.
+
 The scan retains raw diagnostics alongside rendered Helm coverage and records
-path-scoped review reasons. It also retains advisories that require unsupported
-parent changes, including the maintained Electron builder's tar major and
-rehype-katex's KaTeX constraint.
+path-scoped review reasons. Workflow steps bind GitHub expressions through
+environment variables, and Docker runtime images check their existing health
+endpoints. The remaining Electron builder constraints for tar, minimatch and
+semver require supported parent changes before those paths can be upgraded.
 
 The following sections record the **initial** failed hunk paths for traceability.
 Some were ported manually or superseded above. They also identify remaining
