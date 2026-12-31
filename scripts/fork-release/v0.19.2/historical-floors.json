@@ -138,7 +138,7 @@
     "rejected": [
       "vitest@4.1.0/dependencies 4.1.0"
     ],
-    "disposition": "compatibility review"
+    "disposition": "replayed with the reviewed compatible catalog graph"
   },
   {
     "selector": "baseline-browser-mapping@>=2.0.0 <2.11.0",
@@ -309,7 +309,7 @@
       "packages/views/dependencies"
     ],
     "rejected": [],
-    "disposition": "compatible floor"
+    "disposition": "replayed with the reviewed compatible catalog graph"
   },
   {
     "selector": "path-to-regexp@>=8.0.0 <8.4.0",
@@ -482,7 +482,7 @@
       "packages/views/devDependencies"
     ],
     "rejected": [],
-    "disposition": "compatible floor"
+    "disposition": "replayed with the reviewed compatible catalog graph"
   },
   {
     "selector": "ws@>=7.0.0 <7.5.11",

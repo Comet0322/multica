@@ -15,7 +15,12 @@ the profile.
 | `b2c357f9e9` server filesystem, request and integer hardening | Ported applicable helpers and call sites. Changed or deleted call sites with unresolved historical hunks are listed below. |
 | `17071ef123` frontend defaults and fixtures | Carried matching hunks. Auth store and renamed issue fixtures need separate triage. |
 | `c167c46727` built-in DSN and JWT signing input | Upstream server already requires DATABASE_URL. Removed remaining command and test fallbacks, made development JWT signing ephemeral, preserved the published weak-input denylist and production boot guard. |
-| `7b8bd90c47` dependency floors and npm policy | Restored seven days, exotic-source restriction and no downgrade. Carried Chi, shell-quote, brace-expansion and 27 compatible npm floors. The [per-selector inventory](historical-floors.json) records compatible ranges, superseded or absent resolutions and unresolved parent and peer constraints. The full provenance gate still evaluates the complete regenerated graph. |
+| `7b8bd90c47` dependency floors and npm policy | Restored seven days, exotic-source restriction and no downgrade. Carried Chi, shell-quote, brace-expansion and 27 compatible npm floors. The [per-selector inventory](historical-floors.json) records compatible ranges, superseded or absent resolutions and unresolved parent and peer constraints. The complete regenerated graph goes through the provenance gate. Mermaid and
+Vitest required direct catalog changes in addition to overrides. Their reviewed
+lock regeneration resolves Mermaid 11.16.1 and Vitest 4.1.12, with the original
+compatible range style and the coordinated Vitest package versions. The replay
+uses a separate patch so these measured graph changes stay outside the live
+automatic repair counts. |
 | `47cbec3807` secret fixture spelling | Scanner-only wording excluded by the upgrade procedure. |
 | `a203c3973b` scanner wording | Scanner-only wording excluded by the upgrade procedure. |
 | `a52dfea49f` Go 1.26.11 | Raised the module floor. Upstream backend image already uses the later Go 1.27 series. |
