@@ -74,7 +74,14 @@ def check(raw, name, count):
             hits = [name + ":" + x["check_id"].split(".")[-1] for x in data["results"]]
             errors = data["errors"] + data["skipped_rules"]
         new = review(hits)
-        return {"hits": len(hits), "new": new, "coverage_errors": len(errors),
+        categories = collections.Counter()
+        for issue in errors:
+            category = issue.get("type")
+            if isinstance(category, list):
+                category = category[0]
+            categories[category if category in ("Internal matching error", "PartialParsing",
+                       "Other syntax error", "Syntax error", "Timeout") else "Other"] += 1
+        return {"hits": len(hits), "new": new, "coverage_errors": len(errors), "errors_by_type": categories,
                 "blocked": len(new) + len(errors)}
     if name == "osv":
         require(rc in (0, 1) and isinstance(data["results"], list))
@@ -87,22 +94,25 @@ def check(raw, name, count):
         return {"advisories": sorted(ids), "blocked": len(ids)}
     if name == "trivy":
         require(rc == 0 and data["Results"])
+        require({"pnpm-lock.yaml", "server/go.mod", "scripts/credscan/go.mod"}.issubset(
+            r["Target"] for r in data["Results"]))
         counts = {k: sum(len(r.get(k, [])) for r in data["Results"])
                   for k in ("Vulnerabilities", "Secrets", "Misconfigurations", "Licenses")}
         return {**counts, "blocked": sum(counts.values())}
     require(name == "pnpm-audit" and rc in (0, 1) and data["metadata"]["totalDependencies"] > 0)
-    issues = {}
+    issues = collections.defaultdict(list)
     for advisory in data["advisories"].values():
         version = advisory["patched_versions"]
         target = re.fullmatch(r">=(\d+)\.(\d+)\.(\d+)", version)
         current = {identifier(f["version"]) for f in advisory["findings"]}
         compatible = target and all(v.split(".")[0] == target[1] != "0" for v in current)
-        issues[identifier(advisory["github_advisory_id"])] = {
+        # One advisory may publish separate fixes for several maintained majors.
+        issues[identifier(advisory["github_advisory_id"])].append({
             "package": identifier(advisory["module_name"]), "installed": sorted(current),
             "minimum": target[0] if target else "review range",
-            "action": "check age, provenance and deprecation" if compatible else "manual compatibility review"}
+            "action": "check age, provenance and deprecation" if compatible else "manual compatibility review"})
     require(bool(issues) == bool(rc))
-    return {"advisories": issues, "blocked": len(issues)}
+    return {"advisories": issues, "affected_ranges": len(data["advisories"]), "blocked": len(issues)}
 
 
 def report(raw, sha, count):

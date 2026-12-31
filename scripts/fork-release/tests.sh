@@ -5,7 +5,15 @@ fail=0
 check() {
     local name=$1
     shift
-    if "$@" >"../$name.log" 2>&1; then echo "$name passed"; else echo "$name failed"; fail=1; fi
+    if "$@" >"../$name.log" 2>&1; then
+        echo "$name passed"
+    else
+        echo "$name failed"
+        # Only emit relative test filenames, never assertions or captured output.
+        sed -nE 's|^[[:space:]]*FAIL[[:space:]]+([a-zA-Z0-9_./-]+\.test\.[jt]sx?)[[:space:]].*|\1|p' \
+            "../$name.log" | sort -u | head -50
+        fail=1
+    fi
 }
 check typecheck pnpm typecheck
 check lint pnpm lint

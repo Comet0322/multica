@@ -7,6 +7,8 @@ here=$(cd "$(dirname "$0")" && pwd)
 case "$2" in typed|database|frontend|policy|web|scan) ;; *) exit 2;; esac
 mkdir -- "$3"
 cd -- "$3"
+# The parent is private. Preserve the application's normal upload file modes.
+umask 022
 mkdir evidence tmp tools tools/bin
 export TMPDIR=$PWD/tmp GOTOOLCHAIN=go1.26.11 GOMAXPROCS=4 CI=true
 unset DATABASE_URL GITHUB_TOKEN GH_TOKEN NODE_AUTH_TOKEN NPM_TOKEN
@@ -14,8 +16,15 @@ bash "$here/replay.sh" "$1"
 sha=$(git -C source rev-parse HEAD)
 count=$(git -C source ls-files | wc -l)
 printf 'tag=%s\ncandidate=%s\nstage=%s\nfiles=%s\n' "$1" "$sha" "$2" "$count" > evidence/gate.txt
+printf 'controller=%s\nrun=%s\nattempt=%s\n' "${GITHUB_SHA:-local}" "${GITHUB_RUN_ID:-local}" "${GITHUB_RUN_ATTEMPT:-local}" >>evidence/gate.txt
 sha256sum candidate.bundle >>evidence/gate.txt
-trap 'echo "exit=$?" >> evidence/gate.txt' EXIT
+phase=setup
+finish() {
+    local rc=$?
+    if [[ $rc != 0 ]]; then echo "failed=$phase" >>evidence/gate.txt; fi
+    echo "exit=$rc" >>evidence/gate.txt
+}
+trap finish EXIT
 case "$2" in
     typed|scan)
         (cd reference/scripts/credscan && go build -o ../../../tools/bin/credscan .)
@@ -23,16 +32,20 @@ case "$2" in
 esac
 case "$2" in
     typed)
+        phase=typed
         bash "$here/typed.sh" | tee -a evidence/gate.txt
         ;;
     database)
+        phase=postgres-and-tests
         bash "$here/database.sh" > database.log 2>&1 || {
             grep -E '^FAIL[[:space:]]+github.com/multica-ai/multica/server/[[:alnum:]_/-]+' database.log |
                 awk '{print $2}' >>evidence/gate.txt || true
+            sed -nE 's/^--- FAIL: (Test[A-Za-z0-9_]+).*/\1/p' database.log | sort -u >>evidence/gate.txt
             echo "Migration or Go tests failed"; exit 1
         }
         ;;
     policy)
+        phase=lock-verification
         if ! bash "$here/fixlock.sh" >policy.log 2>&1; then
             python3 "$here/policy.py" | tee -a evidence/gate.txt
             exit 1
@@ -43,24 +56,32 @@ case "$2" in
         echo 'f8180838c23d7c7d797b208861fecb591d9ce1690d8704ed1e4cb8e2add966c1  helm.tgz' | sha256sum -c -
         tar -xzf helm.tgz linux-amd64/helm
         export PATH="$PWD/linux-amd64:$PATH"
+        phase=external-chart
         helm template probe source/deploy/helm/multica --set postgres.external.enabled=true \
             --set existingSecret=external-settings --set backend.config.s3Bucket=release-probe >helm.yaml
         grep -q 'name: external-settings' helm.yaml
         grep -q 'S3_BUCKET: "release-probe"' helm.yaml
         if grep -qE 'name: DATABASE_URL|name: probe-postgres' helm.yaml; then exit 1; fi
+        phase=frozen-install
         (cd source && pnpm install --frozen-lockfile) >install.log 2>&1
         echo 'frozen install passed' >> evidence/gate.txt
+        phase=frontend-tests
         (cd source && bash "$here/tests.sh") | tee -a evidence/gate.txt
         ;;
     web)
+        phase=offline-web
         docker build --add-host fonts.googleapis.com:127.0.0.1 --add-host fonts.gstatic.com:127.0.0.1 \
             -f source/Dockerfile.web source >offline.log 2>&1
         ;;
     scan)
+        phase=scanner-install
         bash "$here/tools.sh"
+        phase=scanner-execution
         bash "$here/scan.sh"
+        phase=scanner-results
         python3 "$here/report.py" "$sha" "$count"
         ;;
 esac
+phase=final-tree
 [[ $(git -C source rev-parse HEAD) == "$sha" ]]
 git -C source diff --quiet HEAD

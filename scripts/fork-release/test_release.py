@@ -38,6 +38,17 @@ class Gates(unittest.TestCase):
         self.assertEqual(lines[-1], "Earliest age retry 2027-01-05T00:00:00+00:00")
         self.assertIn("ERR_PNPM_NO_MATURE_VERSION", lines)
 
+    def test_advisory_preserves_all_major_specific_fixes(self):
+        data = {"metadata": {"totalDependencies": 2}, "advisories": {
+            str(major): {"github_advisory_id": "GHSA-test", "module_name": "lib",
+                         "patched_versions": f">={major}.1.1", "findings": [{"version": f"{major}.1.0"}]}
+            for major in (7, 8)}}
+        (self.root / "pnpm-audit.json").write_text(json.dumps(data))
+        (self.root / "pnpm-audit.exit").write_text("1")
+        row = report.check(self.root, "pnpm-audit", 1)
+        self.assertEqual(row["blocked"], 1)
+        self.assertEqual([fix["minimum"] for fix in row["advisories"]["GHSA-test"]], [">=7.1.1", ">=8.1.1"])
+
     def test_input_and_non_overwrite(self):
         run = report.HERE / "run.sh"
         for tag in ("v0.11.0; exit 0", "v0.11.0"):
