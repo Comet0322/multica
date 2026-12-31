@@ -2,7 +2,7 @@
   "tag": "v0.19.2",
   "base": "88c2c27dfcafa429ed3a039a801a4921a18b630f",
   "reference": "738d386698ca0378053a27135e663dfb07de3a54",
-  "candidate": "bbbf9c2d8ad4367dec4e9446ce776fb8c2940905",
+  "candidate": "3e9e6416afad5747d42014c11c5eaab6bb94c8b9",
   "steps": [
     {
       "patch": "server-hardening.patch",
@@ -95,6 +95,12 @@
       "message": "fix(deps): upgrade Electron builder and rebuild together",
       "tree": "29df6aad293572cf9d879d69be1f1c1118ee4188",
       "sha256": "54ff49b21d37f17185460d509740466864dd9e6360f6daad304a414b4dbcc515"
+    },
+    {
+      "patch": "dsh-session-fixture.patch",
+      "message": "test(agent): synchronize the dsh session contract fixture",
+      "tree": "4645a0720f2736afd63976c15ce5fef3821a3625",
+      "sha256": "969fd298fc256d330e9c5c20e1346e145cdb2cc79ea0ce9951ff4e163cec9119"
     }
   ]
 }
