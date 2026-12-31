@@ -148,3 +148,21 @@ class Repairs(unittest.TestCase):
         self.assertIn("eligible_at", evidence)
         with self.assertRaisesRegex(repair.Blocked, "deprecated"):
             repair.check_metadata(dict(data, deprecated="withdrawn"), "lib", "1.0.1", evidence)
+
+    def test_project_only_verified_record_and_compatible_peer_edges(self):
+        leaf = {"resolution": {"integrity": "before"}}
+        peer = {"peerDependencies": {"lib": ">= 1.0.0"}}
+        lock = {"packages": {"lib@1.0.0": leaf, "consumer@2.0.0": peer},
+                "catalogs": {"default": {"lib": {"specifier": "^1.0.0", "version": "1.0.0"}}},
+                "importers": {".": {"dependencies": {"lib": {"specifier": "catalog:", "version": "1.0.0"}}}},
+                "snapshots": {"lib@1.0.0": {}, "consumer@2.0.0(lib@1.0.0)": {"dependencies": {"lib": "1.0.0"}}}}
+        resolved = {"resolution": {"integrity": "after"}}
+        result = repair.project_lock(lock, "lib", "1.0.0", "1.1.0", resolved)
+        self.assertEqual(result["snapshots"]["consumer@2.0.0(lib@1.1.0)"]["dependencies"]["lib"], "1.1.0")
+        self.assertEqual(result["packages"]["lib@1.1.0"], resolved)
+        self.assertEqual(leaf["resolution"]["integrity"], "before")
+        with self.assertRaisesRegex(repair.Blocked, "metadata changed"):
+            repair.project_lock(lock, "lib", "1.0.0", "1.1.0", dict(resolved, hasBin=True))
+        peer["peerDependencies"]["lib"] = "<1.1.0"
+        with self.assertRaisesRegex(repair.Blocked, "peer constraint"):
+            repair.project_lock(lock, "lib", "1.0.0", "1.1.0", resolved)

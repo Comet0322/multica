@@ -70,9 +70,10 @@ unsupported cases block for review. Never substitute an arbitrary latest version
 
 The selected version must be mature, nondeprecated and match the registry
 SHA-512 integrity. A pnpm 12 probe enforces the source age and trust policy
-on that resolution. pnpm 10 regenerates the full lock twice, first with a
-temporary exact catalog constraint and then with the original range. Only
-the target, integrity and peer references can differ. A full frozen install
+on that resolution. The proposal transfers the pnpm-generated record and
+updates its importer and peer references. pnpm 10 regenerates the full lock
+under the original catalog constraints. Only the target, integrity and peer
+references can differ. Metadata changes or additional packages require review. A full frozen install
 and live re-audit must clear all selected IDs without introducing new ones.
 Any failure discards the working copy. The independent full lockfile gate
 still rejects pre-existing trust failures. Unrelated findings stay visible

@@ -1,5 +1,6 @@
 """Propose one compatible catalog update in a disposable checkout, without changing release refs."""
 from datetime import datetime, timedelta, timezone
+import copy
 import json
 import os
 from pathlib import Path
@@ -100,16 +101,23 @@ def verify_target(probe, config, npmrc, name, target, integrity):
     for mode in ("--no-frozen-lockfile", "--frozen-lockfile"):
         command(probe, "pnpm", "install", mode, "--ignore-scripts", "--lockfile-only", "--no-trust-lockfile")
     packages = yaml.safe_load((probe / "pnpm-lock.yaml").read_text())["packages"]
-    require(packages[name + "@" + target]["resolution"] == {"integrity": integrity},
-            "policy check resolved different bytes")
+    key = name + "@" + target
+    require(set(packages) == {key} and packages[key]["resolution"] == {"integrity": integrity},
+            "policy probe must resolve exactly the verified package")
+    return packages[key]
 
 
-def verify_diff(before, after, name, old, target, integrity):
-    # Only the selected version, its registry integrity and peer references
-    # may change. Reject any incidental lockfile refresh or package metadata drift.
-    source = before["packages"][name + "@" + old]["resolution"]
-    require(set(source) == {"integrity"}, "unsupported package source")
-    source["integrity"] = integrity
+def project_lock(original, name, old, target, resolved):
+    # Project only the record pnpm just resolved. A broad catalog re-resolution
+    # can also change or re-evaluate unrelated workspaces and their dependencies.
+    before = copy.deepcopy(original)
+    old_key, new_key = name + "@" + old, name + "@" + target
+    require([key for key in before["packages"] if key.startswith(name + "@")] == [old_key],
+            "multiple package resolutions require review")
+    record = before["packages"][old_key]
+    require(set(record["resolution"]) == {"integrity"}, "unsupported package source")
+    record["resolution"] = resolved["resolution"]
+    require(record == resolved, "metadata changed beyond the resolution")
     before["catalogs"]["default"][name]["version"] = target
     imports = 0
     for importer in before["importers"].values():
@@ -126,9 +134,29 @@ def verify_diff(before, after, name, old, target, integrity):
         if name in deps:
             peers = before["packages"][owner.split("(")[0]].get("peerDependencies", {})
             require(name in peers and deps[name].split("(")[0] == old, "unsupported transitive edge")
+            minimum = re.fullmatch(r">=\s*(\d+\.\d+\.\d+)", peers[name])
+            require(minimum and version(minimum[1]) <= version(target), "review peer constraint")
             deps[name] = target + deps[name][len(old):]
-    expected = json.dumps(before).replace(name + "@" + old, name + "@" + target)
-    require(json.loads(expected) == after, "unexpected lockfile changes")
+
+    # Snapshot keys carry peer versions inside parentheses. Do not perform
+    # a global text replacement in unrelated package names or metadata.
+    def reference(text):
+        if text == old_key or text.startswith(old_key + "("):
+            text = new_key + text[len(old_key):]
+        return re.sub(r"\(" + re.escape(old_key) + r"(?=[()])", "(" + new_key, text)
+
+    def rewrite(value):
+        if isinstance(value, dict):
+            result = {reference(k): rewrite(v) for k, v in value.items()}
+            require(len(result) == len(value), "peer resolution collision")
+            return result
+        if isinstance(value, str):
+            return reference(value)
+        return value
+
+    for section in ("importers", "packages", "snapshots"):
+        before[section] = rewrite(before[section])
+    return before
 
 
 def update(repo, root, evidence):
@@ -148,16 +176,12 @@ def update(repo, root, evidence):
     metadata = json.loads(command(repo, "npm", "view", name + "@" + target, "--json"))
     integrity = check_metadata(metadata, name, target, evidence)
     evidence["phase"] = "changed-resolution-policy"
-    verify_target(root / "probe", config, (repo / ".npmrc").read_text(), name, target, integrity)
+    resolved = verify_target(root / "probe", config, (repo / ".npmrc").read_text(), name, target, integrity)
     evidence["phase"] = "regenerate"
-    line = f"  {name}: {spec}\n"
-    require(original.count(line) == 1, "ambiguous catalog syntax")
-    manifest.write_text(original.replace(line, f"  {name}: {target}\n"))
-    for content in (None, original):
-        if content:
-            manifest.write_text(content)
-        command(repo, "pnpm", "install", "--lockfile-only", "--ignore-scripts", "--no-frozen-lockfile")
-    verify_diff(before, yaml.safe_load(lock.read_text()), name, old, target, integrity)
+    expected = project_lock(before, name, old, target, resolved)
+    lock.write_text(yaml.safe_dump(expected, sort_keys=False, width=100000))
+    command(repo, "pnpm", "install", "--lockfile-only", "--ignore-scripts", "--no-frozen-lockfile")
+    require(yaml.safe_load(lock.read_text()) == expected, "unexpected lockfile changes")
     evidence["phase"] = "frozen-install"
     command(repo, "pnpm", "install", "--ignore-scripts", "--frozen-lockfile")
     evidence["phase"] = "re-audit"
@@ -168,6 +192,7 @@ def update(repo, root, evidence):
     require(outstanding <= {a["github_advisory_id"] for a in initial}, "new advisory after update")
     require(command(repo, "git", "status", "--porcelain") == "M pnpm-lock.yaml", "unexpected tracked changes")
     evidence.update(frozen=True, changed_resolution_policy="passed", cleared=ids,
+                    before_ids=len({a["github_advisory_id"] for a in initial}),
                     remaining_ids=len(outstanding), phase="commit")
     diff = command(repo, "git", "diff", "--", "pnpm-lock.yaml")
     command(repo, "git", "commit", "-qm", f"fix(deps): update {name} to {target} ({', '.join(ids)})",
