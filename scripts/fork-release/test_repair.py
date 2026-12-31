@@ -141,6 +141,34 @@ class Repairs(unittest.TestCase):
     def test_provenance_downgrade_discards_patch(self):
         self.check("downgrade")
 
+    def test_chart_transaction_restores_lock_and_catalog_on_audit_rejection(self):
+        with tempfile.TemporaryDirectory() as temp:
+            repo = Path(temp)
+            repair.command(repo, "git", "init", "-q")
+            files = ("pnpm-workspace.yaml", "pnpm-lock.yaml")
+            for name in files:
+                (repo / name).write_text("baseline\n")
+            repair.command(repo, "git", "add", *files)
+            repair.command(repo, "git", "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+                           "commit", "-qm", "base")
+            before = repair.command(repo, "git", "rev-parse", "HEAD")
+
+            def introduced(work, _root, evidence, _initial):
+                for name in files:
+                    (work / name).write_text("proposal\n")
+                repair.command(work, "git", "add", *files)
+                evidence["phase"] = "re-audit"
+                raise repair.Blocked("new advisory after chart repair")
+
+            evidence = {}
+            initial = [{"github_advisory_id": "GHSA-test-1234-abcd"}]
+            self.assertIs(repair.attempt(repo, repo, evidence, initial, introduced), initial)
+            self.assertEqual(evidence, {"phase": "re-audit", "status": "rejected",
+                                        "reason": "new advisory after chart repair"})
+            self.assertEqual(repair.command(repo, "git", "rev-parse", "HEAD"), before)
+            self.assertEqual(repair.command(repo, "git", "status", "--porcelain"), "")
+            self.assertEqual([(repo / name).read_text() for name in files], ["baseline\n"] * 2)
+
     def test_rejects_incompatible_ranges(self):
         for constraint in ("^1.0.0", "~1.0.0", "1.x", "1.0.0"):
             with self.assertRaises(repair.Blocked):

@@ -46,11 +46,15 @@ jobs:
         run: python3 -m unittest discover -s scripts/fork-release -v
       - name: Select, verify and re-audit independent repair transactions
         id: propose
+        env:
+          RELEASE_TAG: ${{ inputs.tag }}
         run: |
           mkdir "$RUNNER_TEMP/repair-bin"
           GOBIN="$RUNNER_TEMP/repair-bin" go install golang.org/x/vuln/cmd/govulncheck@v1.9.0
           export FORK_GOVULNCHECK="$RUNNER_TEMP/repair-bin/govulncheck"
-          python3 -I scripts/fork-release/repair.py "$RUNNER_TEMP/baseline/source" "$RUNNER_TEMP/proposal" --allow-unchanged
+          flags=(--allow-unchanged)
+          if [[ "$RELEASE_TAG" == v0.19.2 ]]; then flags+=(--charts-v0.19.2); fi
+          python3 -I scripts/fork-release/repair.py "$RUNNER_TEMP/baseline/source" "$RUNNER_TEMP/proposal" "${flags[@]}"
           jq -er '"candidate=" + (.candidate // "")' "$RUNNER_TEMP/proposal/repair.json" >> "$GITHUB_OUTPUT"
       - name: Corroborate live advisory changes on exact before and after graphs
         run: |

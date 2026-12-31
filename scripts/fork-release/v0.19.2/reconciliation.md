@@ -47,10 +47,13 @@ workflow checks, preserving their Web and desktop counterparts.
 The supply-chain verification initially rejected `react-redux@9.2.0` and
 `reselect@5.1.1`. The profile moves the first path to the mature attested
 `react-redux@9.3.1` using the existing peer and dependency ranges.
-`recharts@3.8.0` pins `reselect@5.1.1` exactly, and the workspace catalog
-pins Recharts to 3.8.0. Recharts 3.11.3 changes that exact inner version to
-5.2.0, outside the maintained Recharts constraint. The remaining provenance
-gate stays visible.
+`recharts@3.8.0` pins `reselect@5.1.1` exactly. The v0.19.2 repair is
+authorized to replace the exact catalog pin with Recharts 3.9.0. It is the
+first stable 3.x release that declares reselect 5.2.0 exactly and it preserves
+the other chart dependency constraints. The transaction also moves the Base UI
+and Redux Toolkit edges within their published ranges. It checks the complete
+resolution and unchanged supply-chain policy, installs frozen, runs a chart
+render and the UI suite, and compares advisories before committing both files.
 
 The following sections record the **initial** failed hunk paths for traceability.
 Some were ported manually or superseded above. They also identify remaining

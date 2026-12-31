@@ -56,6 +56,11 @@ if [[ -n ${REPAIR_SHA:-} ]]; then
         files=$(git diff-tree --no-commit-id --name-only -r "$commit")
         case "$files" in
             pnpm-lock.yaml|server/go.mod|$'server/go.mod\nserver/go.sum') ;;
+            $'pnpm-lock.yaml\npnpm-workspace.yaml')
+                [[ $tag == v0.19.2 ]]
+                diff -u <(git show "$commit^:pnpm-workspace.yaml" | sed 's/^  recharts: 3\.8\.0$/  recharts: 3.9.0/') \
+                    <(git show "$commit:pnpm-workspace.yaml")
+                ;;
             Dockerfile)
                 python3 -I "$here/check_builder.py" "$commit"
                 ;;

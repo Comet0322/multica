@@ -1,4 +1,5 @@
 """Propose compatible dependency updates in a disposable checkout, without changing release refs."""
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 import copy
 import json
@@ -10,6 +11,8 @@ import sys
 import tempfile
 
 import yaml
+
+HERE = Path(__file__).resolve().parent
 
 
 class Blocked(Exception):
@@ -186,6 +189,113 @@ def audit_paths(rows):
     return {(row["module_name"], row["github_advisory_id"]) for row in rows}
 
 
+def repair_charts(repo, root, evidence, initial):
+    # This expansion applies only to the reviewed v0.19.2 replay and keeps
+    # both resolutions pinned. A different pair requires a new review.
+    old, target = "3.8.0", "3.9.0"
+    child, fixed = "5.1.1", "5.2.0"
+    workspace, lock = repo / "pnpm-workspace.yaml", repo / "pnpm-lock.yaml"
+    contents = workspace.read_text()
+    config = yaml.safe_load(contents)
+    before = yaml.safe_load(lock.read_text())
+    require(config["catalog"]["recharts"] == old, "unexpected Recharts catalog constraint")
+    require("reselect" not in config["catalog"] and not paths(before, "reselect"), "unexpected direct reselect")
+    manifest = json.loads((repo / "package.json").read_text())
+    for settings in (config, manifest.get("pnpm", {})):
+        for kind in ("overrides", "patchedDependencies"):
+            require(not any(re.search(r"recharts|reselect", key) for key in settings.get(kind, {})),
+                    "unexpected chart resolution rules")
+    require(not (repo / ".pnpmfile.cjs").exists(), "chart resolution hook requires review")
+
+    def metadata(key):
+        return json.loads(command(repo, "npm", "view", key, "--json"))
+
+    evidence.update(phase="metadata", previous=old, fixed=target, child_previous=child, child_fixed=fixed)
+    parent_before = metadata("recharts@" + old)
+    parent_after = metadata("recharts@" + target)
+    resolved = {}
+    for name, revision, meta in (("recharts", target, parent_after),
+                                 ("reselect", fixed, metadata("reselect@" + fixed))):
+        package_evidence = evidence.setdefault("registry", {}).setdefault(name, {})
+        integrity = check_metadata(meta, name, revision, package_evidence)
+        resolved[name] = {"integrity": integrity}
+    require(parent_after["dependencies"] == dict(parent_before["dependencies"], reselect=fixed)
+            and parent_before["dependencies"]["reselect"] == child
+            and all(parent_before.get(key) == parent_after.get(key)
+                    for key in ("peerDependencies", "peerDependenciesMeta", "optionalDependencies", "engines")),
+            "Recharts dependency contract changed")
+    edges = {}
+    for key, snapshot in before["snapshots"].items():
+        for section in ("dependencies", "optionalDependencies"):
+            if "reselect" not in snapshot.get(section, {}):
+                continue
+            owner = key.split("(")[0]
+            meta = parent_before if owner == "recharts@" + old else metadata(owner)
+            require(meta["name"] + "@" + meta["version"] == owner
+                    and meta["dist"]["integrity"] == before["packages"][owner]["resolution"]["integrity"],
+                    "reselect owner metadata mismatch")
+            constraint = meta[section]["reselect"]
+            if owner == "recharts@" + old:
+                owner, constraint = "recharts@" + target, parent_after[section]["reselect"]
+            else:
+                require(re.fullmatch(r"\^5\.\d+\.\d+", constraint)
+                        and version(constraint[1:]) <= version(child) < version(fixed),
+                        "reselect owner does not permit both resolutions")
+            edges[owner, section] = constraint
+    require(("recharts@" + target, "dependencies") in edges, "missing Recharts dependency edge")
+    evidence["edges"] = {f"{owner}/{section}": spec for (owner, section), spec in sorted(edges.items())}
+    parent = dict(before["packages"]["recharts@" + old], resolution=resolved["recharts"])
+    expected = project_lock(before, "recharts", old, target, parent)
+    expected["catalogs"]["default"]["recharts"]["specifier"] = target
+    expected = project_lock(expected, "reselect", child, fixed, {"resolution": resolved["reselect"]}, edges)
+
+    evidence["phase"] = "regenerate"
+    first, second = root / "charts-before", root / "charts-after"
+    command(repo, "git", "checkout-index", "-a", "--prefix=" + str(first) + "/")
+    require(contents.count(f"\n  recharts: {old}\n") == 1, "ambiguous Recharts catalog entry")
+    workspace.write_text(contents.replace(f"\n  recharts: {old}\n", f"\n  recharts: {target}\n"))
+    command(repo, "pnpm", "install", "--lockfile-only", "--ignore-scripts", "--no-frozen-lockfile")
+    # pnpm can retain the old child for already-locked caret consumers. Move
+    # only those verified edges, using the new resolver-generated record.
+    regenerated = lock.read_text()
+    require(yaml.safe_load(regenerated)["packages"]["reselect@" + fixed]["resolution"] == resolved["reselect"],
+            "registry and pnpm disagree on reselect integrity")
+    regenerated = re.sub(rf"(?m)^  reselect@{re.escape(child)}:(?: \{{\}}|\n    resolution: \{{integrity: [^\n]+\}})\n\n",
+                         "", regenerated)
+    regenerated = regenerated.replace(f"\n      reselect: {child}\n", f"\n      reselect: {fixed}\n")
+    require(yaml.safe_load(regenerated) == expected, "unexpected chart graph changes")
+    lock.write_text(regenerated)
+    command(repo, "git", "add", "pnpm-lock.yaml", "pnpm-workspace.yaml")
+    evidence["phase"] = "policy"
+    command(repo, "bash", HERE / "check_lock_policy.sh", repo, root / "policy")
+    evidence["changed_resolution_policy"] = "passed"
+    evidence["phase"] = "frozen-install"
+    command(repo, "pnpm", "install", "--ignore-scripts", "--frozen-lockfile")
+    evidence["frozen"] = True
+    evidence["phase"] = "chart-regression"
+    command(repo, "node", HERE / "check_chart.cjs", repo, target, fixed, *sorted({owner for owner, _ in edges}))
+    command(repo, "pnpm", "--filter", "@multica/ui", "test")
+    evidence["chart_regression"] = "passed"
+    evidence["phase"] = "re-audit"
+    remaining = command(repo, "pnpm", "audit", "--json", audit=True)
+    require(audit_paths(remaining) <= audit_paths(initial), "new advisory path after chart repair")
+    evidence.update(before_ids=len(audit_ids(initial)), remaining_ids=len(audit_ids(remaining)),
+                    cleared=sorted(audit_ids(initial) - audit_ids(remaining)))
+    command(repo, "git", "checkout-index", "-a", "--prefix=" + str(second) + "/")
+    from dependency_delta import comparison
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        scans = {source: pool.submit(comparison, first, second, source, root / "charts-trivy")
+                 for source in ("osv", "trivy")}
+        evidence["independent_audits"] = audits = {source: scan.result()[0] for source, scan in scans.items()}
+    require(all("introduced" in row for row in audits.values()), "incomplete independent chart audit")
+    require(not any(row["introduced"] for row in audits.values()), "new advisory after chart repair")
+    require(command(repo, "git", "status", "--porcelain") == "M  pnpm-lock.yaml\nM  pnpm-workspace.yaml",
+            "unexpected chart repair files")
+    evidence["phase"] = "commit"
+    command(repo, "git", "commit", "-qm", f"fix(deps): pin recharts {target} with reselect {fixed}")
+    return remaining
+
+
 def update(repo, root, evidence, name, initial):
     config = yaml.safe_load((repo / "pnpm-workspace.yaml").read_text())
     lock = repo / "pnpm-lock.yaml"
@@ -269,7 +379,20 @@ def update(repo, root, evidence, name, initial):
     return remaining
 
 
-def propose(repo, output, allow_unchanged=False):
+def attempt(work, root, transaction, initial, operation):
+    previous = command(work, "git", "rev-parse", "HEAD")
+    try:
+        remaining = operation(work, root, transaction, initial)
+    except (Blocked, OSError, ValueError, KeyError, TypeError, subprocess.TimeoutExpired, yaml.YAMLError) as exc:
+        command(work, "git", "reset", "--hard", previous)
+        reason = str(exc) if isinstance(exc, Blocked) else "missing or invalid tool output"
+        transaction.update(status="rejected", reason=reason)
+        return initial
+    transaction["status"] = "applied"
+    return remaining
+
+
+def propose(repo, output, allow_unchanged=False, charts=False):
     output.mkdir()
     base = command(repo, "git", "rev-parse", "HEAD")
     evidence = {"baseline": base, "phase": "checkout", "status": "blocked"}
@@ -286,6 +409,11 @@ def propose(repo, output, allow_unchanged=False):
                 remaining = initial
                 transactions = []
                 evidence["transactions"] = transactions
+                if charts:
+                    transaction = {"package": "recharts/reselect", "phase": "selection"}
+                    transactions.append(transaction)
+                    with tempfile.TemporaryDirectory(dir=root) as probe:
+                        remaining = attempt(work, Path(probe), transaction, remaining, repair_charts)
                 for row in initial:
                     require(re.fullmatch(r"(?:@[a-z0-9][a-z0-9._-]*/)?[a-z0-9][a-z0-9._-]*", row["module_name"])
                             and all(re.fullmatch(r"[a-zA-Z0-9.+_-]{1,90}", item["version"]) for item in row["findings"]),
@@ -299,17 +427,9 @@ def propose(repo, output, allow_unchanged=False):
                                    "fixed_ranges": sorted({row["patched_versions"] for row in hits
                                                            if re.fullmatch(r"[0-9.vx~^<>=|* -]{1,100}", row["patched_versions"])})}
                     transactions.append(transaction)
-                    previous = command(work, "git", "rev-parse", "HEAD")
-                    try:
-                        with tempfile.TemporaryDirectory(dir=root) as probe:
-                            remaining = update(work, Path(probe), transaction, name, remaining)
-                        transaction["status"] = "applied"
-                    except Blocked as exc:
-                        command(work, "git", "reset", "--hard", previous)
-                        transaction.update(status="rejected", reason=str(exc))
-                    except (OSError, ValueError, KeyError, TypeError, subprocess.TimeoutExpired, yaml.YAMLError):
-                        command(work, "git", "reset", "--hard", previous)
-                        transaction.update(status="rejected", reason="missing or invalid tool output")
+                    with tempfile.TemporaryDirectory(dir=root) as probe:
+                        remaining = attempt(work, Path(probe), transaction, remaining,
+                                            lambda work, root, evidence, initial: update(work, root, evidence, name, initial))
                 after_ids = audit_ids(remaining)
                 evidence.update(before_advisories=sorted(before_ids), after_advisories=sorted(after_ids),
                                 before_ids=len(before_ids), remaining_ids=len(after_ids),
@@ -330,7 +450,8 @@ def propose(repo, output, allow_unchanged=False):
                 candidate = command(work, "git", "rev-parse", "HEAD")
                 if candidate != base:
                     command(work, "git", "bundle", "create", root / "repair.bundle", "HEAD", "^" + base)
-                    diff = command(work, "git", "diff", base, candidate, "--", "pnpm-lock.yaml", "server/go.mod", "server/go.sum", "Dockerfile")
+                    diff = command(work, "git", "diff", base, candidate, "--", "pnpm-lock.yaml", "pnpm-workspace.yaml",
+                                   "server/go.mod", "server/go.sum", "Dockerfile")
                     (output / "repair.bundle").write_bytes((root / "repair.bundle").read_bytes())
                     (output / "lockfile.patch").write_text(diff + "\n")
                     evidence.update(candidate=candidate, status="proposed", phase="verified")
@@ -353,6 +474,7 @@ if __name__ == "__main__":
     os.environ.update(GIT_AUTHOR_NAME="Multica", GIT_COMMITTER_NAME="Multica",
                       GIT_AUTHOR_EMAIL="release@example.invalid", GIT_COMMITTER_EMAIL="release@example.invalid",
                       GIT_AUTHOR_DATE="2026-11-22T00:00:41+0800", GIT_COMMITTER_DATE="2026-11-22T00:00:41+0800")
-    outcome = propose(Path(sys.argv[1]).resolve(), Path(sys.argv[2]).resolve(), "--allow-unchanged" in sys.argv[3:])
+    outcome = propose(Path(sys.argv[1]).resolve(), Path(sys.argv[2]).resolve(),
+                      "--allow-unchanged" in sys.argv[3:], "--charts-v0.19.2" in sys.argv[3:])
     print(json.dumps(outcome))
     sys.exit(outcome["status"] == "blocked")
