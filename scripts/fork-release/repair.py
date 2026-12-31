@@ -254,17 +254,12 @@ def repair_charts(repo, root, evidence, initial):
     command(repo, "git", "checkout-index", "-a", "--prefix=" + str(first) + "/")
     require(contents.count(f"\n  recharts: {old}\n") == 1, "ambiguous Recharts catalog entry")
     workspace.write_text(contents.replace(f"\n  recharts: {old}\n", f"\n  recharts: {target}\n"))
+    # A cold resolver can reject the stale child before deduping a caret
+    # consumer. Give pnpm the entire verified proposal, including those edges,
+    # before asking it to regenerate and verify the unchanged graph.
+    lock.write_text(yaml.safe_dump(expected, sort_keys=False, width=100000))
     command(repo, "pnpm", "install", "--lockfile-only", "--ignore-scripts", "--no-frozen-lockfile")
-    # pnpm can retain the old child for already-locked caret consumers. Move
-    # only those verified edges, using the new resolver-generated record.
-    regenerated = lock.read_text()
-    require(yaml.safe_load(regenerated)["packages"]["reselect@" + fixed]["resolution"] == resolved["reselect"],
-            "registry and pnpm disagree on reselect integrity")
-    regenerated = re.sub(rf"(?m)^  reselect@{re.escape(child)}:(?: \{{\}}|\n    resolution: \{{integrity: [^\n]+\}})\n\n",
-                         "", regenerated)
-    regenerated = regenerated.replace(f"\n      reselect: {child}\n", f"\n      reselect: {fixed}\n")
-    require(yaml.safe_load(regenerated) == expected, "unexpected chart graph changes")
-    lock.write_text(regenerated)
+    require(yaml.safe_load(lock.read_text()) == expected, "unexpected chart graph changes")
     command(repo, "git", "add", "pnpm-lock.yaml", "pnpm-workspace.yaml")
     evidence["phase"] = "policy"
     command(repo, "bash", HERE / "check_lock_policy.sh", repo, root / "policy")

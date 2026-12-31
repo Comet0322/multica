@@ -56,6 +56,9 @@ jobs:
           if [[ "$RELEASE_TAG" == v0.19.2 ]]; then flags+=(--charts-v0.19.2); fi
           python3 -I scripts/fork-release/repair.py "$RUNNER_TEMP/baseline/source" "$RUNNER_TEMP/proposal" "${flags[@]}"
           jq -er '"candidate=" + (.candidate // "")' "$RUNNER_TEMP/proposal/repair.json" >> "$GITHUB_OUTPUT"
+          if [[ "$RELEASE_TAG" == v0.19.2 ]]; then
+            jq -e 'any(.transactions[]; .package == "recharts/reselect" and .status == "applied")' "$RUNNER_TEMP/proposal/repair.json"
+          fi
       - name: Corroborate live advisory changes on exact before and after graphs
         run: |
           export FORK_GOVULNCHECK="$RUNNER_TEMP/repair-bin/govulncheck"

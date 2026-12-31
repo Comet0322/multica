@@ -14,8 +14,10 @@ import tarfile
 import tempfile
 import threading
 import unittest
+from unittest.mock import patch
 
 import repair
+import yaml
 
 
 def package(version):
@@ -168,6 +170,45 @@ class Repairs(unittest.TestCase):
             self.assertEqual(repair.command(repo, "git", "rev-parse", "HEAD"), before)
             self.assertEqual(repair.command(repo, "git", "status", "--porcelain"), "")
             self.assertEqual([(repo / name).read_text() for name in files], ["baseline\n"] * 2)
+
+    def test_chart_resolver_receives_both_pins_and_all_child_edges(self):
+        integrity = "sha512-" + "A" * 86 + "=="
+        resolution = {"integrity": integrity}
+        graph = {
+            "catalogs": {"default": {"recharts": {"specifier": "3.8.0", "version": "3.8.0"}}},
+            "importers": {".": {"dependencies": {"recharts": {"specifier": "catalog:", "version": "3.8.0"}}}},
+            "packages": {key: {"resolution": resolution} for key in ("recharts@3.8.0", "reselect@5.1.1", "consumer@1.0.0")},
+            "snapshots": {"recharts@3.8.0": {"dependencies": {"reselect": "5.1.1"}},
+                          "consumer@1.0.0": {"dependencies": {"reselect": "5.1.1"}},
+                          "reselect@5.1.1": {}},
+        }
+        with tempfile.TemporaryDirectory() as temp:
+            repo = Path(temp)
+            (repo / "package.json").write_text("{}")
+            (repo / "pnpm-workspace.yaml").write_text("catalog:\n  recharts: 3.8.0\n")
+            lock = repo / "pnpm-lock.yaml"
+            lock.write_text(yaml.safe_dump(graph))
+
+            def run(_cwd, *args):
+                if args[:2] == ("npm", "view"):
+                    name, revision = args[2].split("@")
+                    child = {"3.8.0": "5.1.1", "3.9.0": "5.2.0", "1.0.0": "^5.1.1"}.get(revision)
+                    return json.dumps(dict(name=name, version=revision, time={revision: "2020-01-01T00:00:00Z"},
+                                           dist=resolution, dependencies={"reselect": child} if child else {}))
+                if args[:2] == ("git", "checkout-index"):
+                    return ""
+                self.assertEqual(args[:2], ("pnpm", "install"))
+                projected = yaml.safe_load(lock.read_text())
+                self.assertNotIn("reselect@5.1.1", projected["packages"])
+                self.assertEqual(projected["snapshots"]["recharts@3.9.0"]["dependencies"]["reselect"], "5.2.0")
+                self.assertEqual(projected["snapshots"]["consumer@1.0.0"]["dependencies"]["reselect"], "5.2.0")
+                self.assertEqual(yaml.safe_load((repo / "pnpm-workspace.yaml").read_text()),
+                                 {"catalog": {"recharts": "3.9.0"}})
+                raise repair.Blocked("resolver checkpoint")
+
+            with patch.object(repair, "command", side_effect=run):
+                with self.assertRaisesRegex(repair.Blocked, "resolver checkpoint"):
+                    repair.repair_charts(repo, repo, {}, [])
 
     def test_rejects_incompatible_ranges(self):
         for constraint in ("^1.0.0", "~1.0.0", "1.x", "1.0.0"):

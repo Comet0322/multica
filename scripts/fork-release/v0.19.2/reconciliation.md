@@ -51,7 +51,9 @@ The supply-chain verification initially rejected `react-redux@9.2.0` and
 authorized to replace the exact catalog pin with Recharts 3.9.0. It is the
 first stable 3.x release that declares reselect 5.2.0 exactly and it preserves
 the other chart dependency constraints. The transaction also moves the Base UI
-and Redux Toolkit edges within their published ranges. It checks the complete
+and Redux Toolkit edges within their published ranges before running pnpm.
+A fresh resolver rejects the stale Base UI edge to reselect 5.1.1 before
+deduplication can happen. It checks the complete
 resolution and unchanged supply-chain policy, installs frozen, runs a chart
 render and the UI suite, and compares advisories before committing both files.
 
