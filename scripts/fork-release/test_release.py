@@ -50,6 +50,14 @@ class Gates(unittest.TestCase):
         self.assertEqual(lines[-1], "Earliest age retry 2027-01-05T00:00:00+00:00")
         self.assertIn("ERR_PNPM_NO_MATURE_VERSION", lines)
 
+    def test_scoped_scan_review_leaves_the_same_rule_elsewhere_pending(self):
+        key = "gosec:G702"
+        pending, reviewed = report.review([key, key], [("relay.go", 20), ("other.go", 20)],
+                                          {key + ":relay.go:20": "Intentional host CLI relay."})
+        self.assertEqual(pending, [key])
+        self.assertEqual(reviewed, [{"rule": key, "file": "relay.go", "line": 20,
+                                     "reason": "Intentional host CLI relay."}])
+
     def test_advisory_preserves_all_major_specific_fixes(self):
         data = {"metadata": {"totalDependencies": 2}, "advisories": {
             str(major): {"github_advisory_id": "GHSA-test", "module_name": "lib",

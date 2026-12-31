@@ -20,8 +20,50 @@ def identifier(s):
     return s
 
 
-def review(keys):
-    return sorted(identifier(k) for k in set(keys) - ACCEPTED)
+def review(keys, coordinates, reviews):
+    reviewed = []
+    pending = set()
+    for key, (path, line) in zip(keys, coordinates, strict=True):
+        if key in ACCEPTED:
+            continue
+        locator = f"{key}:{path}:{line}"
+        if locator in reviews:
+            reviewed.append({"rule": identifier(key), "file": identifier(path),
+                             "line": int(line), "reason": reviews[locator]})
+        else:
+            pending.add(identifier(key))
+    return sorted(pending), reviewed
+
+
+def rendered_helm_coverage(raw):
+    require((raw / "helm-semgrep.exit").read_text().strip() == "0")
+    data = json.loads((raw / "helm-semgrep.json").read_text())
+    require(data["version"] == "1.189.0")
+    files = ("default.yaml", "external.yaml")
+    require({Path(item).name for item in data["paths"]["scanned"]} == set(files))
+    sources = set()
+    manifests = {}
+    for name in files:
+        manifest = (raw / "helm" / name).read_text()
+        manifests[name] = manifest.splitlines()
+        sources.update(re.findall(r"^# Source: multica/templates/([a-z-]+\.yaml)$", manifest, re.M))
+    errors = len(data["errors"]) + len(data["skipped_rules"])
+    reviewed = []
+    pending = set()
+    for hit in data["results"]:
+        rule = "semgrep:" + identifier(hit["check_id"].split(".")[-1])
+        name, line = Path(hit["path"]).name, hit["start"]["line"]
+        if rule in ACCEPTED:
+            continue
+        if (rule == "semgrep:detected-generic-secret" and name in manifests and line > 0
+                and manifests[name][line - 1].strip() ==
+                "checksum/secret: 74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b"):
+            reviewed.append({"rule": rule, "file": name, "line": line,
+                             "reason": "Helm offline lookup renders the public SHA-256 of null."})
+            continue
+        pending.add(rule)
+    return {"errors": errors, "hits": len(data["results"]), "new": sorted(pending),
+            "reviewed": reviewed, "templates": sorted(sources)}
 
 
 def check(raw, name, count):
@@ -38,10 +80,21 @@ def check(raw, name, count):
         require(isinstance(rows, list) and rc in (0, 1) and bool(rows) == bool(rc))
         require(re.search(rf"^credscan_text: {len(rows)} findings$", text, re.M))
         files = collections.Counter()
+        references = []
         for row in rows:
             require(row["rule"] == "CRED-DEFAULT" and row["line"] > 0)
-            files[identifier(row["file"])] += 1
-        return {"findings": len(rows), "files": files, "blocked": len(rows)}
+            path = identifier(row["file"])
+            files[path] += 1
+            if (os.getenv("FORK_SCAN_PROFILE") == "v0.19.2" and path == "deploy/helm/multica/values.yaml"
+                    and row.get("name") == "existingSecret"):
+                values = (raw.parent / "snap" / path).read_text().splitlines()
+                if values[row["line"] - 1] == "existingSecret: multica-secrets":
+                    references.append({"file": path, "line": row["line"], "name": "existingSecret",
+                                       "reason": "The name of a pre-created Kubernetes Secret object."})
+        result = {"findings": len(rows), "files": files, "blocked": len(rows) - len(references)}
+        if references:
+            result["reviewed"] = references
+        return result
     if name == "clamav":
         def number(field):
             return int(re.search("^" + field + r": (\d+)$", text, re.M)[1])
@@ -69,9 +122,14 @@ def check(raw, name, count):
         return {"rules": data["rules"], "skipped": data["rules_skipped"],
                 "blocked": len(data["hits"]) + data["rules_skipped"]}
     if name in ("semgrep", "gitlab-c", "gosec"):
+        reviews = {}
+        if os.getenv("FORK_SCAN_PROFILE") == "v0.19.2":
+            reviews = json.loads((HERE / "v0.19.2" / "scan-reviews.json").read_text())
         if name == "gosec":
             require(rc in (0, 1) and not data["Golang errors"] and data["Stats"]["files"] > 0)
             hits = ["gosec:" + x["rule_id"] for x in data["Issues"]]
+            coordinates = [(x.get("file", "").removeprefix(str(raw.resolve().parent / "snap") + "/"),
+                            x.get("line", "0")) for x in data["Issues"]]
             require(data["Stats"]["found"] == len(hits) and bool(rc) == bool(hits))
             errors = []
         else:
@@ -79,17 +137,36 @@ def check(raw, name, count):
             # The pinned tree contains no C or C++ source.
             require(data["paths"]["scanned"] or name == "gitlab-c")
             hits = [name + ":" + x["check_id"].split(".")[-1] for x in data["results"]]
+            coordinates = [(x.get("path", ""), x.get("start", {}).get("line", 0)) for x in data["results"]]
             errors = data["errors"] + data["skipped_rules"]
-        new = review(hits)
+        new, reviewed = review(hits, coordinates, reviews)
         categories = collections.Counter()
+        locations = collections.Counter()
         for issue in errors:
             category = issue.get("type")
             if isinstance(category, list):
                 category = category[0]
-            categories[category if category in ("Internal matching error", "PartialParsing",
-                       "Other syntax error", "Syntax error", "Timeout") else "Other"] += 1
-        return {"hits": len(hits), "new": new, "coverage_errors": len(errors), "errors_by_type": categories,
-                "blocked": len(new) + len(errors)}
+            category = category if category in ("Internal matching error", "PartialParsing",
+                       "Other syntax error", "Syntax error", "Timeout") else "Other"
+            categories[category] += 1
+            path = issue.get("path", "unknown")
+            if isinstance(path, str) and re.fullmatch(r"[a-zA-Z0-9_@./:+-]{1,150}", path):
+                locations[category, path] += 1
+        result = {"hits": len(hits), "new": new, "reviewed": reviewed,
+                  "coverage_errors": len(errors), "errors_by_type": categories,
+                  "coverage_locations": [{"type": category, "path": path, "count": total}
+                                         for (category, path), total in sorted(locations.items())],
+                  "blocked": len(new) + len(errors)}
+        if name == "semgrep" and os.getenv("FORK_SCAN_PROFILE") == "v0.19.2":
+            rendered = rendered_helm_coverage(raw)
+            result["rendered_helm"] = rendered
+            recovered = sum(error.get("type") == "Other syntax error" and
+                            error.get("path") in {"deploy/helm/multica/templates/" + template
+                                                  for template in rendered["templates"]}
+                            for error in errors) if not rendered["errors"] else 0
+            result["recovered_helm_errors"] = recovered
+            result["blocked"] += rendered["errors"] + len(set(rendered["new"]) - set(new)) - recovered
+        return result
     if name == "osv":
         require(rc in (0, 1) and isinstance(data["results"], list))
         log = (raw / "osv.log").read_text()

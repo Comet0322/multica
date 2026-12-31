@@ -36,6 +36,14 @@ run yara "$cache/yara-venv/bin/python" -I "$here/yara_scan.py" "$cache/signature
 args=()
 for f in "$cache"/packs/*.yaml; do args+=(--config "$f"); done
 run semgrep semgrep "${args[@]}" &
+if [[ ${FORK_SCAN_PROFILE:-} == v0.19.2 ]]; then
+    rendered=$out/helm
+    mkdir -p "$rendered"
+    helm lint deploy/helm/multica >"$out/helm-lint.log"
+    helm template multica deploy/helm/multica --namespace multica >"$rendered/default.yaml"
+    helm template multica deploy/helm/multica --namespace multica +        --set postgres.external.enabled=true --set collab.enabled=true +        --set collab.networkPolicy.enabled=true --set backend.serviceAccount.create=true +        >"$rendered/external.yaml"
+    run helm-semgrep semgrep "${args[@]}" "$rendered" &
+fi
 run gitlab-c semgrep --config "$cache/sast-rules/c"
 run gosec server "$cache/bin/gosec" -fmt=json -exclude-generated -exclude-dir=pkg/db ./...
 run govulncheck server "$cache/bin/govulncheck" -json ./...

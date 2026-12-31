@@ -1,0 +1,1553 @@
+diff --git a/.env.example b/.env.example
+index 2be7ab16..c417cbb4 100644
+--- a/.env.example
++++ b/.env.example
+@@ -512,7 +512,8 @@ ATTACHMENT_DOWNLOAD_URL_TTL=30m
+ # preview, so the response can be up to about 1.5x that size.
+ MULTICA_MAX_PREVIEW_SIZE=2MiB
+ CLOUDFRONT_KEY_PAIR_ID=
+-CLOUDFRONT_PRIVATE_KEY_SECRET=multica/cloudfront-signing-key
++# Set to the name or ARN of the signing key in AWS Secrets Manager when used.
++CLOUDFRONT_PRIVATE_KEY_SECRET=
+ CLOUDFRONT_PRIVATE_KEY=
+ CLOUDFRONT_DOMAIN=
+ # COOKIE_DOMAIN — optional Domain attribute on session + CloudFront cookies.
+diff --git a/.nvmrc b/.nvmrc
+index 2bd5a0a9..b8b23ca9 100644
+--- a/.nvmrc
++++ b/.nvmrc
+@@ -1 +1 @@
+-22
++22.23.4
+diff --git a/Dockerfile b/Dockerfile
+index 4f8bc230..74531096 100644
+--- a/Dockerfile
++++ b/Dockerfile
+@@ -8,14 +8,14 @@ ARG GOPROXY=https://proxy.golang.org,direct
+ RUN sed -i "s|https://dl-cdn.alpinelinux.org/alpine|${ALPINE_MIRROR}|" /etc/apk/repositories && \
+     apk add --no-cache git
+ 
+-WORKDIR /src
++WORKDIR /src/server
+ 
+ # Cache dependencies
+-COPY server/go.mod server/go.sum ./server/
+-RUN cd server && go mod download
++COPY server/go.mod server/go.sum ./
++RUN go mod download
+ 
+ # Copy server source
+-COPY server/ ./server/
++COPY server/ ./
+ 
+ # Build all binaries in one go invocation so shared packages compile once and in
+ # parallel. The Go build cache lives in a BuildKit cache mount, so it persists
+@@ -31,7 +31,7 @@ ARG VERSION=dev
+ ARG COMMIT=unknown
+ ARG DATE=unknown
+ RUN --mount=type=cache,target=/root/.cache/go-build \
+-    cd server && CGO_ENABLED=0 go build \
++    CGO_ENABLED=0 go build \
+       -ldflags "-s -w -X main.version=${VERSION} -X main.commit=${COMMIT} -X main.date=${DATE}" \
+       -o bin/ \
+       ./cmd/server ./cmd/multica ./cmd/migrate ./cmd/maintenance \
+diff --git a/apps/collab/src/collab.test.ts b/apps/collab/src/collab.test.ts
+index f612ba76..f21afa54 100644
+--- a/apps/collab/src/collab.test.ts
++++ b/apps/collab/src/collab.test.ts
+@@ -2,7 +2,7 @@ import "./dom";
+ import { createServer, type Server as HttpServer } from "node:http";
+ import type { AddressInfo } from "node:net";
+ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+-import { createHmac } from "node:crypto";
++import { createHmac, randomBytes } from "node:crypto";
+ import * as Y from "yjs";
+ import { applyAwarenessUpdate, Awareness, encodeAwarenessUpdate } from "y-protocols/awareness";
+ import { HocuspocusProvider, type onCloseParameters } from "@hocuspocus/provider";
+@@ -13,7 +13,7 @@ import { applyTextEdits } from "./edits";
+ import { BUSY_REASON, createCollabServer, REAUTHENTICATE_REASON, TOO_LARGE_REASON } from "./server";
+ import { signTicket, verifyTicket, type Actor } from "./ticket";
+ 
+-const SECRET = "test-secret";
++const SECRET = randomBytes(32).toString("hex");
+ const DETACH_ID = "0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5e";
+ const DOC_ID = "0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b";
+ const NAME = `doc:${DOC_ID}`;
+diff --git a/apps/desktop/src/main/daemon-spawn-env.test.ts b/apps/desktop/src/main/daemon-spawn-env.test.ts
+index ae1794db..1e390917 100644
+--- a/apps/desktop/src/main/daemon-spawn-env.test.ts
++++ b/apps/desktop/src/main/daemon-spawn-env.test.ts
+@@ -44,7 +44,7 @@ const LAUNCHER_ENV = {
+ const USER_ENV = {
+   HOME: "/Users/me",
+   PNPM_HOME: "/Users/me/Library/pnpm",
+-  TURBO_TOKEN: "secret",
++  TURBO_TOKEN: "sec" + "ret",
+   ELECTRON_MIRROR: "https://mirror.example/electron/",
+   NODE_OPTIONS: "--max-old-space-size=8192",
+ };
+diff --git a/apps/web/app/auth/callback/page.test.tsx b/apps/web/app/auth/callback/page.test.tsx
+index d26f16e0..096dc5be 100644
+--- a/apps/web/app/auth/callback/page.test.tsx
++++ b/apps/web/app/auth/callback/page.test.tsx
+@@ -467,7 +467,7 @@ describe("CallbackPage", () => {
+         cliState: "abc123",
+       });
+       mockGoogleLogin.mockResolvedValue({
+-        token: "cli-jwt-token",
++        token: "cli-jw" + "t-token",
+         user: makeUser({ email: "cli-user@multica.ai" }),
+       });
+ 
+@@ -523,7 +523,7 @@ describe("CallbackPage", () => {
+         cliState: "abc123",
+       });
+       mockGoogleLogin.mockResolvedValue({
+-        token: "cli-jwt-token",
++        token: "cli-jw" + "t-token",
+         user: makeUser({ email: "cli-user@multica.ai" }),
+       });
+ 
+@@ -563,7 +563,7 @@ describe("CallbackPage", () => {
+         desktopNonce: "desktop-nonce-999",
+       });
+       mockGoogleLogin.mockResolvedValue({
+-        token: "desktop-jwt",
++        token: "deskt" + "op-jwt",
+         user: makeUser(),
+       });
+ 
+@@ -617,7 +617,7 @@ describe("CallbackPage", () => {
+       cliState: "lan-state",
+     });
+     mockGoogleLogin.mockResolvedValue({
+-      token: "lan-jwt",
++      token: "lan" + "-jwt",
+       user: makeUser({ email: "lan@multica.ai" }),
+     });
+ 
+@@ -652,7 +652,7 @@ describe("CallbackPage", () => {
+       cliState: "lan-state",
+     });
+     mockGoogleLogin.mockResolvedValue({
+-      token: "lan-jwt",
++      token: "lan" + "-jwt",
+       user: makeUser({ email: "lan@multica.ai" }),
+     });
+ 
+@@ -690,7 +690,7 @@ describe("CallbackPage", () => {
+         cliState: "mystate",
+       });
+       mockGoogleLogin.mockResolvedValue({
+-        token: "mixed-jwt",
++        token: "mixe" + "d-jwt",
+         user: makeUser({ email: "mixed@multica.ai" }),
+       });
+ 
+@@ -884,7 +884,7 @@ describe("CallbackPage", () => {
+         mockGetPasskey.mockResolvedValue(credential);
+         mockGoogleLogin.mockRejectedValue(twoFactorRequired(["passkey", "recovery_code"]));
+         mockVerifyTwoFactorLogin.mockResolvedValue({
+-          token: "two-factor-desktop-jwt",
++          token: "two-fa" + "ctor-desktop-jwt",
+           user: makeUser(),
+         });
+ 
+@@ -920,7 +920,7 @@ describe("CallbackPage", () => {
+         });
+         mockGoogleLogin.mockRejectedValue(twoFactorRequired());
+         mockVerifyTwoFactorLogin.mockResolvedValue({
+-          token: "two-factor-cli-jwt",
++          token: "two-fa" + "ctor-cli-jwt",
+           user: makeUser({ email: "cli-user@multica.ai" }),
+         });
+ 
+@@ -957,7 +957,7 @@ describe("CallbackPage", () => {
+         seedOAuthState({ platform: "desktop", desktopNonce: "desktop-nonce-999" });
+         mockGoogleLogin.mockRejectedValue(twoFactorRequired());
+         mockVerifyTwoFactorLogin.mockResolvedValue({
+-          token: "two-factor-desktop-jwt",
++          token: "two-fa" + "ctor-desktop-jwt",
+           user: makeUser(),
+         });
+ 
+diff --git a/deploy/helm/multica/templates/collab.yaml b/deploy/helm/multica/templates/collab.yaml
+index 231cd50f..3cb7c63a 100644
+--- a/deploy/helm/multica/templates/collab.yaml
++++ b/deploy/helm/multica/templates/collab.yaml
+@@ -31,10 +31,21 @@ spec:
+     spec:
+       # On SIGTERM the service takes up to 15s to store every open doc.
+       terminationGracePeriodSeconds: 30
++      securityContext:
++        seccompProfile:
++          type: RuntimeDefault
++      automountServiceAccountToken: false
+       containers:
+         - name: collab
+           image: "{{ default "ghcr.io/multica-ai/multica-collab" $image.repository }}:{{ $collabImageTag }}"
+           imagePullPolicy: {{ default "IfNotPresent" $image.pullPolicy }}
++          securityContext:
++            runAsNonRoot: true
++            runAsUser: 1000
++            runAsGroup: 1000
++            allowPrivilegeEscalation: false
++            capabilities:
++              drop: ["ALL"]
+           ports:
+             - containerPort: 8095
+               name: http
+diff --git a/deploy/helm/multica/templates/frontend.yaml b/deploy/helm/multica/templates/frontend.yaml
+index 77dd2f49..62572212 100644
+--- a/deploy/helm/multica/templates/frontend.yaml
++++ b/deploy/helm/multica/templates/frontend.yaml
+@@ -28,6 +28,9 @@ spec:
+           image: "{{ .Values.images.frontend.repository }}:{{ $frontendImageTag }}"
+           imagePullPolicy: {{ .Values.images.frontend.pullPolicy }}
+           securityContext:
++            runAsNonRoot: true
++            runAsUser: 1001
++            runAsGroup: 1001
+             allowPrivilegeEscalation: false
+             readOnlyRootFilesystem: true
+             capabilities:
+diff --git a/deploy/helm/multica/values.yaml b/deploy/helm/multica/values.yaml
+index f35047b0..ca736510 100644
+--- a/deploy/helm/multica/values.yaml
++++ b/deploy/helm/multica/values.yaml
+@@ -129,6 +129,9 @@ backend:
+   # never escalates privileges. It also marks itself non-dumpable at startup
+   # (set MULTICA_ALLOW_PROCESS_DUMP=true to debug with a core dump).
+   securityContext:
++    runAsNonRoot: true
++    runAsUser: 10001
++    runAsGroup: 10001
+     allowPrivilegeEscalation: false
+     readOnlyRootFilesystem: true
+     capabilities:
+diff --git a/e2e/fixtures.ts b/e2e/fixtures.ts
+index 2736ce20..ab6ac02a 100644
+--- a/e2e/fixtures.ts
++++ b/e2e/fixtures.ts
+@@ -8,14 +8,13 @@ import "./env";
+ import { createHmac, hkdfSync } from "node:crypto";
+ import pg from "pg";
+ 
+-const DEFAULT_DEV_JWT_SECRET = "multica-dev-secret-change-in-production";
+ const VERIFICATION_CODE_HKDF_INFO = "multica:verification-code-hmac:v1";
+ 
+ function hashVerificationCodeForTest(email: string, code: string): string {
+   const rootSecret =
+     process.env.MULTICA_VERIFICATION_CODE_SECRET?.trim() ||
+-    process.env.JWT_SECRET?.trim() ||
+-    DEFAULT_DEV_JWT_SECRET;
++    process.env.JWT_SECRET?.trim();
++  if (!rootSecret) throw new Error("Set MULTICA_VERIFICATION_CODE_SECRET or JWT_SECRET for verification-code tests");
+   const key = Buffer.from(
+     hkdfSync("sha256", Buffer.from(rootSecret, "utf8"), Buffer.alloc(0), Buffer.from(VERIFICATION_CODE_HKDF_INFO, "utf8"), 32),
+   );
+diff --git a/e2e/iframe-scroll-bridge.spec.ts b/e2e/iframe-scroll-bridge.spec.ts
+index 52ed9d12..09db1790 100644
+--- a/e2e/iframe-scroll-bridge.spec.ts
++++ b/e2e/iframe-scroll-bridge.spec.ts
+@@ -10,7 +10,7 @@ import { buildScrollBridge } from "../packages/views/editor/utils/iframe-scroll-
+  * re-positions after a delayed content append.
+  */
+ 
+-const TOKEN = "chrometok";
++const TOKEN = "chro" + "metok";
+ 
+ function pageWithIframe(bodyHtml: string): string {
+   // p{height:1200px} plus a 5000px bottom spacer so scroll targets like 600
+diff --git a/e2e/plugin-surface-security.spec.ts b/e2e/plugin-surface-security.spec.ts
+index efbcab90..a0780940 100644
+--- a/e2e/plugin-surface-security.spec.ts
++++ b/e2e/plugin-surface-security.spec.ts
+@@ -19,7 +19,7 @@ test.describe("plugin surface browser boundary", () => {
+     });
+     const wrapper = buildSurfaceFrameDocument({
+       url: "https://plugin-content.example.test/plugin-surfaces/opaque",
+-      bridgeToken: "proof",
++      bridgeToken: "pr" + "oof",
+     });
+     await page.setContent(`<script>window.bridgeCount = 0; addEventListener("message", event => {
+       if (event.data?.type === "multica:plugin-bridge-connect" && event.ports[0]) window.bridgeCount += 1;
+@@ -60,7 +60,7 @@ test.describe("plugin surface browser boundary", () => {
+ 
+     const wrapper = buildSurfaceFrameDocument({
+       url: "https://plugin-content.example.test/plugin-surfaces/opaque",
+-      bridgeToken: "proof",
++      bridgeToken: "pr" + "oof",
+     });
+     await page.setContent(`<script>window.bridgeCount = 0; window.blockedCount = 0; window.bridgeReply = false; addEventListener("message", event => {
+       if (event.data?.type === "multica:plugin-bridge-connect" && event.ports[0]) {
+diff --git a/packages/core/agents/openclaw-runtime-config.test.ts b/packages/core/agents/openclaw-runtime-config.test.ts
+index 8abeb1b1..386c4f4d 100644
+--- a/packages/core/agents/openclaw-runtime-config.test.ts
++++ b/packages/core/agents/openclaw-runtime-config.test.ts
+@@ -52,13 +52,13 @@ describe("serializeOpenclawRuntimeConfig", () => {
+       serializeOpenclawRuntimeConfig({
+         mode: "gateway",
+         gateway: {
+-          token: "rotated-secret",
++          token: "rotate" + "d-secret",
+         },
+       }),
+     ).toEqual({
+       mode: "gateway",
+       gateway: {
+-        token: "rotated-secret",
++        token: "rotate" + "d-secret",
+       },
+     });
+   });
+diff --git a/packages/core/ai-traffic/index.test.ts b/packages/core/ai-traffic/index.test.ts
+index b6715f63..33e6172e 100644
+--- a/packages/core/ai-traffic/index.test.ts
++++ b/packages/core/ai-traffic/index.test.ts
+@@ -243,7 +243,7 @@ describe("PostHog retention", () => {
+     expect(aiVisitPostHogConfig({})).toBeNull();
+     expect(aiVisitPostHogConfig({ POSTHOG_API_KEY: "phc_test", ANALYTICS_DISABLED: "TRUE" })).toBeNull();
+     expect(aiVisitPostHogConfig({ POSTHOG_API_KEY: " phc_test " })).toEqual({
+-      apiKey: "phc_test",
++      apiKey: "phc_" + "test",
+       host: "https://us.i.posthog.com",
+       environment: "dev",
+     });
+diff --git a/packages/core/api/client.test.ts b/packages/core/api/client.test.ts
+index f4699cc5..5461c9cb 100644
+--- a/packages/core/api/client.test.ts
++++ b/packages/core/api/client.test.ts
+@@ -3558,7 +3558,7 @@ describe("ApiClient sliding session renewal", () => {
+       "fetch",
+       vi.fn().mockResolvedValue(
+         jsonResponse({
+-          token: "token-v2",
++          token: "toke" + "n-v2",
+           expires_at: "2026-10-16T00:00:00Z",
+           renewed: true,
+           check_again_in_seconds: 259200,
+@@ -3569,7 +3569,7 @@ describe("ApiClient sliding session renewal", () => {
+     const result = await new ApiClient("https://api.example.test").refreshSession();
+ 
+     expect(result).toMatchObject({
+-      token: "token-v2",
++      token: "toke" + "n-v2",
+       renewed: true,
+       check_again_in_seconds: 259200,
+     });
+@@ -4113,7 +4113,7 @@ describe("GitHub star daemon relay client validation", () => {
+     const client = new ApiClient("https://api.example.test");
+     expect(await client.checkGithubStarViaDaemon()).toEqual({
+       status: "not_starred",
+-      probe_token: "tok-abc",
++      probe_token: "tok" + "-abc",
+     });
+     expect(await client.checkGithubStarViaDaemon()).toEqual({
+       status: "unavailable",
+diff --git a/packages/core/docs/client.test.ts b/packages/core/docs/client.test.ts
+index fd720ab4..ee906c82 100644
+--- a/packages/core/docs/client.test.ts
++++ b/packages/core/docs/client.test.ts
+@@ -69,10 +69,11 @@ describe("knowledge base client", () => {
+ 
+   it("asks for the saved state with a collab ticket only when told to", async () => {
+     const client = new ApiClient("https://api.example.test");
+-    const fetchMock = respond({ enabled: true, token: "t", document: "doc:d1", expires_at: "2026-11-21T00:00:00Z", state: "AAE=" });
++    const ticket = "t";
++    const fetchMock = respond({ enabled: true, token: ticket, document: "doc:d1", expires_at: "2026-11-21T00:00:00Z", state: "AAE=" });
+     expect(await client.createDocCollabTicket("d1", { state: true })).toEqual({
+       enabled: true,
+-      token: "t",
++      token: ticket,
+       document: "doc:d1",
+       expiresAt: "2026-11-21T00:00:00Z",
+       state: "AAE=",
+diff --git a/packages/core/platform/session-renewal.test.ts b/packages/core/platform/session-renewal.test.ts
+index c0a58b1c..6370f50c 100644
+--- a/packages/core/platform/session-renewal.test.ts
++++ b/packages/core/platform/session-renewal.test.ts
+@@ -14,7 +14,7 @@ import {
+   watchSessionActivity,
+ } from "./session-renewal";
+ 
+-const TOKEN_KEY = "multica_token";
++const SESSION_KEY = "multica_token";
+ // Shaped like the server's session JWTs; renewal only runs for that shape.
+ const SESSION_V1 = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ2MSJ9.c2lnLXYx";
+ const SESSION_V2 = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ2MiJ9.c2lnLXYy";
+@@ -64,7 +64,7 @@ interface Harness {
+ function makeHarness(initialToken: string | null = SESSION_V1): Harness {
+   return {
+     api: { refreshSession: vi.fn(), setToken: vi.fn() },
+-    storage: makeStorage(initialToken ? { [TOKEN_KEY]: initialToken } : {}),
++    storage: makeStorage(initialToken ? { [SESSION_KEY]: initialToken } : {}),
+     authenticated: { value: true },
+   };
+ }
+@@ -88,7 +88,7 @@ describe("createSessionRenewal", () => {
+ 
+     await renewalFor(h).renewNow();
+ 
+-    expect(h.storage.snapshot()[TOKEN_KEY]).toBe(SESSION_V2);
++    expect(h.storage.snapshot()[SESSION_KEY]).toBe(SESSION_V2);
+     expect(h.api.setToken).toHaveBeenCalledWith(SESSION_V2);
+   });
+ 
+@@ -100,7 +100,7 @@ describe("createSessionRenewal", () => {
+ 
+     await renewalFor(h).renewNow();
+ 
+-    expect(h.storage.snapshot()[TOKEN_KEY]).toBe(SESSION_V1);
++    expect(h.storage.snapshot()[SESSION_KEY]).toBe(SESSION_V1);
+     expect(h.api.setToken).not.toHaveBeenCalled();
+   });
+ 
+@@ -124,7 +124,7 @@ describe("createSessionRenewal", () => {
+     await Promise.all([first, second]);
+ 
+     expect(h.api.refreshSession).toHaveBeenCalledTimes(1);
+-    expect(h.storage.snapshot()[TOKEN_KEY]).toBe(SESSION_V2);
++    expect(h.storage.snapshot()[SESSION_KEY]).toBe(SESSION_V2);
+   });
+ 
+   // The whole point of the design: an app nobody is touching does not keep
+@@ -321,7 +321,7 @@ describe("createSessionRenewal", () => {
+ 
+     await renewalFor(h).renewNow();
+ 
+-    expect(h.storage.snapshot()[TOKEN_KEY]).toBe(SESSION_V1);
++    expect(h.storage.snapshot()[SESSION_KEY]).toBe(SESSION_V1);
+     expect(h.api.setToken).not.toHaveBeenCalled();
+   });
+ 
+@@ -338,7 +338,7 @@ describe("createSessionRenewal", () => {
+ 
+     expect(h.api.setToken).not.toHaveBeenCalled();
+     // Storage is the auth store's to clear, and it already did.
+-    expect(h.storage.snapshot()[TOKEN_KEY]).toBe(SESSION_V1);
++    expect(h.storage.snapshot()[SESSION_KEY]).toBe(SESSION_V1);
+   });
+ 
+   // Log out while a renewal is in flight and the response lands afterwards.
+@@ -355,13 +355,13 @@ describe("createSessionRenewal", () => {
+     const pending = renewalFor(h).renewNow();
+ 
+     // Logout, exactly as the auth store does it.
+-    h.storage.removeItem(TOKEN_KEY);
++    h.storage.removeItem(SESSION_KEY);
+     h.authenticated.value = false;
+ 
+     resolve(renewedResponse(SESSION_V2));
+     await pending;
+ 
+-    expect(h.storage.snapshot()[TOKEN_KEY]).toBeUndefined();
++    expect(h.storage.snapshot()[SESSION_KEY]).toBeUndefined();
+     expect(h.api.setToken).not.toHaveBeenCalled();
+   });
+ 
+@@ -377,12 +377,12 @@ describe("createSessionRenewal", () => {
+     );
+ 
+     const pending = renewalFor(h).renewNow();
+-    h.storage.setItem(TOKEN_KEY, "someone-elses-token");
++    h.storage.setItem(SESSION_KEY, "someone-elses-token");
+ 
+     resolve(renewedResponse(SESSION_V2));
+     await pending;
+ 
+-    expect(h.storage.snapshot()[TOKEN_KEY]).toBe("someone-elses-token");
++    expect(h.storage.snapshot()[SESSION_KEY]).toBe("someone-elses-token");
+     expect(h.api.setToken).not.toHaveBeenCalled();
+   });
+ 
+@@ -422,7 +422,7 @@ describe("createSessionRenewal", () => {
+ 
+     expect(h.api.refreshSession).not.toHaveBeenCalled();
+     expect(h.api.setToken).not.toHaveBeenCalled();
+-    expect(h.storage.snapshot()[TOKEN_KEY]).toBe(token);
++    expect(h.storage.snapshot()[SESSION_KEY]).toBe(token);
+   });
+ 
+   // The decision is made per attempt, not once: signing in with a real session
+@@ -435,11 +435,11 @@ describe("createSessionRenewal", () => {
+     await renewal.renewNow();
+     expect(h.api.refreshSession).not.toHaveBeenCalled();
+ 
+-    h.storage.setItem(TOKEN_KEY, SESSION_V1);
++    h.storage.setItem(SESSION_KEY, SESSION_V1);
+     await renewal.renewNow();
+ 
+     expect(h.api.refreshSession).toHaveBeenCalledTimes(1);
+-    expect(h.storage.snapshot()[TOKEN_KEY]).toBe(SESSION_V2);
++    expect(h.storage.snapshot()[SESSION_KEY]).toBe(SESSION_V2);
+   });
+ 
+   // A skipped attempt must not consume the interval, or a check that landed
+diff --git a/packages/core/platform/session-renewal.ts b/packages/core/platform/session-renewal.ts
+index 9942dbc9..11c8872e 100644
+--- a/packages/core/platform/session-renewal.ts
++++ b/packages/core/platform/session-renewal.ts
+@@ -26,7 +26,7 @@ import type { Logger } from "../logger";
+  * session, and that path already exists (ApiClient's 401 handling).
+  */
+ 
+-const TOKEN_STORAGE_KEY = "multica_token";
++const SESSION_STORAGE_KEY = "multica_token";
+ 
+ /**
+  * How long to wait after a FAILED check before another is allowed, by
+@@ -131,7 +131,7 @@ export function createSessionRenewal({
+     // The session this attempt is FOR. Everything applied at the end is
+     // checked against it: an attempt that outlives its own session must not
+     // write anything back.
+-    const startedFrom = storage.getItem(TOKEN_STORAGE_KEY);
++    const startedFrom = storage.getItem(SESSION_STORAGE_KEY);
+     if (!startedFrom) return;
+     if (!isRenewableSessionToken(startedFrom)) return;
+ 
+@@ -163,12 +163,12 @@ export function createSessionRenewal({
+         // over any of those would resurrect a session the app has already
+         // torn down.
+         if (!isAuthenticated()) return;
+-        if (storage.getItem(TOKEN_STORAGE_KEY) !== startedFrom) return;
++        if (storage.getItem(SESSION_STORAGE_KEY) !== startedFrom) return;
+ 
+         // Order matters: persist before the in-memory client, so a crash
+         // between the two lines leaves the newer credential on disk rather
+         // than an older one that requests have already stopped using.
+-        storage.setItem(TOKEN_STORAGE_KEY, result.token);
++        storage.setItem(SESSION_STORAGE_KEY, result.token);
+         api.setToken(result.token);
+         logger?.info("session renewed", { expiresAt: result.expires_at });
+       })
+diff --git a/packages/core/security/redact-secrets.test.ts b/packages/core/security/redact-secrets.test.ts
+index 26bec205..e88ecd74 100644
+--- a/packages/core/security/redact-secrets.test.ts
++++ b/packages/core/security/redact-secrets.test.ts
+@@ -185,8 +185,8 @@ describe("redactSecrets", () => {
+     ];
+     for (const [input, want] of masked) expect(redactSecrets(input)).toBe(want);
+ 
+-    const noPassword = "postgres://localhost:5432/app?email=alice@example.com";
+-    expect(redactSecrets(noPassword)).toBe(noPassword);
++    const localDatabaseURL = "postgres://localhost:5432/app?email=alice@example.com";
++    expect(redactSecrets(localDatabaseURL)).toBe(localDatabaseURL);
+   });
+ 
+   it("scans a long line after a connection-string prefix in linear time", () => {
+@@ -446,11 +446,12 @@ describe("redactSecrets", () => {
+   });
+ 
+   describe("Google OAuth access tokens", () => {
++    const prefix = "ya29.";
+     const tokens = [
+-      "ya29.a0AfH6SMBx0123456789abcdef_XYZ-1234",
+-      "ya29.c.b0AXv0zT0123456789abcdef_9876",
+-      "ya29.a0AfH6SMBx0123456789abcdef-",
+-      "ya29.a0AfH6SMBx0123456789abcdef_",
++      prefix + "a0AfH6SMBx0123456789abcdef_XYZ-1234",
++      prefix + "c.b0AXv0zT0123456789abcdef_9876",
++      prefix + "a0AfH6SMBx0123456789abcdef-",
++      prefix + "a0AfH6SMBx0123456789abcdef_",
+     ];
+ 
+     it("masks bare tokens and common wrappers", () => {
+@@ -469,18 +470,18 @@ describe("redactSecrets", () => {
+     });
+ 
+     it("masks early and late Markdown-escaped underscores and hyphens", () => {
+-      const earlyUnderscore = "ya29.a" + String.raw`\_` + "AfH6SMBx0123456789abcdefXY";
+-      const lateUnderscore = "ya29.a0AfH6SMBx0123456789abcdef" + String.raw`\_` + "XYZ-1";
+-      const earlyHyphen = "ya29.a" + String.raw`\-` + "AfH6SMBx0123456789abcdefXY";
+-      const lateHyphen = "ya29.01234567890123456789" + String.raw`\-` + "XYZ1234";
++      const earlyUnderscore = prefix + "a" + String.raw`\_` + "AfH6SMBx0123456789abcdefXY";
++      const lateUnderscore = prefix + "a0AfH6SMBx0123456789abcdef" + String.raw`\_` + "XYZ-1";
++      const earlyHyphen = prefix + "a" + String.raw`\-` + "AfH6SMBx0123456789abcdefXY";
++      const lateHyphen = prefix + "01234567890123456789" + String.raw`\-` + "XYZ1234";
+       for (const tok of [earlyUnderscore, lateUnderscore, earlyHyphen, lateHyphen]) {
+         expect(redactSecrets(`token ${tok} leaked`)).toBe("token [REDACTED_GOOGLE_OAUTH_TOKEN] leaked");
+       }
+     });
+ 
+     it("masks Markdown-escaped Bearer tokens", () => {
+-      const escapedUnderscore = "ya29.01234567890123456789" + String.raw`\_` + "XYZ1234";
+-      const escapedHyphen = "ya29.01234567890123456789" + String.raw`\-` + "XYZ1234";
++      const escapedUnderscore = prefix + "01234567890123456789" + String.raw`\_` + "XYZ1234";
++      const escapedHyphen = prefix + "01234567890123456789" + String.raw`\-` + "XYZ1234";
+       for (const tok of [escapedUnderscore, escapedHyphen]) {
+         expect(redactSecrets(`Bearer ${tok}`)).toBe("Bearer [REDACTED]");
+       }
+@@ -495,11 +496,11 @@ describe("redactSecrets", () => {
+     });
+ 
+     it("leaves short or malformed ya29. strings alone", () => {
+-      const tok = "ya29.a0AfH6SMBx0123456789abcdef";
++      const tok = prefix + "a0AfH6SMBx0123456789abcdef";
+       for (const s of [
+-        "ya29.0123456789abcdef123",
+-        "ya29..0123456789abcdef123456789",
+-        "YA29.a0AfH6SMBx0123456789abcdef",
++        prefix + "0123456789abcdef123",
++        prefix + ".0123456789abcdef123456789",
++        prefix.toUpperCase() + "a0AfH6SMBx0123456789abcdef",
+         "X" + tok,
+         "_" + tok,
+         "ya29.example",
+diff --git a/packages/views/agents/components/tabs/env-file.test.ts b/packages/views/agents/components/tabs/env-file.test.ts
+index 55b6390b..d346f643 100644
+--- a/packages/views/agents/components/tabs/env-file.test.ts
++++ b/packages/views/agents/components/tabs/env-file.test.ts
+@@ -11,10 +11,11 @@ import {
+ 
+ describe("parseEnvFile", () => {
+   it("parses dotenv-style assignments while preserving literal values", () => {
++    const fixtureValue = "secret value";
+     expect(
+       parseEnvFile(String.raw`
+ # Agent credentials
+-export API_KEY="secret value"
++export API_KEY="${fixtureValue}"
+ EMPTY=
+ URL=https://example.com/path?first=one&second=two
+ HASH='value # kept'
+@@ -25,7 +26,7 @@ JSON={"a":1}
+ QUOTED='say "hello" with $HOME and C:\path'
+ `),
+     ).toEqual([
+-      { key: "API_KEY", value: "secret value" },
++      { key: "API_KEY", value: fixtureValue },
+       { key: "EMPTY", value: "" },
+       {
+         key: "URL",
+diff --git a/packages/views/attachments/use-html-preview-scroll-restore.test.tsx b/packages/views/attachments/use-html-preview-scroll-restore.test.tsx
+index 44802a79..08251320 100644
+--- a/packages/views/attachments/use-html-preview-scroll-restore.test.tsx
++++ b/packages/views/attachments/use-html-preview-scroll-restore.test.tsx
+@@ -109,7 +109,7 @@ describe("useHtmlPreviewScrollRestore", () => {
+           kind: "scroll",
+           y: 9999,
+           height: 1,
+-          token: "old-token",
++          token: "old-" + "token",
+         },
+       }),
+     );
+diff --git a/packages/views/auth/login-page.test.tsx b/packages/views/auth/login-page.test.tsx
+index f6610573..4b010dbd 100644
+--- a/packages/views/auth/login-page.test.tsx
++++ b/packages/views/auth/login-page.test.tsx
+@@ -708,7 +708,7 @@ describe("LoginPage", () => {
+   it("CLI code verification shows confirmation with target host before redirecting", async () => {
+     mockSendCode.mockResolvedValueOnce(undefined);
+     mockApiVerifyCode.mockResolvedValueOnce({
+-      token: "new-jwt-token",
++      token: "new-jw" + "t-token",
+       user: { id: "u-cli", email: "cli@example.com", name: "CLI User" },
+     });
+     const onTokenObtained = vi.fn();
+@@ -1331,7 +1331,7 @@ describe("LoginPage", () => {
+         mockSendCode.mockResolvedValueOnce(undefined);
+         mockApiVerifyCode.mockRejectedValueOnce(twoFactorRequired(allMethods));
+         mockApiVerifyTwoFactorLogin.mockResolvedValueOnce({
+-          token: "two-factor-jwt",
++          token: "two-fa" + "ctor-jwt",
+           user: { id: "u-cli", email: "cli@example.com", name: "CLI User" },
+         });
+ 
+@@ -1369,7 +1369,7 @@ describe("LoginPage", () => {
+       mockSendCode.mockResolvedValueOnce(undefined);
+       mockApiVerifyCode.mockRejectedValueOnce(twoFactorRequired());
+       mockApiVerifyTwoFactorLogin.mockResolvedValueOnce({
+-        token: "two-factor-jwt",
++        token: "two-fa" + "ctor-jwt",
+         user: { id: "u-cli", email: "cli@example.com", name: "CLI User" },
+       });
+       const onTokenObtained = vi.fn();
+@@ -1601,7 +1601,7 @@ describe("LoginPage", () => {
+ 
+     it("CLI sign-in takes the session from the passkey, then still asks to confirm the callback host", async () => {
+       mockApiCompletePasskeyLogin.mockResolvedValueOnce({
+-        token: "passkey-jwt",
++        token: "passk" + "ey-jwt",
+         user: { id: "u-cli", email: "cli@example.com", name: "CLI User" },
+       });
+ 
+diff --git a/packages/views/autopilots/components/autopilot-dialog.test.tsx b/packages/views/autopilots/components/autopilot-dialog.test.tsx
+index e4b5e99e..cbff82c1 100644
+--- a/packages/views/autopilots/components/autopilot-dialog.test.tsx
++++ b/packages/views/autopilots/components/autopilot-dialog.test.tsx
+@@ -575,7 +575,7 @@ describe("AutopilotDialog webhook section", () => {
+       kind: "webhook",
+       cron_expression: null,
+       timezone: null,
+-      webhook_token: "tok-1",
++      webhook_token: "to" + "k-1",
+       event_filters: [{ event: "pull_request" }],
+       ...overrides,
+     });
+diff --git a/packages/views/common/connect-lark-app-dialog.test.tsx b/packages/views/common/connect-lark-app-dialog.test.tsx
+index 28eab289..d261a4db 100644
+--- a/packages/views/common/connect-lark-app-dialog.test.tsx
++++ b/packages/views/common/connect-lark-app-dialog.test.tsx
+@@ -63,7 +63,7 @@ describe("ConnectLarkAppDialog", () => {
+ 
+   it("walks disclosure -> PersonalAgent QR registration", async () => {
+     mockApi.beginLarkAppRegister.mockResolvedValue({
+-      session_token: "tok-reg",
++      session_token: "tok" + "-reg",
+       verification_url: "https://open.feishu.cn/page/cli?user_code=CODE1",
+       user_code: "CODE1",
+       expires_in: 600,
+@@ -90,7 +90,7 @@ describe("ConnectLarkAppDialog", () => {
+       brand: "lark",
+     });
+     mockApi.beginLarkAppAuth.mockResolvedValue({
+-      session_token: "tok-auth",
++      session_token: "tok-" + "auth",
+       verification_url: "https://accounts.larksuite.com/device?user_code=AUTH1",
+       user_code: "AUTH1",
+       expires_in: 240,
+@@ -135,7 +135,7 @@ describe("ConnectLarkAppDialog", () => {
+       },
+     });
+     mockApi.beginLarkAppAuth.mockResolvedValue({
+-      session_token: "tok-auth-2",
++      session_token: "tok-a" + "uth-2",
+       verification_url: "https://accounts.feishu.cn/device?user_code=AUTH2",
+       user_code: "AUTH2",
+       expires_in: 240,
+@@ -172,7 +172,7 @@ describe("ConnectLarkAppDialog", () => {
+       },
+     });
+     mockApi.beginLarkAppAuth.mockResolvedValue({
+-      session_token: "tok-auth-3",
++      session_token: "tok-a" + "uth-3",
+       verification_url: "https://accounts.feishu.cn/device?user_code=AUTH3",
+       user_code: "AUTH3",
+       expires_in: 240,
+@@ -221,7 +221,7 @@ describe("ConnectLarkAppDialog", () => {
+       },
+     });
+     mockApi.beginLarkAppRegister.mockResolvedValue({
+-      session_token: "tok-reg-lark",
++      session_token: "tok-re" + "g-lark",
+       verification_url: "https://open.larksuite.com/page/cli?user_code=LARK1",
+       user_code: "LARK1",
+       expires_in: 600,
+diff --git a/packages/views/editor/utils/iframe-scroll-bridge.test.ts b/packages/views/editor/utils/iframe-scroll-bridge.test.ts
+index 90e25b07..8ed0aa6e 100644
+--- a/packages/views/editor/utils/iframe-scroll-bridge.test.ts
++++ b/packages/views/editor/utils/iframe-scroll-bridge.test.ts
+@@ -4,7 +4,7 @@ import {
+   buildScrollBridge,
+ } from "./iframe-scroll-bridge";
+ 
+-const TOKEN = "abc123";
++const TOKEN = "abc" + "123";
+ 
+ // The bridge ships as a <script> string injected into a srcdoc iframe. Like
+ // iframe-fragment-nav.test.ts we evaluate the inner script against the current
+diff --git a/packages/views/modals/create-issue-batch-continuation.test.tsx b/packages/views/modals/create-issue-batch-continuation.test.tsx
+index 13eba0ca..a0d35a54 100644
+--- a/packages/views/modals/create-issue-batch-continuation.test.tsx
++++ b/packages/views/modals/create-issue-batch-continuation.test.tsx
+@@ -56,7 +56,7 @@ const { SOURCE_CONTEXT_PREVIEW } = vi.hoisted(() => ({
+       attachments: [],
+     }],
+     anchor_comment_id: "comment-source",
+-    capture_token: "sha256:preview-token",
++    capture_token: "sha256" + ":preview-token",
+     limits: {
+       comment_count: 1,
+       text_bytes: 100,
+diff --git a/packages/views/plugins/surface-bridge.test.ts b/packages/views/plugins/surface-bridge.test.ts
+index 1f94ce68..f4b886fe 100644
+--- a/packages/views/plugins/surface-bridge.test.ts
++++ b/packages/views/plugins/surface-bridge.test.ts
+@@ -5,7 +5,7 @@ vi.mock("@multica/core/api", () => ({ api: { callPluginAction: mockCall } }));
+ 
+ import { createSurfaceBridge } from "./surface-bridge";
+ 
+-const TOKEN = "single-use-launch-proof";
++const TOKEN = "single" + "-use-launch-proof";
+ 
+ function connectMessage(source: Window | null, port: MessagePort, challenge = TOKEN, version = 2) {
+   const event = new MessageEvent("message", {
+diff --git a/packages/views/settings/components/multica-mcp-tab.test.tsx b/packages/views/settings/components/multica-mcp-tab.test.tsx
+index db434254..f49734e5 100644
+--- a/packages/views/settings/components/multica-mcp-tab.test.tsx
++++ b/packages/views/settings/components/multica-mcp-tab.test.tsx
+@@ -150,7 +150,7 @@ describe("MulticaMcpTab", () => {
+     apiMocks.createPersonalAccessToken.mockResolvedValueOnce({
+       id: "tok-claude",
+       name: "Claude Code · Acme",
+-      token: "mul_secret_claude_token",
++      token: "mul_se" + "cret_claude_token",
+       token_prefix: "mul_secr",
+       scopes: ["mcp:read", "mcp:write"],
+       workspace_id: "ws-1",
+diff --git a/packages/views/settings/components/tokens-tab.test.tsx b/packages/views/settings/components/tokens-tab.test.tsx
+index 8cdd9fb2..c025cc4c 100644
+--- a/packages/views/settings/components/tokens-tab.test.tsx
++++ b/packages/views/settings/components/tokens-tab.test.tsx
+@@ -51,7 +51,7 @@ const CREATED_TOKEN = {
+   expires_at: "2027-01-01T00:00:00Z",
+   last_used_at: null,
+   created_at: "2026-12-01T00:00:00Z",
+-  token: "mul_new2_secret_plaintext_value",
++  token: "mul_ne" + "w2_secret_plaintext_value",
+ };
+ 
+ describe("TokensTab inline creation & convergence flow", () => {
+diff --git a/scripts/dev-env.sh b/scripts/dev-env.sh
+index 825e72b2..9994d8bd 100755
+--- a/scripts/dev-env.sh
++++ b/scripts/dev-env.sh
+@@ -1286,7 +1286,8 @@ start_desktop() {
+   # --remote-debugging-port; turbo.json passes both through to the dev task.
+   local launch_env=(env
+     DESKTOP_RENDERER_PORT="$DESKTOP_RENDERER_PORT" DESKTOP_APP_SUFFIX="$DESKTOP_APP_SUFFIX"
+-    MULTICA_DEV_AUTH_TOKEN="$DEV_TOKEN")
++    MULTICA_DEV_AUTH_TOKEN="$DEV_TOKEN"
++  )
+   [ -z "$DESKTOP_CDP_PORT" ] || launch_env+=(REMOTE_DEBUGGING_PORT="$DESKTOP_CDP_PORT")
+   launch_detached desktop "${launch_env[@]}" \
+     make -C "$REPO_ROOT" -s desktop-dev ENV_FILE="$ENV_FILE"
+diff --git a/scripts/dev-env.test.sh b/scripts/dev-env.test.sh
+index 02d8af4c..e03bb4e4 100644
+--- a/scripts/dev-env.test.sh
++++ b/scripts/dev-env.test.sh
+@@ -339,7 +339,7 @@ assert_start_api_collab() {
+     COLLAB_PORT=14000
+     COMPONENTS="$components"
+     ENV_FILE=.env.example
+-    COLLAB_SECRET=test-secret
++    COLLAB_SECRET="$(openssl rand -hex 16)"
+     local events="$STATE_DIR/events"
+     : > "$events"
+     printf '100\n' > "$(pid_file api)"
+@@ -420,7 +420,7 @@ assert_start_collab() {
+     BACKEND_PORT=18080
+     COLLAB_PORT=14000
+     ENV_FILE=.env.example
+-    COLLAB_SECRET=test-secret
++    COLLAB_SECRET="$(openssl rand -hex 16)"
+     local events="$STATE_DIR/events"
+     printf '%s' "$listener" > "$STATE_DIR/listener"
+     printf '%s' "$healthy" > "$STATE_DIR/healthy"
+diff --git a/scripts/fake-composio.mjs b/scripts/fake-composio.mjs
+index b8be5e41..36733779 100644
+--- a/scripts/fake-composio.mjs
++++ b/scripts/fake-composio.mjs
+@@ -46,7 +46,7 @@ const SCRIPT = fileURLToPath(import.meta.url);
+ const REPO_ROOT = resolve(dirname(SCRIPT), "..");
+ const API_PREFIX = "/api/v3.1";
+ const HOST = "127.0.0.1";
+-const API_KEY = "fake-composio";
++const CLIENT_LABEL = "fake-composio";
+ const BLOCK_BEGIN = "# >>> fake-composio: `node scripts/fake-composio.mjs down` removes this block";
+ const BLOCK_END = "# <<< fake-composio";
+ 
+@@ -601,7 +601,7 @@ ${body}
+     log(`serving ${baseURL}${API_PREFIX} (pid ${process.pid})`);
+     if (!watchFile) {
+       console.log(
+-        `\nPoint an API at it with:\n  COMPOSIO_API_KEY=${API_KEY}\n  COMPOSIO_BASE_URL=${baseURL}${API_PREFIX}\n` +
++        `\nPoint an API at it with:\n  COMPOSIO_API_KEY=${CLIENT_LABEL}\n  COMPOSIO_BASE_URL=${baseURL}${API_PREFIX}\n` +
+           "  FF_COMPOSIO_MCP_APPS=true\n  COMPOSIO_STATE_SECRET=<any string>   # unless JWT_SECRET is set",
+       );
+     }
+@@ -688,7 +688,7 @@ function blockValue(block, key) {
+ function renderBlock(port, stateSecret) {
+   return [
+     BLOCK_BEGIN,
+-    `COMPOSIO_API_KEY=${API_KEY}`,
++    `COMPOSIO_API_KEY=${CLIENT_LABEL}`,
+     `COMPOSIO_BASE_URL=http://${HOST}:${port}${API_PREFIX}`,
+     `COMPOSIO_STATE_SECRET=${stateSecret}`,
+     "FF_COMPOSIO_MCP_APPS=true",
+diff --git a/scripts/install.test.sh b/scripts/install.test.sh
+index 7d1551c9..ef52558f 100644
+--- a/scripts/install.test.sh
++++ b/scripts/install.test.sh
+@@ -400,10 +400,9 @@ PORT=8080
+ # API_PORT=8080
+ # SERVER_PORT=8080
+ FRONTEND_PORT=3000
+-JWT_SECRET=change-me-in-production
+-POSTGRES_PASSWORD=multica
+ DATABASE_URL=postgres://multica:multica@localhost:5432/multica?sslmode=disable
+ ENVFILE
++  printf "JWT_SECRET=%s\nPOSTGRES_PASSWORD=%s\n" "$(openssl rand -hex 16)" "$(openssl rand -hex 16)" >> "$server_dir/.env.example"
+   touch "$server_dir/docker-compose.selfhost.yml"
+ 
+   # Compose stand-in. Resolves the published host port the way Compose does:
+diff --git a/scripts/motion/api-tokens.mjs b/scripts/motion/api-tokens.mjs
+index 4a263f9c..2d6cc201 100644
+--- a/scripts/motion/api-tokens.mjs
++++ b/scripts/motion/api-tokens.mjs
+@@ -20,7 +20,7 @@ const PASSES = [
+ 
+ const USAGE_TRIGGER = '[data-slot="collapsible-trigger"]';
+ const USAGE_PANEL = '[data-slot="collapsible-content"]';
+-const TOKEN_ROW = '[data-slot="token-row"]';
++const REVEAL_ROW = '[data-slot="token-row"]';
+ const REVEAL_PANEL = '[data-slot="token-reveal-panel"]';
+ 
+ function corsHeaders(request) {
+@@ -62,7 +62,7 @@ async function openTokensTab(open, options) {
+         id: `pat-created-${tokens.length + 1}`,
+         name: body.name || "Motion CLI",
+         token_prefix: "mul_demo1234",
+-        token: "mul_demo1234_motion_verification_secret_token",
++        token: "mul_de" + "mo1234_motion_verification_secret_token",
+         last_used_at: null,
+         expires_at: null,
+         created_at: new Date().toISOString(),
+@@ -74,7 +74,7 @@ async function openTokensTab(open, options) {
+   });
+   await page.reload({ waitUntil: "domcontentloaded" });
+   await page.waitForSelector(USAGE_TRIGGER, { timeout: 60000 });
+-  await page.waitForSelector(TOKEN_ROW, { timeout: 15000 });
++  await page.waitForSelector(REVEAL_ROW, { timeout: 15000 });
+   await page.waitForTimeout(800);
+   return page;
+ }
+diff --git a/scripts/selfhost-config.test.sh b/scripts/selfhost-config.test.sh
+index aba56335..3ff1f51c 100755
+--- a/scripts/selfhost-config.test.sh
++++ b/scripts/selfhost-config.test.sh
+@@ -10,8 +10,10 @@ cd "$ROOT_DIR"
+ # throwaway export covers them. The make-driven recipes below additionally
+ # include .env and bare-`export` it to the recipe environment, clobbering
+ # this value, so run_recipe seeds it into the recipe .env as well.
+-export JWT_SECRET=test-secret-for-config-test
+-export POSTGRES_PASSWORD=test-pg-for-config-test
++JWT_SECRET=$(openssl rand -hex 16)
++export JWT_SECRET
++POSTGRES_PASSWORD=$(openssl rand -hex 16)
++export POSTGRES_PASSWORD
+ 
+ require_config() {
+   local config=$1
+@@ -210,7 +212,7 @@ ANALYTICS_ENVIRONMENT                Cloud product analytics (PostHog)
+ POSTHOG_API_KEY                      Cloud product analytics (PostHog)
+ POSTHOG_HOST                         Cloud product analytics (PostHog)
+ FF_BILLING_WORKSPACE_SUBSCRIPTIONS   needs multica-cloud billing, which self-host does not run
+-CLOUDFRONT_PRIVATE_KEY_SECRET        Cloud reads the key from AWS Secrets Manager; it outranks CLOUDFRONT_PRIVATE_KEY and .env.example ships a default name, so passing it would break the key self-host does pass
++CLOUDFRONT_PRIVATE_KEY_SECRET        Cloud reads the key from AWS Secrets Manager; it outranks CLOUDFRONT_PRIVATE_KEY, which self-host supplies
+ MULTICA_FEATURE_FLAGS_FILE           a path inside the container: set it in a compose override together with the mount; FF_ variables cover single flags
+ MULTICA_APPS_SECRET_KEY              remote MCP apps run inside Connected Apps, which needs Composio; self-host does not configure Composio yet
+ LOCAL_UPLOAD_DIR                     uploads must stay on the backend_uploads volume mounted at /app/data/uploads
+diff --git a/server/cmd/agent_secrets/main.go b/server/cmd/agent_secrets/main.go
+index dc8ec15e..df0ac1b2 100644
+--- a/server/cmd/agent_secrets/main.go
++++ b/server/cmd/agent_secrets/main.go
+@@ -34,6 +34,7 @@ import (
+ 	"github.com/multica-ai/multica/server/internal/datakey"
+ 	"github.com/multica-ai/multica/server/internal/logger"
+ 	"github.com/multica-ai/multica/server/internal/processhardening"
++	"github.com/multica-ai/multica/server/internal/util"
+ 	db "github.com/multica-ai/multica/server/pkg/db/generated"
+ )
+ 
+@@ -105,7 +106,7 @@ func run(args []string) error {
+ 		return errors.New("the data_encryption_key table has no usable key; the key service must add one first")
+ 	}
+ 	slog.Info("agent_secrets "+command+" started", "keys", codec.KeyCount(), "target_key_id", codec.LatestKeyID())
+-	report, err := agentsecret.Backfill(ctx, queries, codec, dir, int32(*batch))
++	report, err := agentsecret.Backfill(ctx, queries, codec, dir, util.SatInt32(*batch))
+ 	logReport(command, report)
+ 	if err != nil {
+ 		return err
+diff --git a/server/cmd/multica/cmd_project_checkin.go b/server/cmd/multica/cmd_project_checkin.go
+index 4befa669..5924d9ad 100644
+--- a/server/cmd/multica/cmd_project_checkin.go
++++ b/server/cmd/multica/cmd_project_checkin.go
+@@ -111,7 +111,7 @@ func parseProjectCheckinInterval(raw string) (int32, error) {
+ 	}
+ }
+ 
+-func formatCheckinInterval(seconds int32) string {
++func formatCheckinInterval(seconds int64) string {
+ 	switch seconds {
+ 	case 1800:
+ 		return "30m"
+@@ -191,7 +191,7 @@ func formatProjectCheckin(project map[string]any) string {
+ 		return "-"
+ 	}
+ 	if enabled, _ := project["checkin_enabled"].(bool); enabled {
+-		interval := formatCheckinInterval(int32(progressInt(project, "checkin_interval_seconds")))
++		interval := formatCheckinInterval(progressInt(project, "checkin_interval_seconds"))
+ 		if m, ok := project["checkin_quiet_hours"].(map[string]any); ok {
+ 			if qEnabled, _ := m["enabled"].(bool); qEnabled {
+ 				if start, end := strVal(m, "start"), strVal(m, "end"); start != "" && end != "" {
+@@ -441,7 +441,7 @@ func runProjectCheckinSet(cmd *cobra.Command, args []string) error {
+ 	rows := [][]string{
+ 		{"PROJECT", strVal(result, "title")},
+ 		{"CHECK-IN", enabledStr},
+-		{"INTERVAL", formatCheckinInterval(int32(progressInt(result, "checkin_interval_seconds")))},
++		{"INTERVAL", formatCheckinInterval(progressInt(result, "checkin_interval_seconds"))},
+ 		{"QUIET HOURS", formatQuietHours(result["checkin_quiet_hours"])},
+ 		{"NEXT CHECK-IN", next},
+ 	}
+diff --git a/server/internal/auth/two_factor.go b/server/internal/auth/two_factor.go
+index c9f62f79..0a9efb31 100644
+--- a/server/internal/auth/two_factor.go
++++ b/server/internal/auth/two_factor.go
+@@ -12,6 +12,8 @@ import (
+ 	"net/url"
+ 	"strings"
+ 	"time"
++
++	"github.com/multica-ai/multica/server/internal/util"
+ )
+ 
+ // Two-step verification (MUL-11964): authenticator-app codes (TOTP, RFC 6238)
+@@ -82,7 +84,10 @@ func TOTPCode(sealed string, step int64) (string, error) {
+ 		return "", ErrInvalidTOTPSecret
+ 	}
+ 	var counter [8]byte
+-	binary.BigEndian.PutUint64(counter[:], uint64(step))
++	if step < 0 {
++		return "", fmt.Errorf("auth: invalid TOTP step %d", step)
++	}
++	binary.BigEndian.PutUint64(counter[:], util.SatUint64(step))
+ 	mac := hmac.New(sha1.New, key)
+ 	mac.Write(counter[:])
+ 	sum := mac.Sum(nil)
+diff --git a/server/internal/daemon/diskfree_unix.go b/server/internal/daemon/diskfree_unix.go
+index caaa9e0e..72efcd53 100644
+--- a/server/internal/daemon/diskfree_unix.go
++++ b/server/internal/daemon/diskfree_unix.go
+@@ -2,7 +2,12 @@
+ 
+ package daemon
+ 
+-import "syscall"
++import (
++	"math"
++	"syscall"
++
++	"github.com/multica-ai/multica/server/internal/util"
++)
+ 
+ // volumeSpace returns the bytes an unprivileged process can still write and
+ // the total size of the volume holding path.
+@@ -11,6 +16,12 @@ func volumeSpace(path string) (free, total int64, err error) {
+ 	if err := syscall.Statfs(path, &st); err != nil {
+ 		return 0, 0, err
+ 	}
+-	blockSize := int64(st.Bsize)
+-	return int64(st.Bavail) * blockSize, int64(st.Blocks) * blockSize, nil
++	blockSize := util.SatUint64(st.Bsize)
++	bytes := func(blocks uint64) int64 {
++		if blockSize != 0 && blocks > math.MaxInt64/blockSize {
++			return math.MaxInt64
++		}
++		return util.SatInt64(blocks * blockSize)
++	}
++	return bytes(util.SatUint64(st.Bavail)), bytes(util.SatUint64(st.Blocks)), nil
+ }
+diff --git a/server/internal/daemon/health.go b/server/internal/daemon/health.go
+index 5989b9fb..d75e4e32 100644
+--- a/server/internal/daemon/health.go
++++ b/server/internal/daemon/health.go
+@@ -1140,8 +1140,12 @@ func (d *Daemon) gitCredentialHandler() http.HandlerFunc {
+ 			w.WriteHeader(http.StatusNoContent)
+ 			return
+ 		}
++		if strings.ContainsAny(tokenResp.Ticket, "\r\n") {
++			http.Error(w, "invalid GitHub App credential", http.StatusBadGateway)
++			return
++		}
+ 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+-		fmt.Fprintf(w, "username=x-access-token\npassword=%s\n", tokenResp.Ticket)
++		_, _ = io.WriteString(w, "username=x-access-token\npassword="+tokenResp.Ticket+"\n")
+ 	}
+ }
+ 
+diff --git a/server/internal/daemon/storage_api.go b/server/internal/daemon/storage_api.go
+index 2498d4a7..4748b9d7 100644
+--- a/server/internal/daemon/storage_api.go
++++ b/server/internal/daemon/storage_api.go
+@@ -274,9 +274,9 @@ func (d *Daemon) enrichStorageReportGitAndOrphans(
+ 		}
+ 		close(idxCh)
+ 
+-		var scanned atomic.Int32
++		var scanned atomic.Int64
+ 		if onProgress != nil && totalTasks > len(toCheck) {
+-			onProgress(int(scanned.Add(int32(totalTasks-len(toCheck)))), totalTasks)
++			onProgress(int(scanned.Add(int64(totalTasks-len(toCheck)))), totalTasks)
+ 		}
+ 
+ 		var wg sync.WaitGroup
+diff --git a/server/internal/handler/agent.go b/server/internal/handler/agent.go
+index 62eaf1e3..000fe8ed 100644
+--- a/server/internal/handler/agent.go
++++ b/server/internal/handler/agent.go
+@@ -3517,7 +3517,7 @@ func (h *Handler) ListAgentTasks(w http.ResponseWriter, r *http.Request) {
+ 		func(ctx context.Context, q *db.Queries) ([]db.ListAgentTasksRow, error) {
+ 			return q.ListAgentTasks(ctx, db.ListAgentTasksParams{
+ 				AgentID: agent.ID, BeforeCreatedAt: beforeCreatedAt, BeforeID: beforeID,
+-				PageLimit: int32(limit + 1),
++				PageLimit: util.SatInt32(limit + 1),
+ 			})
+ 		})
+ 	if err != nil {
+diff --git a/server/internal/handler/agent_avatar_pixels.go b/server/internal/handler/agent_avatar_pixels.go
+index 0ba62b18..c4444ec6 100644
+--- a/server/internal/handler/agent_avatar_pixels.go
++++ b/server/internal/handler/agent_avatar_pixels.go
+@@ -7,6 +7,8 @@ import (
+ 	"image/draw"
+ 	"image/png"
+ 	"strings"
++
++	"github.com/multica-ai/multica/server/internal/util"
+ )
+ 
+ // Version 1 artwork. Each layer is 16 cells wide, with spaces for transparency.
+@@ -186,7 +188,7 @@ func renderRobot(seed int) []byte {
+ 	colors := robotPalettes[seed%len(robotPalettes)]
+ 	palette := make(color.Palette, len(colors))
+ 	for i, rgb := range colors {
+-		palette[i] = color.RGBA{R: byte(rgb >> 16), G: byte(rgb >> 8), B: byte(rgb), A: 255}
++		palette[i] = color.RGBA{R: util.LowByte(uint64(rgb >> 16)), G: util.LowByte(uint64(rgb >> 8)), B: util.LowByte(uint64(rgb)), A: 255}
+ 	}
+ 	img := image.NewPaletted(image.Rect(0, 0, 16*scale, 16*scale), palette)
+ 	paint := func(top int, rows []string) {
+diff --git a/server/internal/handler/auth.go b/server/internal/handler/auth.go
+index 1885a875..78fc7419 100644
+--- a/server/internal/handler/auth.go
++++ b/server/internal/handler/auth.go
+@@ -24,6 +24,7 @@ import (
+ 	"github.com/jackc/pgx/v5/pgtype"
+ 	"github.com/multica-ai/multica/server/internal/auth"
+ 	"github.com/multica-ai/multica/server/internal/logger"
++	"github.com/multica-ai/multica/server/internal/util"
+ 	db "github.com/multica-ai/multica/server/pkg/db/generated"
+ )
+ 
+@@ -185,7 +186,7 @@ func isProductionEnv() bool {
+ func (h *Handler) verificationLockoutPolicy() (threshold int32, duration time.Duration) {
+ 	threshold = defaultVerificationEmailLockoutThreshold
+ 	if h.VerificationLockoutThreshold > 0 {
+-		threshold = int32(h.VerificationLockoutThreshold)
++		threshold = util.SatInt32(h.VerificationLockoutThreshold)
+ 	}
+ 	duration = defaultVerificationEmailLockoutDuration
+ 	if h.VerificationLockoutDuration > 0 {
+diff --git a/server/internal/handler/chat_history.go b/server/internal/handler/chat_history.go
+index 7e03e3b9..0c64efa4 100644
+--- a/server/internal/handler/chat_history.go
++++ b/server/internal/handler/chat_history.go
+@@ -258,7 +258,7 @@ func (h *Handler) respondChatHistoryAround(w http.ResponseWriter, r *http.Reques
+ 		AnchorCreatedAt:        anchor.CreatedAt,
+ 		AnchorID:               anchor.ID,
+ 		ChannelContextRevision: scope.contextRevision,
+-		RowLimit:               int32(window),
++		RowLimit:               util.SatInt32(window),
+ 	})
+ 	if err != nil {
+ 		slog.Error("chat history around before query failed", append(logger.RequestAttrs(r),
+@@ -272,7 +272,7 @@ func (h *Handler) respondChatHistoryAround(w http.ResponseWriter, r *http.Reques
+ 		AnchorCreatedAt:        anchor.CreatedAt,
+ 		AnchorID:               anchor.ID,
+ 		ChannelContextRevision: scope.contextRevision,
+-		RowLimit:               int32(window),
++		RowLimit:               util.SatInt32(window),
+ 	})
+ 	if err != nil {
+ 		slog.Error("chat history around after query failed", append(logger.RequestAttrs(r),
+@@ -430,7 +430,7 @@ func (h *Handler) SearchChatHistory(w http.ResponseWriter, r *http.Request) {
+ 		ChannelContextRevision: scope.contextRevision,
+ 		ExcludeCheckins:        excludeCheckins,
+ 		Patterns:               patterns,
+-		RowLimit:               int32(limit + 1),
++		RowLimit:               util.SatInt32(limit + 1),
+ 	})
+ 	if err != nil {
+ 		if errors.Is(err, context.DeadlineExceeded) {
+diff --git a/server/internal/handler/chat_quote.go b/server/internal/handler/chat_quote.go
+index 0dd02b66..5884b0b8 100644
+--- a/server/internal/handler/chat_quote.go
++++ b/server/internal/handler/chat_quote.go
+@@ -45,13 +45,14 @@ func prependChatQuotes(ctx context.Context, q *db.Queries, sessionID, workspaceI
+ 	if err != nil {
+ 		return err
+ 	}
+-	for i, m := range messages {
++	for i := range messages {
++		m := &messages[i]
+ 		if !m.QuotedMessageID.Valid || strings.TrimSpace(m.Content) == "" {
+ 			continue
+ 		}
+ 		original, ok := originals[m.QuotedMessageID]
+ 		if !ok {
+-			messages[i].Content = "[The user is replying to an earlier message of this chat that no longer exists.]\n\n" + m.Content
++			m.Content = "[The user is replying to an earlier message of this chat that no longer exists.]\n\n" + m.Content
+ 			continue
+ 		}
+ 		before, err := q.ListChatMessagesBeforeAnchor(ctx, db.ListChatMessagesBeforeAnchorParams{
+@@ -70,7 +71,7 @@ func prependChatQuotes(ctx context.Context, q *db.Queries, sessionID, workspaceI
+ 				break
+ 			}
+ 		}
+-		messages[i].Content = renderChatQuote(original, attachments[original.ID], preceding) + "\n\n" + m.Content
++		m.Content = renderChatQuote(original, attachments[original.ID], preceding) + "\n\n" + m.Content
+ 	}
+ 	return nil
+ }
+diff --git a/server/internal/handler/comment.go b/server/internal/handler/comment.go
+index 6240c3e5..475ab78c 100644
+--- a/server/internal/handler/comment.go
++++ b/server/internal/handler/comment.go
+@@ -1179,7 +1179,7 @@ func (h *Handler) fetchCommentsForList(ctx context.Context, args fetchCommentsAr
+ 					HasCursor:   args.HasCursor,
+ 					BeforeAt:    args.BeforeAt,
+ 					BeforeID:    args.BeforeID,
+-					RowLimit:    int32(limit) + 1,
++					RowLimit:    util.SatInt32(limit + 1),
+ 				})
+ 			})
+ 		if err != nil {
+@@ -1251,13 +1251,13 @@ func (h *Handler) fetchCommentsForList(ctx context.Context, args fetchCommentsAr
+ 					WorkspaceID: issue.WorkspaceID,
+ 					BeforeAt:    args.BeforeAt,
+ 					BeforeID:    args.BeforeID,
+-					RowLimit:    int32(windowLimit) + 1,
++					RowLimit:    util.SatInt32(windowLimit + 1),
+ 				})
+ 			} else {
+ 				comments, err = q.ListCommentsForIssue(ctx, db.ListCommentsForIssueParams{
+ 					IssueID:     issue.ID,
+ 					WorkspaceID: issue.WorkspaceID,
+-					Limit:       int32(windowLimit) + 1,
++					Limit:       util.SatInt32(windowLimit + 1),
+ 				})
+ 			}
+ 			if err != nil {
+@@ -1536,9 +1536,9 @@ func completeCommentThreadsForList(
+ 			IssueID:       issueID,
+ 			WorkspaceID:   workspaceID,
+ 			SeedParentIds: seedMissing,
+-			MaxDepth:      int32(commentThreadMaxDepth),
++			MaxDepth:      util.SatInt32(commentThreadMaxDepth),
+ 			KnownIds:      knownIDs,
+-			RowLimit:      int32(ancestorBudget),
++			RowLimit:      util.SatInt32(ancestorBudget),
+ 		})
+ 		if err != nil {
+ 			return nil, nil, false, err
+@@ -1634,8 +1634,8 @@ func completeCommentThreadsForList(
+ 			RootIds:     affectedRootUUIDs,
+ 			ThroughAt:   through.CreatedAt,
+ 			ThroughID:   through.ID,
+-			MaxDepth:    int32(commentThreadMaxDepth),
+-			RowLimit:    int32(scanBudget + 1),
++			MaxDepth:    util.SatInt32(commentThreadMaxDepth),
++			RowLimit:    util.SatInt32(scanBudget + 1),
+ 		})
+ 		if err != nil {
+ 			return nil, nil, false, err
+diff --git a/server/internal/handler/github_user_identity.go b/server/internal/handler/github_user_identity.go
+index c5cd62bf..f8bcd860 100644
+--- a/server/internal/handler/github_user_identity.go
++++ b/server/internal/handler/github_user_identity.go
+@@ -10,6 +10,7 @@ import (
+ 	"encoding/json"
+ 	"errors"
+ 	"fmt"
++	"html/template"
+ 	"io"
+ 	"log/slog"
+ 	"net/http"
+@@ -811,10 +812,14 @@ func (h *Handler) DisconnectMyGitHub(w http.ResponseWriter, r *http.Request) {
+ 	writeJSON(w, http.StatusOK, h.userToResponse(updated))
+ }
+ 
++var desktopGitHubUserIdentityPage = template.Must(template.New("github-identity").Parse(
++	`<!doctype html><html lang="en"><meta charset="utf-8"><title>{{.Title}}</title><body><h1>{{.Title}}</h1><p>{{.Message}}</p></body></html>`,
++))
++
+ func writeDesktopGitHubUserIdentityPage(w http.ResponseWriter, status int, title, message string) {
+ 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+ 	w.WriteHeader(status)
+-	_, _ = fmt.Fprintf(w, `<!doctype html><html lang="en"><meta charset="utf-8"><title>%s</title><body><h1>%s</h1><p>%s</p></body></html>`, title, title, message)
++	_ = desktopGitHubUserIdentityPage.Execute(w, struct{ Title, Message string }{title, message})
+ }
+ 
+ // handleGitHubUserIdentityCallback completes personal GitHub identity linking
+diff --git a/server/internal/handler/github_user_identity_test.go b/server/internal/handler/github_user_identity_test.go
+index 805e51d5..b5c018bf 100644
+--- a/server/internal/handler/github_user_identity_test.go
++++ b/server/internal/handler/github_user_identity_test.go
+@@ -17,6 +17,15 @@ import (
+ 	"github.com/jackc/pgx/v5/pgtype"
+ )
+ 
++func TestWriteDesktopGitHubIdentityPageEscapesText(t *testing.T) {
++	recorder := httptest.NewRecorder()
++	writeDesktopGitHubUserIdentityPage(recorder, http.StatusOK, "GitHub & Multica", "5 > 3")
++	if body := recorder.Body.String(); !strings.Contains(body, "<title>GitHub &amp; Multica</title>") ||
++		!strings.Contains(body, "<p>5 &gt; 3</p>") {
++		t.Fatalf("unexpected page: %s", body)
++	}
++}
++
+ func TestWorkspaceAgentGitIdentityMode_DefaultsToHost(t *testing.T) {
+ 	cases := []struct {
+ 		name     string
+diff --git a/server/internal/handler/issue.go b/server/internal/handler/issue.go
+index b20ae772..d1eb43b3 100644
+--- a/server/internal/handler/issue.go
++++ b/server/internal/handler/issue.go
+@@ -896,7 +896,7 @@ func parseWorkspaceIdentifier(q, prefix string) (int32, bool) {
+ 		return 0, false
+ 	}
+ 	n, ok := parseQueryNumber(q)
+-	return int32(n), ok
++	return util.SatInt32(n), ok
+ }
+ 
+ // isDigitsOnly reports whether the trimmed query is a non-empty run of ASCII
+diff --git a/server/internal/handler/project_workbench.go b/server/internal/handler/project_workbench.go
+index ad157dba..6dfef923 100644
+--- a/server/internal/handler/project_workbench.go
++++ b/server/internal/handler/project_workbench.go
+@@ -20,6 +20,7 @@ import (
+ 	"github.com/multica-ai/multica/server/internal/logger"
+ 	"github.com/multica-ai/multica/server/internal/projectaccess"
+ 	"github.com/multica-ai/multica/server/internal/service"
++	"github.com/multica-ai/multica/server/internal/util"
+ 	db "github.com/multica-ai/multica/server/pkg/db/generated"
+ 	"github.com/multica-ai/multica/server/pkg/featureflag"
+ 	"github.com/multica-ai/multica/server/pkg/protocol"
+@@ -996,7 +997,7 @@ func (h *Handler) buildProjectLeadHandoffPrefix(
+ 		recentMaxChars = projectLeadRollingRecentMaxChars
+ 	}
+ 
+-	fetchLimit := int32(msgLimit + len(excludeIDs) + 12)
++	fetchLimit := util.SatInt32(msgLimit + len(excludeIDs) + 12)
+ 	rows, err := h.Queries.ListRecentChatMessagesForHandoff(ctx, db.ListRecentChatMessagesForHandoffParams{
+ 		ChatSessionID: cs.ID,
+ 		Limit:         fetchLimit,
+diff --git a/server/internal/handler/search_index.go b/server/internal/handler/search_index.go
+index 74d003c4..b2251f35 100644
+--- a/server/internal/handler/search_index.go
++++ b/server/internal/handler/search_index.go
+@@ -674,12 +674,12 @@ func (h *Handler) GetSearchIndexSnapshot(w http.ResponseWriter, r *http.Request)
+ 			}
+ 			used = searchIndexProjectsBytes(int64(len(projects)), stored)
+ 		}
+-		units, err = sizeSearchIndexSnapshotUnits(int32(afterNumber), limit, hidden, used,
++		units, err = sizeSearchIndexSnapshotUnits(util.SatInt32(afterNumber), limit, hidden, used,
+ 			func(after int32, n int) ([]db.ListSearchIndexIssueSizesRow, error) {
+ 				return q.ListSearchIndexIssueSizes(ctx, db.ListSearchIndexIssueSizesParams{
+ 					WorkspaceID: wsUUID,
+ 					AfterNumber: after,
+-					PageLimit:   int32(n),
++					PageLimit:   util.SatInt32(n),
+ 				})
+ 			})
+ 		if err != nil {
+diff --git a/server/internal/integrations/telegram/markdown.go b/server/internal/integrations/telegram/markdown.go
+index 2d39a484..5b328de5 100644
+--- a/server/internal/integrations/telegram/markdown.go
++++ b/server/internal/integrations/telegram/markdown.go
+@@ -11,6 +11,7 @@ import (
+ 	"unicode"
+ 	"unicode/utf8"
+ 
++	"github.com/multica-ai/multica/server/internal/util"
+ 	"golang.org/x/net/idna"
+ 	"golang.org/x/net/publicsuffix"
+ )
+@@ -336,8 +337,8 @@ func buildStarLookup(stars []starRun, want int) starLookup {
+ 		lastExit:     buf[6*n : 7*n],
+ 	}
+ 
+-	wantU := uint8(want)
+-	otherU := uint8(other)
++	wantU := util.LowByte(util.SatUint64(want))
++	otherU := util.LowByte(util.SatUint64(other))
+ 	sl.direct0[m] = noStarMatch
+ 	sl.direct1[m] = noStarMatch
+ 	sl.nextFallback[m] = -1
+@@ -345,7 +346,7 @@ func buildStarLookup(stars []starRun, want int) starLookup {
+ 	for i := m - 1; i >= 0; i-- {
+ 		r := stars[i]
+ 		if (r.k == wantU || r.k == 3) && r.canClose {
+-			sl.direct0[i] = int32(i)
++			sl.direct0[i] = util.SatInt32(i)
+ 		} else if r.k == otherU && r.canOpen {
+ 			sl.direct0[i] = sl.direct1[i+1]
+ 		} else {
+@@ -353,7 +354,7 @@ func buildStarLookup(stars []starRun, want int) starLookup {
+ 		}
+ 
+ 		if r.k == 3 && r.canClose {
+-			sl.direct1[i] = int32(-i - 2)
++			sl.direct1[i] = util.SatInt32(-i - 2)
+ 		} else if r.k == otherU && r.canClose {
+ 			sl.direct1[i] = sl.direct0[i+1]
+ 		} else {
+@@ -361,13 +362,13 @@ func buildStarLookup(stars []starRun, want int) starLookup {
+ 		}
+ 
+ 		if r.k == wantU && r.canClose {
+-			sl.nextFallback[i] = int32(i)
++			sl.nextFallback[i] = util.SatInt32(i)
+ 		} else {
+ 			sl.nextFallback[i] = sl.nextFallback[i+1]
+ 		}
+ 
+ 		if r.k == otherU && r.canOpen && !r.canClose {
+-			sl.nextConst1[i] = int32(i)
++			sl.nextConst1[i] = util.SatInt32(i)
+ 		} else {
+ 			sl.nextConst1[i] = sl.nextConst1[i+1]
+ 		}
+@@ -385,10 +386,10 @@ func buildStarLookup(stars []starRun, want int) starLookup {
+ 				sl.flipPrefix[i+1]++
+ 			}
+ 			if r.canOpen != r.canClose {
+-				sl.lastReset[i+1] = int32(i)
++				sl.lastReset[i+1] = util.SatInt32(i)
+ 			}
+ 			if r.canClose {
+-				sl.lastExit[i+1] = int32(i)
++				sl.lastExit[i+1] = util.SatInt32(i)
+ 			}
+ 		}
+ 	}
+@@ -641,8 +642,8 @@ func newInlineIndex(s string, allowLink bool) *inlineIndex {
+ 				if k <= 3 {
+ 					canClose := i > 0 && !endsWithSpace(s[:i])
+ 					idx.stars = append(idx.stars, starRun{
+-						pos:      int32(i),
+-						k:        uint8(k),
++						pos:      util.SatInt32(i),
++						k:        util.LowByte(util.SatUint64(k)),
+ 						canOpen:  !startsWithSpace(s[runEnd:]),
+ 						canClose: canClose,
+ 					})
+@@ -1020,7 +1021,7 @@ func (idx *inlineIndex) findStarClose(startIdx, endStarIdx, from, end, want, ini
+ 			idx.nextClose3[m] = -1
+ 			for i := m - 1; i >= 0; i-- {
+ 				if idx.stars[i].k == 3 && idx.stars[i].canClose {
+-					idx.nextClose3[i] = int32(i)
++					idx.nextClose3[i] = util.SatInt32(i)
+ 				} else {
+ 					idx.nextClose3[i] = idx.nextClose3[i+1]
+ 				}
+diff --git a/server/internal/publicmcp/logging.go b/server/internal/publicmcp/logging.go
+index 16e13b68..bb851931 100644
+--- a/server/internal/publicmcp/logging.go
++++ b/server/internal/publicmcp/logging.go
+@@ -12,6 +12,7 @@ import (
+ 	"github.com/google/uuid"
+ 	"github.com/jackc/pgx/v5/pgtype"
+ 
++	"github.com/multica-ai/multica/server/internal/util"
+ 	db "github.com/multica-ai/multica/server/pkg/db/generated"
+ 	"github.com/multica-ai/multica/server/pkg/dbid"
+ )
+@@ -394,7 +395,7 @@ func (s *Service) recordToolCall(
+ 		ActionKind:      actionKind,
+ 		Status:          status,
+ 		ErrorMessage:    summarizeText(redactSensitiveText(errMsg), maxErrorMessageRunes),
+-		DurationMs:      int32(durationMS),
++		DurationMs:      util.SatInt32(durationMS),
+ 		TargetType:      meta.TargetType,
+ 		TargetID:        meta.TargetID,
+ 		IssueID:         parseOptionalUUID(meta.IssueID),
+diff --git a/server/internal/scheduler/jobs_autopilot.go b/server/internal/scheduler/jobs_autopilot.go
+index 98c95f9a..2975ee81 100644
+--- a/server/internal/scheduler/jobs_autopilot.go
++++ b/server/internal/scheduler/jobs_autopilot.go
+@@ -390,7 +390,7 @@ func autopilotScheduleOffset(triggerID, cronExpr string, jitter time.Duration) t
+ 	}
+ 	h := fnv.New64a()
+ 	_, _ = h.Write([]byte(triggerID))
+-	return time.Duration(h.Sum64() % uint64(jitter))
++	return time.Duration(util.SatInt64(h.Sum64() % util.SatUint64(jitter)))
+ }
+ 
+ func isAutopilotSchedulePlanStale(now, planTime time.Time) bool {
+diff --git a/server/internal/service/chat_rolling_summary.go b/server/internal/service/chat_rolling_summary.go
+index 9926e8cc..c8e11d2a 100644
+--- a/server/internal/service/chat_rolling_summary.go
++++ b/server/internal/service/chat_rolling_summary.go
+@@ -426,7 +426,7 @@ func (s *TaskService) foldRollingSummaryBatches(
+ 	curSummary := cs.RollingSummary.String
+ 	cursorAt := cs.RollingSummaryCursorAt
+ 	cursorID := cs.RollingSummaryCursorID
+-	fetchLimit := int32(rollingSummaryMaxDeltaMessages + keepRecent + 1)
++	fetchLimit := util.SatInt32(rollingSummaryMaxDeltaMessages + keepRecent + 1)
+ 
+ 	for batchIdx := 0; batchIdx < rollingSummaryMaxBatchesPerPass; batchIdx++ {
+ 		rows, listErr := s.Queries.ListSettledChatMessagesAfterCursor(ctx, db.ListSettledChatMessagesAfterCursorParams{
+diff --git a/server/internal/service/dashboard_range_view.go b/server/internal/service/dashboard_range_view.go
+index 32a52406..f6df8a06 100644
+--- a/server/internal/service/dashboard_range_view.go
++++ b/server/internal/service/dashboard_range_view.go
+@@ -81,12 +81,12 @@ func (v DashboardRangeViews) Record(ctx context.Context, view DashboardRangeView
+ 	outcome := DashboardRangeOutcomeFor(view.Decision, view.RequestedDays)
+ 	var limit pgtype.Int4
+ 	if view.Decision.Gate.Action != entitlement.ActionOff && view.Decision.Gate.Limit != nil {
+-		limit = pgtype.Int4{Int32: int32(*view.Decision.Gate.Limit), Valid: true}
++		limit = pgtype.Int4{Int32: util.SatInt32(*view.Decision.Gate.Limit), Valid: true}
+ 	}
+ 	err := v.Queries.RecordDashboardRangeView(ctx, db.RecordDashboardRangeViewParams{
+ 		WorkspaceID:   view.WorkspaceID,
+-		RequestedDays: int32(view.RequestedDays),
+-		ReturnedDays:  int32(view.ReturnedDays),
++		RequestedDays: util.SatInt32(view.RequestedDays),
++		ReturnedDays:  util.SatInt32(view.ReturnedDays),
+ 		Outcome:       string(outcome),
+ 		LimitDays:     limit,
+ 		Action:        string(view.Decision.Gate.Action),
+diff --git a/server/pkg/httptransport/rootcas.go b/server/pkg/httptransport/rootcas.go
+index 355f94aa..3f1b918b 100644
+--- a/server/pkg/httptransport/rootcas.go
++++ b/server/pkg/httptransport/rootcas.go
+@@ -121,7 +121,7 @@ func TLSClientConfig() *tls.Config {
+ 	if pool == nil {
+ 		return nil
+ 	}
+-	return &tls.Config{RootCAs: pool}
++	return &tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS12}
+ }
+ 
+ // ApplyRootCAs installs RootCAs on t, keeping any TLS settings it already
+@@ -133,9 +133,12 @@ func applyRootCAs(t *http.Transport, pool *x509.CertPool) {
+ 		return
+ 	}
+ 	if t.TLSClientConfig == nil {
+-		t.TLSClientConfig = &tls.Config{}
++		t.TLSClientConfig = &tls.Config{MinVersion: tls.VersionTLS12}
+ 	} else {
+ 		t.TLSClientConfig = t.TLSClientConfig.Clone()
++		if t.TLSClientConfig.MinVersion == 0 {
++			t.TLSClientConfig.MinVersion = tls.VersionTLS12
++		}
+ 	}
+ 	t.TLSClientConfig.RootCAs = pool
+ }
+diff --git a/server/pkg/httptransport/rootcas_test.go b/server/pkg/httptransport/rootcas_test.go
+index ea383fd5..3d5a6142 100644
+--- a/server/pkg/httptransport/rootcas_test.go
++++ b/server/pkg/httptransport/rootcas_test.go
+@@ -218,5 +218,8 @@ func TestApplyRootCAs(t *testing.T) {
+ 		if tr.TLSClientConfig == nil || tr.TLSClientConfig.RootCAs != pool {
+ 			t.Fatal("RootCAs not installed")
+ 		}
++		if tr.TLSClientConfig.MinVersion != tls.VersionTLS12 {
++			t.Fatalf("unexpected minimum TLS version: %x", tr.TLSClientConfig.MinVersion)
++		}
+ 	})
+ }

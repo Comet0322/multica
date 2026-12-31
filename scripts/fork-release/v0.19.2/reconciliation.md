@@ -55,6 +55,21 @@ and Redux Toolkit edges within their published ranges. It checks the complete
 resolution and unchanged supply-chain policy, installs frozen, runs a chart
 render and the UI suite, and compares advisories before committing both files.
 
+The reviewed dependency batch pins compatible Babel, DOMPurify, Hono,
+js-yaml, protobufjs, postcss-selector-parser, React Router, terser and ws
+fixes. It coordinates the Electron builder and Squirrel package, takes the
+supported parse5 updates through their HAST parents, moves semver only on the
+reviewed compatible edges, and upgrades shadcn, Zod and PostHog. React Router's
+stable `useTransitions` prop preserves the desktop tab navigation setting.
+The separately pinned scan batch bounds integer values, escapes the GitHub
+callback page, sets the TLS floor, removes fixed verification defaults and
+provisions the chart's application containers with their image user IDs.
+
+The scan retains raw diagnostics alongside rendered Helm coverage and records
+path-scoped review reasons. It also retains advisories that require unsupported
+parent changes, including the maintained Electron builder's tar major and
+rehype-katex's KaTeX constraint.
+
 The following sections record the **initial** failed hunk paths for traceability.
 Some were ported manually or superseded above. They also identify remaining
 individual equivalence and historical dependency-floor checks.

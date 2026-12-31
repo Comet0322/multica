@@ -63,9 +63,7 @@ case "$2" in
         fi
         ;;
     frontend)
-        curl --retry 3 -fsSL https://get.helm.sh/helm-v3.18.4-linux-amd64.tar.gz -o helm.tgz
-        echo 'f8180838c23d7c7d797b208861fecb591d9ce1690d8704ed1e4cb8e2add966c1  helm.tgz' | sha256sum -c -
-        tar -xzf helm.tgz linux-amd64/helm
+        bash "$here/helm.sh" "$PWD"
         export PATH="$PWD/linux-amd64:$PATH"
         phase=external-chart
         helm template probe source/deploy/helm/multica --set postgres.external.enabled=true \
@@ -101,6 +99,11 @@ case "$2" in
         tail -1 storage.log >>evidence/gate.txt
         ;;
     scan)
+        export FORK_SCAN_PROFILE=$1
+        if [[ $1 == v0.19.2 ]]; then
+            bash "$here/helm.sh" "$PWD"
+            export PATH="$PWD/linux-amd64:$PATH"
+        fi
         phase=scanner-install
         bash "$here/tools.sh"
         phase=scanner-execution

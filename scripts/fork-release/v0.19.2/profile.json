@@ -2,7 +2,7 @@
   "tag": "v0.19.2",
   "base": "88c2c27dfcafa429ed3a039a801a4921a18b630f",
   "reference": "738d386698ca0378053a27135e663dfb07de3a54",
-  "candidate": "d6286cff432ccd9b1594311a4cb06d0092b83d32",
+  "candidate": "d235a084322711e9727107975a54b2419a2bb678",
   "steps": [
     {
       "patch": "server-hardening.patch",
@@ -65,6 +65,18 @@
       "message": "fix(deps): apply the reviewed Mermaid and Vitest catalog floors",
       "tree": "c140ca3eb8aa616d601d6b6eafa3363257cc2e79",
       "sha256": "7f9621b78d560a25f6b15be5ceb242a9ad8bd66155541fb2495a464969b2b70d"
+    },
+    {
+      "patch": "reviewed-dependency-batch.patch",
+      "message": "fix(deps): upgrade reviewed v0.19.2 dependency paths",
+      "tree": "ed302e0903af4b4ec12ef69503e521d056cc46dc",
+      "sha256": "ccdef716c3d6310c0e4503721df80c0b7e318dedf054bb2925efd4bf6db964df"
+    },
+    {
+      "patch": "scan-hardening.patch",
+      "message": "fix(security): bound numeric inputs and harden retained scan surfaces",
+      "tree": "ac81a4413152b719d171ce704beadd140bb916f6",
+      "sha256": "b074c30caa175ab0f4b26e8e55a154e862cbe42491d23d486dab7466ff32069f"
     }
   ]
 }

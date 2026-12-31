@@ -1,0 +1,13 @@
+{
+  "gosec:G404:server/internal/handler/agent_avatar.go:80": "Randomizes ties between suggestions for public artwork. The selection carries no authorization or secret.",
+  "gosec:G404:server/internal/qoderruntime/bridge.go:268": "Spreads the background claim interval. Claim identity and credentials are independent of this jitter.",
+  "gosec:G702:server/cmd/multica/cmd_repo_gh_proxy_sync.go:81": "Runs the already selected host gh binary with discrete CLI arguments for direct PR readback.",
+  "gosec:G702:server/pkg/agent/gh_relay.go:168": "The local gh shim delegates to the host executable selected when preparing the CLI session. The arguments are passed directly to the binary.",
+  "semgrep:dangerous-syscall-exec:server/cmd/multica/cmd_daemon.go:1488": "The supervised daemon deliberately replaces its own process image after validating replacement startup.",
+  "semgrep:detected-google-oauth-access-token:server/pkg/redact/redact.go:245": "The matched comment documents the OAuth token grammar used by the redactor.",
+  "semgrep:detected-google-oauth-access-token:packages/core/security/redact-secrets.test.ts:506": "This is the short, malformed test case ya29.example, which the redactor is expected to leave intact.",
+  "semgrep:math-random-used:server/internal/handler/agent_avatar.go:4": "The import only supports public avatar tie-breaking.",
+  "semgrep:math-random-used:server/internal/qoderruntime/bridge.go:11": "The import only supports background claim jitter.",
+  "semgrep:no-io-writestring-to-responsewriter:server/internal/daemon/health.go:1148": "An authorized loopback endpoint writes the Git credential-helper line protocol as text/plain after rejecting carriage returns and line feeds in the ticket.",
+  "semgrep:tainted-sql-string:server/internal/handler/issue.go:2093": "Filters use positional parameters and sort fragments are finite choices, parameterized status expressions or validated UUID-based property expressions."
+}
