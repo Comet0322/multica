@@ -86,7 +86,5 @@ minimumReleaseAgeExclude:
   - 'minimatch@11.0.25'
   # Required by minimatch@11.0.25 (GHSA-p9q2-3w37-w9wr), 7 days old on 2027-01-01T17:58Z
   - '@isaacs/nonrecursive-glob-match@1.1.13'
-  # GHSA-h4px-73qx-fmc4, 7 days old on 2027-01-03T00:59Z
-  - 'tar@8.2.2'
 blockExoticSubdeps: true
 trustPolicy: no-downgrade
