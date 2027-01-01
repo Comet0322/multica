@@ -42,7 +42,7 @@ Update it with `git -C ~/.claude/skills/multica-fork pull`. Changes are committe
 ## Files here
 
 - `accepted-rules/multica.txt`: Semgrep/gosec rules reviewed and accepted for the fork, each with its reason. Stage 1 compares each scan against it.
-- `scripts/fixlock.sh`: regenerates `pnpm-lock.yaml` under the fork's supply-chain settings (7-day release age, no provenance downgrade).
+- `scripts/fixlock.sh`: regenerates `pnpm-lock.yaml` under the fork's supply-chain settings (7-day release age, no provenance downgrade; security fixes may be let through early, see `UPGRADE.md` step 5).
 - `scripts/npm-unblock.sh`: inside the company, pins the nearest fetchable version for each npm package version the security policy blocks.
 - `patches/offline-fonts-v0.11.0.patch`: the offline-fonts fix as first made on v0.11.0 (UPGRADE.md, step 2).
 - `templates/`: the reference implementation of the company pipeline, run green on GitLab CE with the runner offline and images from a Harbor-like registry; PIPELINE.md says what it must keep doing.

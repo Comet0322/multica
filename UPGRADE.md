@@ -115,10 +115,19 @@ python3 $SCAN/scripts/new-rules.py $OUT $FORK/accepted-rules/multica.txt
 
 For each **new rule**, read every hit: fix it in code, or, when it is by design, add it to `accepted-rules/multica.txt` with the reason. Dependency advisories follow the security-scan skill (Triage order), with severity deciding how far to go:
 
-- **High or critical**, in any scanner (pnpm audit, OSV, Trivy; every reachable govulncheck finding counts as high), build-only and desktop packages included: must be fixed, by a major upgrade when that is the only fix. Prefer a parent release that accepts the fixed version, then a `pnpm.overrides` entry, then a small `pnpm patch` of the parent's call sites. Check those call sites against the new API and run what uses them (for `tar` under electron-builder: a real desktop package build). The 7-day release age and provenance rules still hold.
-- **Moderate or low**: fix when a compatible version exists; one that needs a major upgrade is reported, not forced.
+- **High or critical**, in any scanner (pnpm audit, OSV, Trivy; every reachable govulncheck finding counts as high), build-only and desktop packages included: must be fixed, by a major upgrade when that is the only fix. Prefer a parent release that accepts the fixed version, then a `pnpm.overrides` entry, then a small `pnpm patch` of the parent's call sites. Check those call sites against the new API and run what uses them (for `tar` under electron-builder: a real desktop package build). The provenance rule still holds.
+- **Moderate or low**: the company scan blocks these too, so fix every one that has a compatible version; one that needs a major upgrade is reported, not forced.
 
-When a high or critical advisory has no fixed version, its fix is under 7 days old, or the upgrade still breaks after that, stop: do not push, and ask the user with the exact failure and the options. Never drop a feature or relax a policy to clear it without their answer.
+**A security fix under 7 days old is not a reason to wait**, at any severity. Keep `minimumReleaseAge: 10080`, `trustPolicy: no-downgrade` and `.npmrc` `min-release-age=7` as they are, and let only that fix through with `minimumReleaseAgeExclude` in `pnpm-workspace.yaml`:
+
+- List exact `name@version` entries (plus any transitive version the fix requires), never a bare name or a wildcard, each with a comment giving the advisory and the date it turns 7 days old.
+- Take the oldest version that clears every known advisory, not the newest.
+- Before adding it, download the tarball and check that it has npm provenance, adds no install script, and that its diff from the version in use shows only what the release claims. Anything suspicious: stop and ask.
+- Name each exception in the report. On the next upgrade, delete entries that are past 7 days.
+
+This is for security fixes only; ordinary upgrades still wait 7 days.
+
+When a high or critical advisory has no fixed version, its fix fails the checks above, or the upgrade still breaks after that, stop: do not push, and ask the user with the exact failure and the options. Never drop a feature or relax a policy to clear it without their answer.
 
 Commit fixes and rescan with ClamAV and YARA included for the final run (`--skip gitleaks` only).
 
