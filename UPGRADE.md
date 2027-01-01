@@ -112,9 +112,16 @@ $SCAN/scripts/scan.sh . --branch security/$NEW --out $OUT --skip gitleaks
 python3 $SCAN/scripts/new-rules.py $OUT $FORK/accepted-rules/multica.txt
 ```
 
-For each **new rule**, read every hit: fix it in code, or, when it is by design, add it to `accepted-rules/multica.txt` with the reason. Dependency advisories follow the security-scan skill (Triage order); the ones that need a major upgrade are reported, not forced. Commit fixes and rescan with ClamAV and YARA included for the final run (`--skip gitleaks` only).
+For each **new rule**, read every hit: fix it in code, or, when it is by design, add it to `accepted-rules/multica.txt` with the reason. Dependency advisories follow the security-scan skill (Triage order), with severity deciding how far to go:
 
-Done when, on the final commit: the web image builds with Google Fonts unreachable (rebuild if a scan fix touched the web app or its dependencies), `new-rules.py` exits 0, credscan is clean, and no fixable dependency advisory is left.
+- **High or critical**, in any scanner (pnpm audit, OSV, Trivy; every reachable govulncheck finding counts as high), build-only and desktop packages included: must be fixed, by a major upgrade when that is the only fix. Prefer a parent release that accepts the fixed version, then a `pnpm.overrides` entry, then a small `pnpm patch` of the parent's call sites. Check those call sites against the new API and run what uses them (for `tar` under electron-builder: a real desktop package build). The 7-day release age and provenance rules still hold.
+- **Moderate or low**: fix when a compatible version exists; one that needs a major upgrade is reported, not forced.
+
+When a high or critical advisory has no fixed version, its fix is under 7 days old, or the upgrade still breaks after that, stop: do not push, and ask the user with the exact failure and the options. Never drop a feature or relax a policy to clear it without their answer.
+
+Commit fixes and rescan with ClamAV and YARA included for the final run (`--skip gitleaks` only).
+
+Done when, on the final commit: the web image builds with Google Fonts unreachable (rebuild if a scan fix touched the web app or its dependencies), `new-rules.py` exits 0, credscan is clean, no high or critical dependency advisory is left in any scanner (or the user has accepted that one by name), and no moderate or low one with a compatible fix is left.
 
 ## 6. Push
 

@@ -64,3 +64,8 @@ semgrep:use-of-sha1                      # CloudFront signing
 semgrep:use-of-unsafe-block              # generated code / reviewed unsafe usage
 semgrep:websocket-missing-origin-check   # daemon hub refuses browser origins (CheckOrigin)
 semgrep:wildcard-postmessage-configuration   # sandboxed iframe, origin is opaque
+gosec:G404                               # avatar tie-break and claim-interval jitter; no security decision depends on it
+gosec:G702                               # gh shim/proxy passes discrete argv to the host gh binary, no shell
+semgrep:math-random-used                 # imports behind the two G404 hits
+semgrep:dangerous-syscall-exec           # daemon replaces its own process image on restart
+semgrep:no-io-writestring-to-responsewriter   # authorized loopback git credential-helper, text/plain, CR/LF rejected
