@@ -60,6 +60,10 @@ require_rendered_value "$default_backend" 'automountServiceAccountToken: false'
 require_rendered_value "$default_backend" 'allowPrivilegeEscalation: false'
 require_rendered_value "$default_backend" 'type: RuntimeDefault'
 reject_rendered_value "$default_backend" 'serviceAccountName:'
+# An empty existingSecret resolves to the default name in every workload.
+require_rendered_value "$default_backend" 'name: multica-secrets'
+require_rendered_value "$(helm template multica "$CHART_DIR" --show-only templates/postgres.yaml)" 'name: multica-secrets'
+require_rendered_value "$(helm template multica "$CHART_DIR" --set collab.enabled=true --show-only templates/collab.yaml)" 'name: multica-secrets'
 irsa_backend="$(
   helm template multica "$CHART_DIR" \
     --set backend.serviceAccount.create=true \

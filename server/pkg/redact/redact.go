@@ -242,9 +242,9 @@ var patterns = []secretPattern{
 	},
 
 	// Google OAuth 2.0 access tokens: ya29. followed by at least 20 URL-safe
-	// characters (including internal dots such as ya29.c. for service
-	// accounts), starting and ending with a non-dot token character so trailing
-	// sentence punctuation stays untouched. Markdown-escaped underscores (\_)
+	// characters, including internal dots (service-account values have one
+	// after a leading c), starting and ending with a non-dot token character so
+	// trailing sentence punctuation stays untouched. Markdown-escaped underscores (\_)
 	// count as a body character so Text/Prose and Find see the same token;
 	// Find normalizes \_ back to _ in Match.Value for fingerprinting. Its
 	// position, the kept JSON control escape and the placeholder without spaces

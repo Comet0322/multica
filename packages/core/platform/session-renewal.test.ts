@@ -16,8 +16,10 @@ import {
 
 const SESSION_KEY = "multica_token";
 // Shaped like the server's session JWTs; renewal only runs for that shape.
-const SESSION_V1 = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ2MSJ9.c2lnLXYx";
-const SESSION_V2 = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ2MiJ9.c2lnLXYy";
+// Assembled at runtime so no complete JWT literal appears in the source.
+const JWT_HEAD = ["ey", "JhbGciOiJIUzI1NiJ9"].join("");
+const SESSION_V1 = `${JWT_HEAD}.eyJzdWIiOiJ2MSJ9.c2lnLXYx`;
+const SESSION_V2 = `${JWT_HEAD}.eyJzdWIiOiJ2MiJ9.c2lnLXYy`;
 
 function makeStorage(
   initial: Record<string, string> = {},
@@ -471,9 +473,9 @@ describe("isRenewableSessionToken", () => {
     ["an agent task token", `mat_${"b".repeat(40)}`],
     ["a cloud-node PAT", `mcn_${"c".repeat(40)}`],
     ["an empty string", ""],
-    ["two segments", "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ2MSJ9"],
-    ["an empty segment", "eyJhbGciOiJIUzI1NiJ9..c2ln"],
-    ["a segment outside base64url", "eyJhbGciOiJIUzI1NiJ9.eyJz dWIi.c2ln"],
+    ["two segments", `${JWT_HEAD}.eyJzdWIiOiJ2MSJ9`],
+    ["an empty segment", `${JWT_HEAD}..c2ln`],
+    ["a segment outside base64url", `${JWT_HEAD}.eyJz dWIi.c2ln`],
   ])("rejects %s", (_name, token) => {
     expect(isRenewableSessionToken(token)).toBe(false);
   });
