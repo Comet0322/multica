@@ -11,12 +11,26 @@ import common
 import scanners
 
 SCAN = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "scan")
+# The versions scan/accepted-rules.txt was reviewed against. Newer analyzers add rules and
+# matches nobody has looked at, so moving these is a review of the list, not a side effect of a run.
+SEMGREP = "1.189.0"
+GOSEC = "v2.29.0"
+
+
+def install_analyzers():
+    venv = os.path.join(scanners.TOOLS, "semgrep-venv")
+    if not os.path.exists(os.path.join(venv, "bin", "semgrep")):
+        common.sh(["python3", "-m", "venv", venv])
+        common.sh([os.path.join(venv, "bin", "pip"), "-q", "install", f"semgrep=={SEMGREP}"])
+    if not os.path.exists(os.path.expanduser("~/go/bin/gosec")):
+        common.sh(["go", "install", f"github.com/securego/gosec/v2/cmd/gosec@{GOSEC}"], env={"GOTOOLCHAIN": "auto"})
 
 
 def run(repo, out, result_path, scan=True):
     result = {"blocked": [], "advisories": [], "new_rules": "", "sha": common.git(repo, "rev-parse", "HEAD").stdout.strip()}
     common.git(repo, "branch", "-qf", "candidate", "HEAD")
     if scan:
+        install_analyzers()
         common.sh(["bash", os.path.join(SCAN, "scan.sh"), os.path.abspath(repo), "--branch", "candidate",
                    "--skip", "gitleaks", "--out", os.path.abspath(out)], check=False)
 

@@ -32,7 +32,9 @@ def run(cmd, cwd, env=None, timeout=3600):
     print("$", " ".join(cmd), flush=True)
     try:
         p = subprocess.run(cmd, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
-                           errors="replace", timeout=timeout, env={**os.environ, "CI": "true", **(env or {})})
+                           # Test runners switch to annotation output on Actions, which hides the failing file names.
+                           errors="replace", timeout=timeout,
+                           env={**os.environ, "CI": "true", "GITHUB_ACTIONS": "false", **(env or {})})
     except subprocess.TimeoutExpired:
         return False, "timed out"
     output = re.sub(r"\x1b\[[0-9;]*m", "", p.stdout)
