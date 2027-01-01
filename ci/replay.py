@@ -7,6 +7,7 @@ The removed clients are deleted before the replay and cleaned up after it, so
 upstream changes inside them never conflict. A conflicting commit is recorded
 and left out; the replay continues.
 """
+import glob
 import json
 import os
 import shutil
@@ -106,21 +107,19 @@ def pick(repo, sha, flags):
     return "applied", []
 
 
-def apply_removal_patch(repo):
-    """Hand edits that keep web and shared checks working without the removed clients."""
-    patch = os.path.join(HERE, "drop-desktop.patch")
-    if not os.path.exists(patch):
-        return []
-    with open(patch) as fh:
-        files = [line.split(" b/", 1)[1].strip() for line in fh if line.startswith("diff --git ")]
+def apply_source_patches(repo):
+    """Hand edits not yet on the source branch: ci/*.patch, each file on its own."""
     failed = []
-    for name in files:
-        include = f"--include={name}"
-        if common.git(repo, "apply", "--check", include, patch, check=False).returncode == 0:
-            common.git(repo, "apply", include, patch)
-        elif common.git(repo, "apply", "--reverse", "--check", include, patch, check=False).returncode:
-            failed.append(name)
-    common.commit(repo, "fix(fork): keep web and shared checks working without the removed clients")
+    for patch in sorted(glob.glob(os.path.join(HERE, "*.patch"))):
+        with open(patch) as fh:
+            files = [line.split(" b/", 1)[1].strip() for line in fh if line.startswith("diff --git ")]
+        for name in files:
+            include = f"--include={name}"
+            if common.git(repo, "apply", "--check", include, patch, check=False).returncode == 0:
+                common.git(repo, "apply", include, patch)
+            elif common.git(repo, "apply", "--reverse", "--check", include, patch, check=False).returncode:
+                failed.append(name)
+        common.commit(repo, f"fix(fork): apply {os.path.basename(patch)}")
     return failed
 
 
@@ -161,7 +160,7 @@ def run(repo, source, base, out, skip=()):
             status, files = pick(repo, sha, flags)
         report["commits"].append({"sha": sha[:10], "subject": subject, "status": status, "files": files})
         print(f"{status:10} {sha[:10]} {subject} {' '.join(files)}", flush=True)
-    report["patch_failed"] = apply_removal_patch(repo)
+    report["patch_failed"] = apply_source_patches(repo)
     if "sqlc" in flags:
         common.sh(["make", "sqlc"], cwd=repo)
         common.commit(repo, "fix: regenerate sqlc code")

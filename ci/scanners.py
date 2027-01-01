@@ -122,10 +122,15 @@ def builder_versions(repo):
     return versions
 
 
+def install_govulncheck():
+    # "auto" builds it with the newest local Go, so it can also analyze the newer builder toolchain.
+    common.sh(["go", "install", "golang.org/x/vuln/cmd/govulncheck@v1.9.0"], env={"GOTOOLCHAIN": "auto"})
+
+
 def govulncheck(repo, out):
     """Reachable findings only; each one counts as high."""
     if not os.path.exists(GOVULNCHECK):
-        common.sh(["go", "install", "golang.org/x/vuln/cmd/govulncheck@latest"])
+        install_govulncheck()
     for toolchain in sorted({go_directive(repo)} | builder_versions(repo)):
         p = common.sh([GOVULNCHECK, "-json", "./..."], cwd=os.path.join(repo, "server"), check=False,
                       env={"GOTOOLCHAIN": f"go{toolchain}"})

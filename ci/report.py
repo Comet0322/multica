@@ -56,7 +56,7 @@ def unresolved(replay, plan, results, gate, missing):
                "used_by": "、".join(commit["files"]), "if_removed": "不是可以移除的功能，需要工程師手動合併"}
         (notes if dependency_only else blocking).append(row)
     for name in replay.get("patch_failed", []):
-        blocking.append({"title": f"移除桌面端的修改套不上：{name}", "risk": "檢查可能仍在讀已刪除的桌面端檔案",
+        blocking.append({"title": f"預先準備的修改套不上：{name}", "risk": "相關檢查或掃描可能因此失敗",
                          "tried": "上游改過這個檔案", "used_by": name, "if_removed": "需要工程師手動調整"})
     if replay.get("rename_error"):
         blocking.append({"title": "像密碼的變數名稱無法自動改名", "risk": "公司掃描會把它當成寫死的密碼",

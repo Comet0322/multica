@@ -474,7 +474,32 @@ def plan_op(repo, key, rows):
     return op, None
 
 
+def keep_policy(repo):
+    """The 7-day release age and no-downgrade trust policy hold while upgrading, whatever was replayed."""
+    wanted = {"minimumReleaseAge": "10080", "trustPolicy": "no-downgrade", "blockExoticSubdeps": "true"}
+    path = os.path.join(repo, "pnpm-workspace.yaml")
+    with open(path) as fh:
+        text = fh.read()
+    for key, value in wanted.items():
+        line = f"{key}: {value}"
+        if re.search(rf"^{key}:.*$", text, re.M):
+            text = re.sub(rf"^{key}:.*$", line, text, flags=re.M)
+        else:
+            text = text.rstrip("\n") + f"\n{line}\n"
+    with open(path, "w") as fh:
+        fh.write(text)
+    npmrc = os.path.join(repo, ".npmrc")
+    lines = []
+    if os.path.exists(npmrc):
+        with open(npmrc) as fh:
+            lines = [l for l in fh.read().splitlines() if not l.startswith("min-release-age=")]
+    with open(npmrc, "w") as fh:
+        fh.write("\n".join(lines + ["min-release-age=7"]) + "\n")
+    common.commit(repo, "fix(deps): keep the release-age and trust policy")
+
+
 def run(repo, plan_path):
+    keep_policy(repo)
     plan = {"base": common.git(repo, "rev-parse", "HEAD").stdout.strip(), "ops": [], "skipped": []}
     attempted = set()
     findings = scanners.scan(repo)

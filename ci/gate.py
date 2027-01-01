@@ -18,6 +18,9 @@ GOSEC = "v2.29.0"
 
 
 def install_analyzers():
+    # Before scan.sh, which would build them with the project's older Go.
+    if not os.path.exists(scanners.GOVULNCHECK):
+        scanners.install_govulncheck()
     venv = os.path.join(scanners.TOOLS, "semgrep-venv")
     if not os.path.exists(os.path.join(venv, "bin", "semgrep")):
         common.sh(["python3", "-m", "venv", venv])
