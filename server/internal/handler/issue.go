@@ -1673,6 +1673,12 @@ func (h *Handler) QueryIssues(w http.ResponseWriter, r *http.Request) {
 	h.ListIssues(w, r)
 }
 
+// issueCountQuery counts the rows of an issue list window. whereSql holds only
+// fixed predicates and positional parameters; request values are bound as args.
+func issueCountQuery(whereSql string) string {
+	return "SELECT COUNT(*) FROM issue i WHERE " + whereSql
+}
+
 func (h *Handler) ListIssues(w http.ResponseWriter, r *http.Request) {
 	r = h.withListBlockerViewer(r)
 	ctx := r.Context()
@@ -2090,7 +2096,7 @@ ORDER BY %s
 LIMIT %s OFFSET %s`, whereSql, orderBy, limitRef, offsetRef)
 
 	// Get the true total count for pagination awareness.
-	countQuery := fmt.Sprintf(`SELECT COUNT(*) FROM issue i WHERE %s`, whereSql)
+	countQuery := issueCountQuery(whereSql)
 	// Count query uses the same args minus the OFFSET and LIMIT params (last two added).
 	countArgs := args[:filterArgCount]
 	// The page and its count may briefly lag a commit. Access was resolved on
