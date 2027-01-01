@@ -19,7 +19,7 @@ import { fileURLToPath } from "node:url";
 import ts from "typescript";
 
 const repoRoot = resolve(import.meta.dirname, "..");
-const roots = ["apps/web", "apps/desktop", "packages/ui", "packages/views", "packages/ee"];
+const roots = ["apps/web", "packages/ui", "packages/views", "packages/ee"];
 const extensions = new Set([".ts", ".tsx", ".js", ".jsx", ".mjs", ".mdx"]);
 const skippedDirectories = new Set(["node_modules", ".next", ".turbo", "dist", "build", "out"]);
 const directionalRadius = "(?:t|r|b|l|s|e|x|y|tl|tr|br|bl|ss|se|es|ee)";

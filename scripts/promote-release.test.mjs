@@ -227,7 +227,7 @@ test("promotion is serialized across tags and both upload paths use the gate", (
   assert.ok(gate.steps.some((s) => s.uses?.startsWith("actions/checkout@") && s.with.ref === "main"));
   assert.equal(gate["continue-on-error"], undefined);
   const release = parse(readFileSync(new URL("../.github/workflows/release.yml", import.meta.url), "utf8"));
-  assert.ok(release.jobs.promote.needs.includes("desktop"));
+  assert.ok(release.jobs.promote.needs.includes("release"));
   assert.ok(release.jobs.promote.needs.includes("verify"));
   assert.equal(release.jobs.promote.uses, "./.github/workflows/promote-release.yml");
   const goreleaser = parse(readFileSync(new URL("../.goreleaser.yml", import.meta.url), "utf8"));

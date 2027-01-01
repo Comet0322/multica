@@ -60,8 +60,6 @@ const motionAllowlist = new Set([
   "packages/views/settings/components/channels-tab.tsx:duration-700",
   "packages/views/settings/components/settings-layout.tsx:duration-700",
   // Native macOS Desktop tab-bar close-button hover grace.
-  "apps/desktop/src/renderer/src/components/tab-bar.tsx:duration-75",
-  "apps/desktop/src/renderer/src/components/tab-bar.tsx:duration-[60ms]",
 ]);
 
 function utilityName(token) {

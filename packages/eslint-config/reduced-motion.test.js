@@ -78,8 +78,6 @@ const COVERED = [
   ["packages/views", "dev-toolbar/motion.tsx"],
   ["apps/web", "components/motion.tsx"],
   ["apps/web", "app/[workspaceSlug]/motion.tsx"],
-  ["apps/desktop", "src/renderer/src/components/motion.tsx"],
-  ["apps/desktop", "src/renderer/src/components/desktop-dev-toolbar.tsx"],
 ];
 
 for (const [cwd, file] of COVERED) {

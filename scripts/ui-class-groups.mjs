@@ -17,7 +17,6 @@ export const repoRoot = resolve(import.meta.dirname, "..");
 /** Workspaces styled by Tailwind v4. apps/mobile runs NativeWind on Tailwind v3. */
 export const tailwindV4Roots = [
   "apps/web",
-  "apps/desktop",
   "apps/docs",
   "apps/storybook",
   "packages/ui",

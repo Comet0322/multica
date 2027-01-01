@@ -12,7 +12,7 @@ import { THEME_ANCHORS, THEME_PUBLIC_SLOTS } from "@multica/core/appearance";
  */
 
 const REPO = join(__dirname, "../../..");
-const SOURCE_ROOTS = ["packages/views", "packages/ui/components", "apps/desktop/src/renderer", "apps/web/app", "apps/web/components"];
+const SOURCE_ROOTS = ["packages/views", "packages/ui/components", "apps/web/app", "apps/web/components"];
 
 function sourceFiles(dir: string, out: string[] = []): string[] {
   let entries: string[];
@@ -39,10 +39,12 @@ for (const file of files) {
   }
 }
 const docs = readFileSync(join(REPO, "docs/theming.md"), "utf8");
+// Registered in core for the desktop window chrome, which this fork does not ship.
+const UNSHIPPED = ["window-toolbar", "tab-bar", "tab"];
 
 describe("theme anchors", () => {
   it("renders every registered anchor somewhere", () => {
-    const missing = Object.keys(THEME_ANCHORS).filter((name) => !used.has(name));
+    const missing = Object.keys(THEME_ANCHORS).filter((name) => !used.has(name) && !UNSHIPPED.includes(name));
     expect(missing).toEqual([]);
   });
 

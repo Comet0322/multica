@@ -15,7 +15,7 @@
 
   // Go, and a workspace with its own Expo toolchain, lint pipeline, and React
   // version (see apps/mobile/CLAUDE.md). Neither is covered by this config.
-  "ignoreWorkspaces": ["apps/mobile"],
+  "ignoreWorkspaces": [],
 
   "workspaces": {
     ".": {

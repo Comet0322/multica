@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { fileURLToPath } from "node:url";
 import { ESLint } from "eslint";
 import base from "./base.js";
 
@@ -21,11 +20,6 @@ async function restricted(eslint, filePath, source) {
 
 const targets = [
   ["base config", new ESLint({ overrideConfigFile: true, overrideConfig: base }), "src/icon.ts"],
-  [
-    "desktop renderer config",
-    new ESLint({ cwd: fileURLToPath(new URL("../../apps/desktop", import.meta.url)) }),
-    "src/renderer/src/icon.tsx",
-  ],
 ];
 
 for (const [label, eslint, filePath] of targets) {

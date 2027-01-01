@@ -7,7 +7,6 @@
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/packages/views/**/*.css",
-        "$TURBO_ROOT$/apps/desktop/src/**/*.css",
         "$TURBO_ROOT$/apps/web/**/*.css"
       ]
     }

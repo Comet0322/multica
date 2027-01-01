@@ -13,7 +13,6 @@ import { describe, expect, it } from "vitest";
 
 const REPO = join(__dirname, "../../..");
 const WEB_ROOTS = ["packages/views", "packages/ui/components", "apps/web/app", "apps/web/components"];
-const DESKTOP_ROOTS = ["apps/desktop/src/renderer"];
 
 function sourceFiles(dir: string, out: string[] = []): string[] {
   let entries: string[];
@@ -141,7 +140,7 @@ function unpaddedFullScreenLayers(tags: JsxTag[]): string[] {
 describe("safe area", () => {
   it("sizes centred dialogs against the safe area, not the screen", () => {
     expect(
-      dialogsSizedByScreen(jsxTags([...WEB_ROOTS, ...DESKTOP_ROOTS], /<(?:Alert)?DialogContent\b/)),
+      dialogsSizedByScreen(jsxTags(WEB_ROOTS, /<(?:Alert)?DialogContent\b/)),
       "Dialog and AlertDialog popups sit inside SafeAreaLayer (packages/ui/components/ui/dialog.tsx), which is the safe area " +
         "of the screen. Size them with %, e.g. w-[calc(100%-2rem)] or max-h-[85%]: vw, vh, dvh and svh still measure the " +
         "whole screen, so on an iPhone the dialog reaches under the camera or the home indicator.",

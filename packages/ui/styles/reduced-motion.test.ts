@@ -10,7 +10,7 @@ const ROOT = join(__dirname, "../../..");
  * storybook don't mount the Appearance settings, matching the scope of the
  * `NO_SYSTEM_ONLY_REDUCED_MOTION` lint rule.
  */
-const SCANNED = ["packages/ui", "packages/views", "apps/desktop/src", "apps/web"];
+const SCANNED = ["packages/ui", "packages/views", "apps/web"];
 const SKIPPED = ["apps/web/app/landing.css", "apps/web/app/(landing)", "apps/web/features/landing"];
 const BUILD_DIRS = new Set(["node_modules", "dist", "out", "build"]);
 
@@ -137,11 +137,10 @@ function stillMovingIn(
 }
 
 describe("stylesheets the apps load, under the system reduced-motion setting", () => {
-  it("scans the shared, product and desktop stylesheets, not the marketing site", () => {
+  it("scans the shared and product stylesheets, not the marketing site", () => {
     const paths = Object.keys(sheets);
     expect(paths).toEqual(
       expect.arrayContaining([
-        "apps/desktop/src/renderer/src/globals.css",
         "apps/web/app/globals.css",
         "packages/ui/styles/base.css",
         "packages/views/editor/styles/attachment.css",
