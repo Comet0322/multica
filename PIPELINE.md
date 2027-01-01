@@ -50,7 +50,7 @@ The template does each of these; keep them when adapting it.
 - **ci-tools**: builds the CI image (non-root user, git >= 2.40, the toolchain) when its recipe or `images.yml` changes.
 - **go-test**: a PostgreSQL + pgvector service of the chart's major version; migrations, then every Go package. One rerun, allowed only for tests on the flaky list. Writes `reports/go.json` and JUnit XML.
 - **sqlc-check**: `make sqlc` leaves no diff.
-- **frontend-check**: typecheck and lint (desktop excluded; the fork has no mobile app).
+- **frontend-check**: typecheck and lint (the fork has no mobile or desktop app).
 - **frontend**: vitest for `core`, `ui`, `web`, `views`, split into parallel shards (`parallel:`, `vitest --shard`); in each shard, failed files rerun only when all are on the flaky list. Writes `reports/<pkg>-<shard>.vitest.json` and JUnit XML. More shards shorten the pipeline only while the runner has free slots or pods.
 - **helm**: `scripts/helm-config.test.sh` (lint and render; deploys nothing).
 - **scripts**: `scripts/*.test.sh`; drop the ones the company does not use, and say so in `environment.md`.

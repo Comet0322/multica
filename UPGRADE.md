@@ -9,9 +9,27 @@ SCAN=~/.claude/skills/security-scan   # scanner
 FORK=~/.claude/skills/multica-fork    # this skill
 ```
 
+## Start with the CI
+
+The fork's orphan branch `fork/ci` does this whole stage without AI (about 45 minutes): it removes the mobile and desktop apps, replays the newest `security/v*`, upgrades every dependency that has a fix, tests, scans and reports.
+
+```bash
+gh workflow run upgrade.yml -R Comet0322/multica --ref fork/ci -f target=$NEW
+```
+
+Read the run's `result` artifact (`report.json`, `report.md`), not only its colour:
+
+- **Passed, `needs_local_push` true**: the usual case for a new release, because GitHub refuses a workflow token that pushes changed workflow files. From a clone of `fork/ci`, run `ci/push-local.sh <run-id>`; it checks the commit, refuses an existing branch and never forces.
+- **Passed, branch created**: done.
+- **Failed**: do only the items the report lists, by hand, with the steps below, on a branch made from the run's `candidate.bundle`. At most two attempts per item, then ask the user.
+
+What the CI cannot decide, and always leaves for the report: replay conflicts, new Semgrep/gosec rules, and high or critical advisories with no fix or whose fix breaks the tests. Its `scan/` directory is a copy of the security-scan scripts and of `accepted-rules/`: when either changes, update that copy too.
+
+The rest of this file is the manual procedure.
+
 Load the **security-scan** skill before starting: step 4 uses its scanner and its triage rules. The company does not run Gitleaks, so it is skipped. The company's gosec/Semgrep still reports variables whose names look like credentials (G101), so the credscan rename stays: step 3.
 
-The fix commits carry forward from `security/$OLD`; every finding fixed in an earlier version stays fixed by replaying them. The native mobile app (`apps/mobile`) is removed from the fork by the owner's decision, from v0.19.2 on (step 2). Keep everything else, including desktop, Helm and every other upstream test: fix findings in them instead of deleting them.
+The fix commits carry forward from `security/$OLD`; every finding fixed in an earlier version stays fixed by replaying them. The mobile and desktop apps (`apps/mobile`, `apps/desktop`) are removed from the fork by the owner's decision, from v0.19.2 on (step 2): only the web app is shipped. Keep everything else, including Helm and every other upstream test: fix findings in them instead of deleting them.
 
 ## 1. Branch
 
@@ -38,7 +56,7 @@ At each conflict, resolve, `git add`, `git cherry-pick --continue`; git carries 
 - `package.json`: keep both sides (upstream's new dependencies plus our `pnpm.overrides`).
 - A fixed file that upstream deleted or already fixed: `git cherry-pick --skip`.
 
-**Native mobile removal**: the commit `chore: remove native workspace and regenerate retained dependencies` first appears on `security/v0.19.2`. It deletes upstream files, so it conflicts whenever upstream changed them; redo it rather than resolving file by file: `git rm -r apps/mobile .github/workflows/mobile-verify.yml`, drop what only mobile used from `package.json`, `pnpm-workspace.yaml` and the Dockerfiles, then run `fixlock.sh`. Keep mobile browser layouts, shared packages and backend APIs. Check with `git ls-files apps/mobile` (empty) and no `@multica/mobile`, Expo or React Native package in `pnpm-lock.yaml` that only mobile pulled in.
+**Mobile and desktop removal**: the removal commits on `security/v0.19.2` delete upstream files, so they conflict whenever upstream changed them. Redo them with the CI's script instead of resolving file by file: in a clone of `fork/ci`, `python3 ci/drop_clients.py pre <repo>` before the replay and `python3 ci/drop_clients.py post <repo>` after it; skip the old deletion commits, but replay `keep web and shared checks working without the removed ...`. Keep mobile browser layouts, shared packages and the backend APIs. Check that `git ls-files apps/mobile apps/desktop` is empty and that `pnpm-lock.yaml` has no Expo, React Native or Electron package that only those apps pulled in.
 
 The fix commits also carry what the company's closed network needs, because the snapshot must build there as imported (PIPELINE.md):
 - **Offline fonts**: `apps/web` loads its fonts from `@fontsource-variable/*` packages instead of `next/font/google`, which downloads them during `next build`. The first version of the change is `patches/offline-fonts-v0.11.0.patch` (made on v0.11.0: web layout, `globals.css`, `font-stacks.test.ts`, the packages moved into the pnpm catalog shared with desktop); add it once as a fix commit, then it replays like the others. When `apps/web/app/layout.tsx` or `font-stacks.test.ts` changed upstream, redo the commit on the new files rather than forcing the old diff.
@@ -86,7 +104,7 @@ export -f helm
 for f in scripts/*.test.sh; do bash "$f" >/dev/null 2>&1 && echo "ok $f" || echo "FAIL $f"; done
 ```
 
-Timing-sensitive tests fail under load (`server/pkg/agent` ACP tests, `packages/views` issue-detail and filter tests). Rerun each failure alone (`go test ./pkg/agent -run '<name>' -count=5`, `pnpm exec vitest run <file>`); only a failure that repeats alone is real. Desktop is out of scope.
+Timing-sensitive tests fail under load (`server/pkg/agent` ACP tests, `packages/views` issue-detail and filter tests). Rerun each failure alone (`go test ./pkg/agent -run '<name>' -count=5`, `pnpm exec vitest run <file>`); only a failure that repeats alone is real.
 
 If `deploy/helm/` changed since `$OLD` (`git diff --stat $OLD $NEW -- deploy/`), also install the chart on a local kind cluster and check all pods Ready and `/healthz` ok.
 
@@ -115,7 +133,7 @@ python3 $SCAN/scripts/new-rules.py $OUT $FORK/accepted-rules/multica.txt
 
 For each **new rule**, read every hit: fix it in code, or, when it is by design, add it to `accepted-rules/multica.txt` with the reason. Dependency advisories follow the security-scan skill (Triage order), with severity deciding how far to go:
 
-- **High or critical**, in any scanner (pnpm audit, OSV, Trivy; every reachable govulncheck finding counts as high), build-only and desktop packages included: must be fixed. When a fixed version exists, upgrade to it, major or not, and let the tests show what broke. Prefer a parent release that accepts the fixed version, then a `pnpm.overrides` entry, then a small `pnpm patch` of the parent's call sites. Check those call sites against the new API and run what uses them. The provenance rule still holds. The owner ships only the web app: never build desktop packages, here or in CI.
+- **High or critical**, in any scanner (pnpm audit, OSV, Trivy; every reachable govulncheck finding counts as high), build-only packages included: must be fixed. When a fixed version exists, upgrade to it, major or not, and let the tests show what broke. Prefer a parent release that accepts the fixed version, then a `pnpm.overrides` entry, then a small `pnpm patch` of the parent's call sites. Check those call sites against the new API and run what uses them. The provenance rule still holds.
 - **Moderate or low**: not required. Upgrade when a fixed version exists and the tests still pass; otherwise drop that upgrade and report it. It never blocks the release.
 
 **A security fix under 7 days old is not a reason to wait**, at any severity. Keep `minimumReleaseAge: 10080`, `trustPolicy: no-downgrade` and `.npmrc` `min-release-age=7` as they are, and let only that fix through with `minimumReleaseAgeExclude` in `pnpm-workspace.yaml`:
