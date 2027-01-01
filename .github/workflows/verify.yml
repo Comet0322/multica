@@ -1,0 +1,44 @@
+name: Verify candidate
+
+on:
+  workflow_call:
+    inputs:
+      candidate:
+        type: string
+        required: true
+      round:
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  leg:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        leg: [js, go, web]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ inputs.candidate }}
+          path: ${{ runner.temp }}/candidate
+      - name: Check, and bisect on failure
+        env:
+          LEG: ${{ matrix.leg }}
+        run: |
+          python3 ci/pipeline.py load "$RUNNER_TEMP/candidate" "$RUNNER_TEMP/repo"
+          python3 ci/verify.py "$LEG" "$RUNNER_TEMP/repo" "$RUNNER_TEMP/candidate/plan.json" "$RUNNER_TEMP/verify-$LEG.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: verify-${{ inputs.round }}-${{ matrix.leg }}
+          path: ${{ runner.temp }}/verify-${{ matrix.leg }}.json
+          overwrite: true

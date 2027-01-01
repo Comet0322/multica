@@ -1,0 +1,18 @@
+name: Toolchains
+description: Node, pnpm, Go and PyYAML
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+      with:
+        node-version: 24.21.0
+        package-manager-cache: false
+    - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+      with:
+        go-version: 1.27.x
+        cache: false
+    - shell: bash
+      run: |
+        echo GOTOOLCHAIN=auto >>"$GITHUB_ENV"
+        npm install --global pnpm@10.28.2
+        python3 -c 'import yaml' 2>/dev/null || python3 -m pip install --break-system-packages pyyaml

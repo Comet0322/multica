@@ -1,0 +1,185 @@
+name: Upgrade fork
+run-name: Upgrade fork ${{ inputs.target || '(target file)' }}
+
+on:
+  push:
+    branches: [fork/ci]
+    paths: [target]
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Upstream tag (default - the target file)
+        type: string
+      source:
+        description: Security branch to replay (default - the latest security/v*)
+        type: string
+      skip:
+        description: Commit SHAs of the source to leave out, comma separated
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fork-upgrade
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    if: github.repository == 'Comet0322/multica'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - name: Replay the fix commits and upgrade vulnerable dependencies
+        env:
+          TARGET: ${{ inputs.target }}
+          SOURCE: ${{ inputs.source }}
+          SKIP: ${{ inputs.skip }}
+        run: python3 ci/pipeline.py prepare "$RUNNER_TEMP/work" --target "$TARGET" --source "$SOURCE" --skip "$SKIP"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: candidate
+          path: ${{ runner.temp }}/work/candidate
+          overwrite: true
+
+  verify:
+    needs: prepare
+    uses: ./.github/workflows/verify.yml
+    with:
+      candidate: candidate
+      round: round1
+
+  settle:
+    needs: [prepare, verify]
+    if: ${{ !cancelled() && needs.prepare.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    outputs:
+      changed: ${{ steps.settle.outputs.changed }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: candidate
+          path: ${{ runner.temp }}/candidate
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: verify-round1-*
+          path: ${{ runner.temp }}/results
+      - name: Apply what verification asked to change
+        id: settle
+        run: |
+          python3 ci/pipeline.py load "$RUNNER_TEMP/candidate" "$RUNNER_TEMP/repo"
+          python3 ci/pipeline.py settle "$RUNNER_TEMP/candidate" "$RUNNER_TEMP/repo" "$RUNNER_TEMP/results" "$RUNNER_TEMP/settled"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.settle.outputs.changed == 'true'
+        with:
+          name: settled
+          path: ${{ runner.temp }}/settled
+          overwrite: true
+
+  reverify:
+    needs: settle
+    if: ${{ !cancelled() && needs.settle.outputs.changed == 'true' }}
+    uses: ./.github/workflows/verify.yml
+    with:
+      candidate: settled
+      round: round2
+
+  scan:
+    needs: [prepare, verify, settle, reverify]
+    if: ${{ !cancelled() && needs.prepare.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ needs.settle.outputs.changed == 'true' && 'settled' || 'candidate' }}
+          path: ${{ runner.temp }}/candidate
+      - name: Full security scan of the final commit
+        run: |
+          python3 ci/pipeline.py load "$RUNNER_TEMP/candidate" "$RUNNER_TEMP/repo"
+          go install github.com/securego/gosec/v2/cmd/gosec@latest
+          go install golang.org/x/vuln/cmd/govulncheck@latest
+          python3 ci/gate.py "$RUNNER_TEMP/repo" "$RUNNER_TEMP/scan" "$RUNNER_TEMP/gate.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: gate
+          path: |
+            ${{ runner.temp }}/gate.json
+            ${{ runner.temp }}/scan/*.json
+            ${{ runner.temp }}/scan/report.md
+          overwrite: true
+
+  report:
+    needs: [prepare, verify, settle, reverify, scan]
+    if: ${{ !cancelled() && needs.prepare.result != 'skipped' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    outputs:
+      passed: ${{ steps.report.outputs.passed }}
+      sha: ${{ steps.report.outputs.sha }}
+      target: ${{ steps.report.outputs.target }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: ${{ runner.temp }}/in
+      - name: Write the report
+        id: report
+        run: |
+          in=$RUNNER_TEMP/in out=$RUNNER_TEMP/result
+          final=$in/candidate
+          [[ -d $in/settled ]] && final=$in/settled
+          mkdir -p "$out" "$in/results/round2"
+          for d in "$in"/verify-round1-*; do [[ -d $d ]] && cp "$d"/*.json "$in/results/"; done
+          for d in "$in"/verify-round2-*; do [[ -d $d ]] && cp "$d"/*.json "$in/results/round2/"; done
+          [[ -f $in/gate/gate.json ]] && cp "$in/gate/gate.json" "$in/results/"
+          python3 ci/report.py "$final" "$in/results" "$out"
+          cp "$final"/* "$out/" 2>/dev/null || true
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: result
+          path: ${{ runner.temp }}/result
+          overwrite: true
+      - name: Fail the run when something is left for a person
+        if: steps.report.outputs.passed != 'true'
+        run: exit 1
+
+  publish:
+    needs: report
+    if: ${{ !cancelled() && needs.report.result == 'success' && needs.report.outputs.passed == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: ci
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: result
+          path: ${{ runner.temp }}/result
+      - name: Create security/<version> if it does not exist
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET: ${{ needs.report.outputs.target }}
+          SHA: ${{ needs.report.outputs.sha }}
+        run: bash ci/publish.sh "$RUNNER_TEMP/result/candidate.bundle" "$TARGET" "$SHA"
