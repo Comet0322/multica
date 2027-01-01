@@ -113,7 +113,7 @@ sqlc-check:
   script:
     - make sqlc && git diff --exit-code
 
-# mobile and desktop are not shipped by the company
+# desktop is not shipped by the company; the fork has no mobile app (turbo fails on a filter naming a missing package)
 .not-alone: &not-alone
   rules:
     - if: $GO_TEST_PKGS
@@ -126,7 +126,7 @@ frontend-check:
   cache: *pnpm-cache
   script:
     - pnpm install --frozen-lockfile
-    - pnpm exec turbo typecheck lint --filter='!@multica/mobile' --filter='!@multica/desktop'
+    - pnpm exec turbo typecheck lint --filter='!@multica/desktop'
 
 # Vitest split into shards that run in parallel; views alone takes most of the
 # time. Each shard runs its share of every package and writes its own reports.

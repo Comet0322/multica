@@ -11,7 +11,7 @@ FORK=~/.claude/skills/multica-fork    # this skill
 
 Load the **security-scan** skill before starting: step 4 uses its scanner and its triage rules. The company does not run Gitleaks, so it is skipped. The company's gosec/Semgrep still reports variables whose names look like credentials (G101), so the credscan rename stays: step 3.
 
-The fix commits carry forward from `security/$OLD`; every finding fixed in an earlier version stays fixed by replaying them. Keep mobile, Helm and every upstream test: fix findings in them instead of deleting them.
+The fix commits carry forward from `security/$OLD`; every finding fixed in an earlier version stays fixed by replaying them. The native mobile app (`apps/mobile`) is removed from the fork by the owner's decision, from v0.19.2 on (step 2). Keep everything else, including desktop, Helm and every other upstream test: fix findings in them instead of deleting them.
 
 ## 1. Branch
 
@@ -37,6 +37,8 @@ At each conflict, resolve, `git add`, `git cherry-pick --continue`; git carries 
 - `pnpm-lock.yaml`: `git checkout --ours pnpm-lock.yaml && bash $FORK/scripts/fixlock.sh`.
 - `package.json`: keep both sides (upstream's new dependencies plus our `pnpm.overrides`).
 - A fixed file that upstream deleted or already fixed: `git cherry-pick --skip`.
+
+**Native mobile removal**: the commit `chore: remove native workspace and regenerate retained dependencies` first appears on `security/v0.19.2`. It deletes upstream files, so it conflicts whenever upstream changed them; redo it rather than resolving file by file: `git rm -r apps/mobile .github/workflows/mobile-verify.yml`, drop what only mobile used from `package.json`, `pnpm-workspace.yaml` and the Dockerfiles, then run `fixlock.sh`. Keep mobile browser layouts, shared packages and backend APIs. Check with `git ls-files apps/mobile` (empty) and no `@multica/mobile`, Expo or React Native package in `pnpm-lock.yaml` that only mobile pulled in.
 
 The fix commits also carry what the company's closed network needs, because the snapshot must build there as imported (PIPELINE.md):
 - **Offline fonts**: `apps/web` loads its fonts from `@fontsource-variable/*` packages instead of `next/font/google`, which downloads them during `next build`. The first version of the change is `patches/offline-fonts-v0.11.0.patch` (made on v0.11.0: web layout, `globals.css`, `font-stacks.test.ts`, the packages moved into the pnpm catalog shared with desktop); add it once as a fix commit, then it replays like the others. When `apps/web/app/layout.tsx` or `font-stacks.test.ts` changed upstream, redo the commit on the new files rather than forcing the old diff.
@@ -78,7 +80,6 @@ docker stop upgrade-test-pg
 
 pnpm install --frozen-lockfile && pnpm typecheck && pnpm lint
 for p in core ui web views; do pnpm --filter @multica/$p test; done
-(cd apps/mobile && pnpm typecheck && pnpm lint && pnpm test)
 
 helm() { docker run --rm -u $(id -u):$(id -g) -e HOME=/tmp -v "$PWD":"$PWD" -v /tmp:/tmp -w "$PWD" alpine/helm:3.18.4 "$@"; }
 export -f helm
