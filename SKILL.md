@@ -22,14 +22,13 @@ Scanning belongs to the **security-scan** skill, which is generic and works for 
 ## Branches
 
 - `security/vX.Y.Z`: the upstream tag plus the fix commits. Its history keeps the fixes reviewable and replayable, and this is what the company imports.
+- `fork/ci` (orphan, in the public fork): the GitHub Actions workflow that does stage 1 without AI; UPGRADE.md, Start with the CI.
 
 In the company project:
 - `baseline/vX.Y.Z`: the imported `security/vX.Y.Z` plus `company/ci/`, the stage 2 run.
 - `port-report/vX.Y.Z`: the stage 3 report, reviewed as an MR.
 - `company/vX.Y.Z`: the integration branch, baseline plus `company/` carried over; `port/vX.Y.Z/<feature id>` MRs target it.
 - `dev`: the company's working branch, where day-to-day changes merge, and what runs in production. Each version is imported as its own branch, so `dev` is moved rather than merged: going live moves `dev` to `company/vX.Y.Z`, and the old tip is kept as the tag `company/vOLD-final`. Customizations carry across by being ported again, which is why the inventory must stay complete.
-
-- `fork/ci` (orphan, in the public fork): the GitHub Actions workflow that does stage 1 without AI; UPGRADE.md, Start with the CI.
 
 ## Installing
 
