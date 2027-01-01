@@ -80,5 +80,13 @@ catalog:
   zustand: ^5.0.0
 
 minimumReleaseAge: 10080
+# Exact security fixes taken before the 7-day age. Remove each entry after its date.
+minimumReleaseAgeExclude:
+  # GHSA-p9q2-3w37-w9wr, 7 days old on 2027-01-01T21:29Z
+  - 'minimatch@11.0.25'
+  # Required by minimatch@11.0.25 (GHSA-p9q2-3w37-w9wr), 7 days old on 2027-01-01T17:58Z
+  - '@isaacs/nonrecursive-glob-match@1.1.13'
+  # GHSA-h4px-73qx-fmc4, 7 days old on 2027-01-03T00:59Z
+  - 'tar@8.2.2'
 blockExoticSubdeps: true
 trustPolicy: no-downgrade
