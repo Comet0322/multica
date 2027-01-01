@@ -29,6 +29,10 @@ def install_analyzers():
         common.sh(["go", "install", f"github.com/securego/gosec/v2/cmd/gosec@{GOSEC}"], env={"GOTOOLCHAIN": "auto"})
 
 
+def blocking(advisory):
+    return scanners.RANK[advisory["severity"]] >= scanners.RANK["high"]
+
+
 def run(repo, out, result_path, scan=True):
     result = {"blocked": [], "advisories": [], "new_rules": "", "sha": common.git(repo, "rev-parse", "HEAD").stdout.strip()}
     common.git(repo, "branch", "-qf", "candidate", "HEAD")
@@ -77,8 +81,7 @@ def run(repo, out, result_path, scan=True):
     if os.path.exists(report):
         with open(report) as fh:
             result["table"] = fh.read().split("## Details")[0]
-    result["ok"] = not result["blocked"] and not any(
-        scanners.RANK[a["severity"]] >= scanners.RANK["high"] for a in result["advisories"])
+    result["ok"] = not result["blocked"] and not any(map(blocking, result["advisories"]))
     common.write_json(result_path, result)
     return result
 

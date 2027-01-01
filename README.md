@@ -25,7 +25,13 @@ lists commits to leave out.
 5. `report`: job summary in Traditional Chinese, plus the `result` artifact
    (`report.json`, `candidate.bundle`, `plan.json`).
 6. `publish`: creates `security/<tag>` only if everything passed and the branch
-   does not exist.
+   does not exist. If GitHub refuses the job token (candidates that change
+   workflow files), the run still passes and `report.json` says
+   `needs_local_push`; finish with `ci/push-local.sh <run-id>` from this branch.
+
+Advisories are judged by version, for npm and Go alike, whether or not the code
+is reachable: high and critical must be gone; moderate, low and unrated ones are
+upgraded when a fix exists and reverted (and reported) if that breaks a test.
 
 ## Run it locally
 

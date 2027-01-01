@@ -8,12 +8,14 @@ import re
 
 import common
 
-RANK = {"low": 1, "moderate": 2, "high": 3, "critical": 4}
+RANK = {"unrated": 0, "low": 1, "moderate": 2, "high": 3, "critical": 4}
 TOOLS = os.environ.get("SECURITY_SCAN_HOME", os.path.expanduser("~/.cache/security-scan"))
 GOVULNCHECK = os.path.expanduser("~/go/bin/govulncheck")
 
 
-def severity(text, score=None):
+def severity(text, score=None, vuln_id=""):
+    if vuln_id.startswith("MAL-"):
+        return "critical"  # malicious packages carry no rating
     text = (text or "").lower()
     text = {"medium": "moderate", "unknown": ""}.get(text, text)
     if text in RANK:
@@ -21,7 +23,7 @@ def severity(text, score=None):
     try:
         score = float(score)
     except (TypeError, ValueError):
-        return "high"  # an unrated advisory is not assumed to be harmless
+        return "unrated"
     return "critical" if score >= 9 else "high" if score >= 7 else "moderate" if score >= 4 else "low"
 
 
@@ -30,7 +32,7 @@ class Findings(dict):
 
     def add(self, eco, name, version, sev, ids, fixed, scanner):
         row = self.setdefault((eco, name, version), {
-            "eco": eco, "name": name, "version": version, "severity": "low",
+            "eco": eco, "name": name, "version": version, "severity": "unrated",
             "ids": set(), "fixed": set(), "scanners": set()})
         if RANK[sev] > RANK[row["severity"]]:
             row["severity"] = sev
@@ -69,13 +71,9 @@ def osv(repo, out):
                 continue
             scores = {i: g.get("max_severity") for g in pkg.get("groups", []) for i in g.get("ids", [])}
             for v in pkg.get("vulnerabilities", []):
-                if v["id"].startswith("GO-") and info["name"] == "stdlib":
-                    continue  # reachability of the standard library is govulncheck's call
-                if eco == "go" and v["id"].startswith("GO-"):
-                    continue
                 fixed = [e["fixed"] for a in v.get("affected", []) if a.get("package", {}).get("name") == info["name"]
                          for r in a.get("ranges", []) for e in r.get("events", []) if "fixed" in e]
-                sev = severity((v.get("database_specific") or {}).get("severity"), scores.get(v["id"]))
+                sev = severity((v.get("database_specific") or {}).get("severity"), scores.get(v["id"]), v["id"])
                 out.add(eco, info["name"], info["version"], sev, [v["id"]], fixed, "OSV-Scanner")
 
 
@@ -90,10 +88,8 @@ def trivy(repo, out):
         if not eco:
             continue
         for v in result.get("Vulnerabilities") or []:
-            if v["PkgName"] == "stdlib":
-                continue
             fixed = [x.strip().lstrip("v") for x in (v.get("FixedVersion") or "").split(",") if x.strip()]
-            out.add(eco, v["PkgName"], v["InstalledVersion"].lstrip("v"), severity(v.get("Severity")),
+            out.add(eco, v["PkgName"], v["InstalledVersion"].lstrip("v"), severity(v.get("Severity"), vuln_id=v["VulnerabilityID"]),
                     [v["VulnerabilityID"]], fixed, "Trivy")
 
 
@@ -128,7 +124,7 @@ def install_govulncheck():
 
 
 def govulncheck(repo, out):
-    """Reachable findings only; each one counts as high."""
+    """A reachable finding counts as high; one that is only present in the build is unrated."""
     if not os.path.exists(GOVULNCHECK):
         install_govulncheck()
     for toolchain in sorted({go_directive(repo)} | builder_versions(repo)):
@@ -139,11 +135,11 @@ def govulncheck(repo, out):
             raise RuntimeError(f"govulncheck failed: {p.stderr[-1000:]}")
         for m in messages:
             f = m.get("finding")
-            if f and f["trace"][0].get("function"):
+            if f:
                 frame = f["trace"][0]
                 name = frame["module"]
                 version = toolchain if name == "stdlib" else frame["version"].lstrip("v")
-                out.add("go", name, version, "high", [f["osv"]],
+                out.add("go", name, version, "high" if frame.get("function") else "unrated", [f["osv"]],
                         [(f.get("fixed_version") or "").lstrip("v").removeprefix("go")], "govulncheck")
 
 

@@ -91,7 +91,7 @@ def advisories(name, versions, ecosystem="npm"):
 
 def osv_severity(vuln_id):
     data = fetch_json(f"{OSV_API}/vulns/{vuln_id}")
-    return scanners.severity((data.get("database_specific") or {}).get("severity"))
+    return scanners.severity((data.get("database_specific") or {}).get("severity"), vuln_id=vuln_id)
 
 
 def pick_version(name, installed, rows):
@@ -103,7 +103,8 @@ def pick_version(name, installed, rows):
     later.sort(key=lambda v: (semver.key(v)[0] != semver.key(installed)[0], semver.key(v)))
     known = advisories(name, later[:400])
     rejected = []
-    for bar in (0, scanners.RANK["high"] - 1):
+    # First a release with no advisory at all, then one with nothing high or critical.
+    for bar in (-1, scanners.RANK["high"] - 1):
         for version in later[:400]:
             if any(scanners.RANK[s] > bar for _, s in known[version]):
                 continue

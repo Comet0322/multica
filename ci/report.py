@@ -15,7 +15,7 @@ import scanners
 
 LEGS = {"js": "前端檢查（型別、lint、單元測試、文件網站）", "go": "後端測試（含資料庫）",
         "web": "離線建置網頁並安裝到 Kubernetes（kind）"}
-SEVERITY = {"critical": "嚴重", "high": "高", "moderate": "中", "low": "低"}
+SEVERITY = {"critical": "嚴重", "high": "高", "moderate": "中", "low": "低", "unrated": "未評級"}
 FEATURES = {
     "apps/web": ("網頁版", "使用者就沒有網頁介面可用，等於整個產品停用"),
     "apps/collab": ("多人即時協作編輯", "多人不能同時編輯同一份內容，其他功能照常"),
@@ -149,7 +149,7 @@ def run(candidate, results_dir, out, repo=None):
     data = {"target": meta.get("target"), "source": meta.get("source"), "sha": meta.get("sha"),
             "passed": not blocking, "blocking": blocking, "notes": notes, "upgraded": upgraded,
             "replayed": sum(c["status"] == "applied" for c in (replay or {"commits": []})["commits"]),
-            "flaky": sorted(flaky),
+            "flaky": sorted(flaky), "needs_local_push": False,
             "scan": (gate or {}).get("table")}
     os.makedirs(out, exist_ok=True)
     common.write_json(os.path.join(out, "report.json"), data)
