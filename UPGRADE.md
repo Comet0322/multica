@@ -3,8 +3,8 @@
 Stage 1 of the upgrade flow, run **outside the company** in the fork's clone (`upstream` = upstream remote, `origin` = the fork). Result: `security/$NEW` (upstream tag + fix commits), scanned and pushed.
 
 ```bash
-OLD=v0.11.0      # the fork's current version
-NEW=v0.12.0      # the upstream tag to move to
+OLD=v0.19.2      # the fork's current version: the newest security/v* on origin
+NEW=v0.20.0      # the upstream tag to move to; default: the latest upstream release
 SCAN=~/.claude/skills/security-scan   # scanner
 FORK=~/.claude/skills/multica-fork    # this skill
 ```
@@ -17,6 +17,8 @@ The fork's orphan branch `fork/ci` does this whole stage without AI (about 45 mi
 gh workflow run upgrade.yml -R Comet0322/multica --ref fork/ci -f target=$NEW
 ```
 
+Start it only when the user asks for an upgrade. That request covers the whole stage, pushing `security/$NEW` included: finish, then report.
+
 Read the run's `result` artifact (`report.json`, `report.md`), not only its colour:
 
 - **Passed, `needs_local_push` true**: the usual case for a new release, because GitHub refuses a workflow token that pushes changed workflow files. From a clone of `fork/ci`, run `ci/push-local.sh <run-id>`; it checks the commit, refuses an existing branch and never forces.
@@ -25,7 +27,7 @@ Read the run's `result` artifact (`report.json`, `report.md`), not only its colo
 
 What the CI cannot decide, and always leaves for the report: replay conflicts, new Semgrep/gosec rules, and high or critical advisories with no fix or whose fix breaks the tests. Its `scan/` directory is a copy of the security-scan scripts and of `accepted-rules/`: when either changes, update that copy too.
 
-The rest of this file is the manual procedure.
+The rest of this file is the manual procedure. Work in a fresh worktree or clone and remove it when the branch is pushed.
 
 Load the **security-scan** skill before starting: step 4 uses its scanner and its triage rules. The company does not run Gitleaks, so it is skipped. The company's gosec/Semgrep still reports variables whose names look like credentials (G101), so the credscan rename stays: step 3.
 
@@ -34,7 +36,7 @@ The fix commits carry forward from `security/$OLD`; every finding fixed in an ea
 ## 1. Branch
 
 ```bash
-git fetch upstream-ro --tags                 # the remote name is upstream-ro in this clone; adjust
+git fetch upstream --tags
 git switch -c security/$NEW $NEW
 BASE=$(git merge-base $OLD security/$OLD)     # the upstream tag the old fix commits sit on
 ```
@@ -157,7 +159,7 @@ Done when, on the final commit: the web image builds with Google Fonts unreachab
 git push origin security/$NEW      # the branch only, never tags
 ```
 
-Push only when the user has asked for it in this task.
+Push only when the user has asked for the upgrade or the push in this task.
 
 Done when: `security/$NEW` is on `origin`.
 

@@ -29,6 +29,8 @@ In the company project:
 - `company/vX.Y.Z`: the integration branch, baseline plus `company/` carried over; `port/vX.Y.Z/<feature id>` MRs target it.
 - `dev`: the company's working branch, where day-to-day changes merge, and what runs in production. Each version is imported as its own branch, so `dev` is moved rather than merged: going live moves `dev` to `company/vX.Y.Z`, and the old tip is kept as the tag `company/vOLD-final`. Customizations carry across by being ported again, which is why the inventory must stay complete.
 
+- `fork/ci` (orphan, in the public fork): the GitHub Actions workflow that does stage 1 without AI; UPGRADE.md, Start with the CI.
+
 ## Installing
 
 The skill is the fork's orphan branch `skill/multica-fork`, which holds nothing else and keeps its own history, apart from the fork's. Inside the company, take it from the public fork the same way as the version branch:
