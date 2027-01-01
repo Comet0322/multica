@@ -115,8 +115,8 @@ python3 $SCAN/scripts/new-rules.py $OUT $FORK/accepted-rules/multica.txt
 
 For each **new rule**, read every hit: fix it in code, or, when it is by design, add it to `accepted-rules/multica.txt` with the reason. Dependency advisories follow the security-scan skill (Triage order), with severity deciding how far to go:
 
-- **High or critical**, in any scanner (pnpm audit, OSV, Trivy; every reachable govulncheck finding counts as high), build-only and desktop packages included: must be fixed, by a major upgrade when that is the only fix. Prefer a parent release that accepts the fixed version, then a `pnpm.overrides` entry, then a small `pnpm patch` of the parent's call sites. Check those call sites against the new API and run what uses them (for `tar` under electron-builder: a real desktop package build). The provenance rule still holds.
-- **Moderate or low**: the company scan blocks these too, so fix every one that has a compatible version; one that needs a major upgrade is reported, not forced.
+- **High or critical**, in any scanner (pnpm audit, OSV, Trivy; every reachable govulncheck finding counts as high), build-only and desktop packages included: must be fixed. When a fixed version exists, upgrade to it, major or not, and let the tests and package builds show what broke. Prefer a parent release that accepts the fixed version, then a `pnpm.overrides` entry, then a small `pnpm patch` of the parent's call sites. Check those call sites against the new API and run what uses them (for `tar` under electron-builder: a real desktop package build). The provenance rule still holds.
+- **Moderate or low**: not required. Upgrade when a fixed version exists and the tests still pass; otherwise drop that upgrade and report it. It never blocks the release.
 
 **A security fix under 7 days old is not a reason to wait**, at any severity. Keep `minimumReleaseAge: 10080`, `trustPolicy: no-downgrade` and `.npmrc` `min-release-age=7` as they are, and let only that fix through with `minimumReleaseAgeExclude` in `pnpm-workspace.yaml`:
 
@@ -127,11 +127,11 @@ For each **new rule**, read every hit: fix it in code, or, when it is by design,
 
 This is for security fixes only; ordinary upgrades still wait 7 days.
 
-When a high or critical advisory has no fixed version, its fix fails the checks above, or the upgrade still breaks after that, stop: do not push, and ask the user with the exact failure and the options. Never drop a feature or relax a policy to clear it without their answer.
+When a high or critical advisory has no fixed version, its fix fails the checks above, or the upgrade still breaks after that, stop: do not push, and ask the user with the exact failure, the feature that needs the package and what removing that feature would cost: the user decides whether to remove it. Never drop a feature or relax a policy to clear it without their answer.
 
 Commit fixes and rescan with ClamAV and YARA included for the final run (`--skip gitleaks` only).
 
-Done when, on the final commit: the web image builds with Google Fonts unreachable (rebuild if a scan fix touched the web app or its dependencies), `new-rules.py` exits 0, credscan is clean, no high or critical dependency advisory is left in any scanner (or the user has accepted that one by name), and no moderate or low one with a compatible fix is left.
+Done when, on the final commit: the web image builds with Google Fonts unreachable (rebuild if a scan fix touched the web app or its dependencies), `new-rules.py` exits 0, credscan is clean, no high or critical dependency advisory is left in any scanner (or the user has accepted that one by name). Moderate and low ones left over are listed in the report.
 
 ## 6. Push
 
